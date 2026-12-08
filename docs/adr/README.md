@@ -4,21 +4,21 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 
 | # | Title | Status | Implemented | Commits |
 |---|---|---|---|---|
-| [0001](0001-record-decisions-as-adrs-and-changes-in-a-changelog.md) | Record decisions as ADRs and changes in a changelog | Accepted | No | none |
-| [0002](0002-python-3-13.md) | Python 3.13 | Accepted | No | none |
-| [0003](0003-uv-for-environments-and-the-lockfile.md) | uv for environments and the lockfile | Accepted | No | none |
-| [0004](0004-ruff-for-lint-and-format.md) | Ruff for lint and format | Accepted | No | none |
-| [0005](0005-basedpyright-for-type-checking.md) | basedpyright for type checking | Accepted | No | none |
-| [0006](0006-four-pytest-tiers.md) | Four pytest tiers | Accepted | No | none |
-| [0007](0007-pre-commit-and-pre-push-hooks.md) | Pre-commit and pre-push hooks | Accepted | No | none |
-| [0008](0008-git-workflow.md) | Git workflow | Accepted | No | none |
-| [0009](0009-semver-releases-from-dev-to-main.md) | SemVer releases from dev to main | Accepted | No | none |
-| [0010](0010-reusable-ci-workflows-with-optional-sharding.md) | Reusable CI workflows with optional sharding | Accepted | No | none |
-| [0011](0011-blender-connection-through-the-lab-add-on-socket.md) | Blender connection through the Lab add-on socket | Accepted | No | none |
-| [0012](0012-official-mcp-sdk.md) | Official mcp SDK | Accepted | No | none |
-| [0013](0013-typer-for-the-cli.md) | Typer for the CLI | Accepted | No | none |
-| [0014](0014-dependabot-through-dev-as-patch.md) | Dependabot through dev as patch | Accepted | No | none |
-| [0015](0015-no-ai-attribution.md) | No AI attribution | Accepted | No | none |
-| [0016](0016-vendor-the-blender-lab-add-on.md) | Vendor the Blender Lab add-on | Accepted | No | none |
-| [0017](0017-text-hygiene.md) | Text hygiene | Accepted | No | none |
-| [0018](0018-minimal-comments.md) | Minimal comments | Accepted | No | none |
+| [0001](0001-record-decisions-as-adrs-and-changes-in-a-changelog.md) | Record decisions as ADRs and changes in a changelog | Accepted | Yes | [3bb8196](https://github.com/vanessadp17/blender-lab-mcp/commit/3bb8196cca866784bc660fd69216611bd7a97c2f), [2cac027](https://github.com/vanessadp17/blender-lab-mcp/commit/2cac027fbea50b603d9c3f884008c168609873ae), [5f7c1d6](https://github.com/vanessadp17/blender-lab-mcp/commit/5f7c1d6788a75eb6feaebc16b950543ac0ec68a9) |
+| [0002](0002-python-3-13.md) | Python 3.13 | Accepted | Yes | [4e319ba](https://github.com/vanessadp17/blender-lab-mcp/commit/4e319bac88546414bfad7f5b080723b8db574a48) |
+| [0003](0003-uv-for-environments-and-the-lockfile.md) | uv for environments and the lockfile | Accepted | Yes | [4e319ba](https://github.com/vanessadp17/blender-lab-mcp/commit/4e319bac88546414bfad7f5b080723b8db574a48), [1b2ab79](https://github.com/vanessadp17/blender-lab-mcp/commit/1b2ab79e7d3588231fa9e9903e4e5502e112d900) |
+| [0004](0004-ruff-for-lint-and-format.md) | Ruff for lint and format | Accepted | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503) |
+| [0005](0005-basedpyright-for-type-checking.md) | basedpyright for type checking | Accepted | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503) |
+| [0006](0006-four-pytest-tiers.md) | Four pytest tiers | Accepted | Yes | [c1eef5f](https://github.com/vanessadp17/blender-lab-mcp/commit/c1eef5f959a8ccd394db317e292ac4d90c9f9444), [a5a710b](https://github.com/vanessadp17/blender-lab-mcp/commit/a5a710bc3119c745a70cf28a779b433000a7f5e8), [dd6a967](https://github.com/vanessadp17/blender-lab-mcp/commit/dd6a967875fbef68746b4b52e0fa0cd3b50d9446) |
+| [0007](0007-pre-commit-and-pre-push-hooks.md) | Pre-commit and pre-push hooks | Accepted | Yes | [53a1402](https://github.com/vanessadp17/blender-lab-mcp/commit/53a1402ae2a310b775fcb553e4aefdf593b2fdd5), [58732fd](https://github.com/vanessadp17/blender-lab-mcp/commit/58732fd8feef5ac59a2e1a438a47f9b6d811ff16) |
+| [0008](0008-git-workflow.md) | Git workflow | Accepted | Partial | [df37099](https://github.com/vanessadp17/blender-lab-mcp/commit/df37099266dd3beab2728429c942c7e85a3aee2c), [f505693](https://github.com/vanessadp17/blender-lab-mcp/commit/f505693c3e9f74795b5230ec0db300bfd3e33be3), [9f342ae](https://github.com/vanessadp17/blender-lab-mcp/commit/9f342ae0e948d771d8bb4e435e5979b099d6dbee) |
+| [0009](0009-semver-releases-from-dev-to-main.md) | SemVer releases from dev to main | Accepted | Partial | [5f7c1d6](https://github.com/vanessadp17/blender-lab-mcp/commit/5f7c1d6788a75eb6feaebc16b950543ac0ec68a9), [4a46720](https://github.com/vanessadp17/blender-lab-mcp/commit/4a467204ca65576c20d116fd54f0fb510d84fd6a) |
+| [0010](0010-reusable-ci-workflows-with-optional-sharding.md) | Reusable CI workflows with optional sharding | Accepted | Partial | [1b2ab79](https://github.com/vanessadp17/blender-lab-mcp/commit/1b2ab79e7d3588231fa9e9903e4e5502e112d900), [86be467](https://github.com/vanessadp17/blender-lab-mcp/commit/86be46761006ff7bdb45ecdfa9348b2356b7dc05), [cb5967c](https://github.com/vanessadp17/blender-lab-mcp/commit/cb5967c61c0ff115e6f7a5d46d429b65b2e6a92c) |
+| [0011](0011-blender-connection-through-the-lab-add-on-socket.md) | Blender connection through the Lab add-on socket | Accepted | Partial | [c4d3537](https://github.com/vanessadp17/blender-lab-mcp/commit/c4d3537bb3f0a4ee912e7e4ee64f4f8131ead199), [bf585e9](https://github.com/vanessadp17/blender-lab-mcp/commit/bf585e92e7acb96c64ff504d5604a8d2df04143c), [4492a72](https://github.com/vanessadp17/blender-lab-mcp/commit/4492a726c279f86c8f41a52e34531f9c5b20a9e4), [8579c9a](https://github.com/vanessadp17/blender-lab-mcp/commit/8579c9a324664ae5064a35913df9aa8e232952c9), [a5a710b](https://github.com/vanessadp17/blender-lab-mcp/commit/a5a710bc3119c745a70cf28a779b433000a7f5e8) |
+| [0012](0012-official-mcp-sdk.md) | Official mcp SDK | Accepted | Yes | [8579c9a](https://github.com/vanessadp17/blender-lab-mcp/commit/8579c9a324664ae5064a35913df9aa8e232952c9) |
+| [0013](0013-typer-for-the-cli.md) | Typer for the CLI | Accepted | Yes | [b47d5ed](https://github.com/vanessadp17/blender-lab-mcp/commit/b47d5ed201738382a465f71bf425629624381fea) |
+| [0014](0014-dependabot-through-dev-as-patch.md) | Dependabot through dev as patch | Accepted | Partial | [f505693](https://github.com/vanessadp17/blender-lab-mcp/commit/f505693c3e9f74795b5230ec0db300bfd3e33be3), [89bf71f](https://github.com/vanessadp17/blender-lab-mcp/commit/89bf71f4763a8d6b2382290edf2e671ed3eef31b) |
+| [0015](0015-no-ai-attribution.md) | No AI attribution | Accepted | Yes | [df37099](https://github.com/vanessadp17/blender-lab-mcp/commit/df37099266dd3beab2728429c942c7e85a3aee2c), [f5e55de](https://github.com/vanessadp17/blender-lab-mcp/commit/f5e55de73b1d2cc3b96eead362a3839a7c291755) |
+| [0016](0016-vendor-the-blender-lab-add-on.md) | Vendor the Blender Lab add-on | Accepted | Yes | [3dec1c1](https://github.com/vanessadp17/blender-lab-mcp/commit/3dec1c18aafa6d219e0060b4744c9402f376fb5c) |
+| [0017](0017-text-hygiene.md) | Text hygiene | Accepted | Yes | [c6b155d](https://github.com/vanessadp17/blender-lab-mcp/commit/c6b155da8bd8f421f30e8f1646bd528235677bba), [58732fd](https://github.com/vanessadp17/blender-lab-mcp/commit/58732fd8feef5ac59a2e1a438a47f9b6d811ff16) |
+| [0018](0018-minimal-comments.md) | Minimal comments | Accepted | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503), [9f342ae](https://github.com/vanessadp17/blender-lab-mcp/commit/9f342ae0e948d771d8bb4e435e5979b099d6dbee) |
