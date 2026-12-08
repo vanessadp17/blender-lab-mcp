@@ -64,7 +64,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "tool", ["ping", "blender_status", "execute_blender_code", "create_object"]
+    "tool", ["ping", "blender_status", "execute_blender_code", "create_object", "create_camera"]
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
     async def run() -> str:
@@ -205,3 +205,95 @@ def test_instructions_mention_create_object(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
     assert "create_object" in server.instructions
+
+
+def camera_info(offset: list[float] | None = None, focal: float = 6.9) -> dict[str, object]:
+    return {
+        "name": "phone",
+        "location_mm": [0, -4000, 1000],
+        "focal_length_mm": focal,
+        "sensor_width_mm": 9.6,
+        "sensor_height_mm": 7.2,
+        "resolution_px": [4000, 3000],
+        "fov_deg": [70.0, 55.0],
+        "target_mm": [0, 0, 370],
+        "frame_offset_pct": offset or [70.0, 50.0],
+        "target_bounds_pct": [[40.0, 20.0], [90.0, 70.0]],
+        "target_fully_in_frame": True,
+    }
+
+
+CAMERA: dict[str, object] = {
+    "name": "phone",
+    "location_mm": [0, -4000, 1000],
+    "focal_length_mm": 6.9,
+    "sensor_width_mm": 9.6,
+    "resolution_px": [4000, 3000],
+    "target_name": "table",
+    "frame_offset_pct": [70, 50],
+}
+
+
+def test_create_camera_sends_millimetres_and_returns_the_readback(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA)
+    assert not failed
+    assert data["target_fully_in_frame"] is True
+    code = fake.requests[0]["code"]
+    assert "def create_camera" in code
+    assert "'focal_length_mm': 6.9" in code
+    assert "'target_name': 'table'" in code
+    assert "'frame_offset_pct': (70.0, 50.0)" in code
+    assert "'look_at_mm'" not in code
+
+
+def test_create_camera_can_look_at_a_point(tmp_path: Path) -> None:
+    args = {k: v for k, v in CAMERA.items() if k != "target_name"}
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "create_camera", look_at_mm=[0, 0, 370], **args
+        )
+    assert not failed
+    assert "'look_at_mm': (0.0, 0.0, 370.0)" in fake.requests[0]["code"]
+    assert "'target_name'" not in fake.requests[0]["code"]
+
+
+def test_create_camera_fails_when_blender_reports_other_optics(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info(focal=69.0))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA)
+    assert failed
+
+
+def test_create_camera_fails_when_the_target_lands_elsewhere(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info(offset=[0.0, 0.0]))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA)
+    assert failed
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"target_name": None},
+        {"look_at_mm": [0, 0, 370]},
+        {"frame_offset_pct": [100, 0]},
+        {"frame_offset_pct": [0, -100]},
+        {"frame_offset_pct": [0]},
+        {"focal_length_mm": 0},
+        {"sensor_width_mm": -9.6},
+        {"resolution_px": [0, 3000]},
+        {"resolution_px": [4000]},
+    ],
+)
+def test_create_camera_rejects_bad_arguments_before_calling_blender(
+    args: dict[str, object], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **{**CAMERA, **args})
+    assert failed
+    assert fake.requests == []
+
+
+def test_instructions_mention_create_camera(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.instructions is not None
+    assert "create_camera" in server.instructions
