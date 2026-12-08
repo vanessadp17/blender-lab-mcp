@@ -5,7 +5,7 @@ description = "MCP server for true-scale Blender scenes and real-device camera r
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "mcp>=1.2,<2",
+    "mcp>=1.2,<3",
     "pillow>=13.0.0",
     "pydantic>=2.9,<3",
     "pydantic-settings>=2.6,<3",
@@ -34,7 +34,7 @@ bpy = ["bpy==5.3.*"]
 default-groups = ["dev"]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.13"]
+requires = ["uv_build>=0.8,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff]
