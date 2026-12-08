@@ -245,3 +245,10 @@ def test_the_profile_and_lens_are_stored_on_the_camera() -> None:
     )
     obj = bpy.data.objects[info["name"]]
     assert (obj["profile"], obj["lens"]) == ("iphone_13", "main")
+
+
+def test_a_target_with_corners_behind_the_camera_has_no_bounds_and_is_not_in_frame() -> None:
+    create_box("room", size_mm=(4000, 4000, 4000), location_mm=(0, 0, 0))
+    info = create_camera("inside", location_mm=(1500, 0, 1000), target_name="room", **PHONE)
+    assert info["target_bounds_pct"] is None
+    assert info["target_fully_in_frame"] is False
