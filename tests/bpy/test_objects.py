@@ -1,7 +1,7 @@
 import bpy
 import pytest
 
-from blender_lab.blender_side.objects import create_box
+from blender_lab.blender_side.objects import create_box, create_cylinder
 
 TABLE_MM = (1200, 750, 740)
 
@@ -46,3 +46,21 @@ def test_a_repeated_name_returns_the_name_blender_assigned() -> None:
     second = create_box("table", TABLE_MM, (0, 0, 0))
     assert first["name"] == "table"
     assert second["name"] == "table.001"
+
+
+def test_cylinder_reads_back_diameter_and_height_in_millimetres() -> None:
+    info = create_cylinder("pipe", 80, 300, (0, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx((80, 80, 300))
+    obj = bpy.data.objects[info["name"]]
+    assert tuple(obj.dimensions) == pytest.approx((0.08, 0.08, 0.3))
+    assert tuple(obj.scale) == (1, 1, 1)
+
+
+def test_cylinder_stands_on_its_location_with_the_origin_at_the_base_centre() -> None:
+    info = create_cylinder("pipe", 80, 300, (100, -50, 20))
+    obj = bpy.data.objects[info["name"]]
+    corners = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    assert min(c.z for c in corners) == pytest.approx(0.02)
+    assert max(c.z for c in corners) == pytest.approx(0.32)
+    assert (min(c.x for c in corners) + max(c.x for c in corners)) / 2 == pytest.approx(0.1)
+    assert info["location_mm"] == pytest.approx((100, -50, 20))
