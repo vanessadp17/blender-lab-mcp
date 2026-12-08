@@ -68,13 +68,18 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
         diameter_mm: Mm | None = None,
         height_mm: Mm | None = None,
         parent_name: str | None = None,
+        label: Annotated[str, Field(min_length=1)] | None = None,
     ) -> dict[str, Any]:
         """Create a box (size_mm x, y, z) or a cylinder (diameter_mm, height_mm) in millimetres.
 
         The base centre sits at location_mm, in world space. With parent_name the new object is
-        parented to that existing object and does not move.
+        parented to that existing object and does not move. label is stored as a custom property.
         """
-        extra = {} if parent_name is None else {"parent_name": parent_name}
+        extra = {
+            key: value
+            for key, value in {"parent_name": parent_name, "label": label}.items()
+            if value is not None
+        }
         if shape == "box":
             if size_mm is None or diameter_mm is not None or height_mm is not None:
                 raise ValueError("a box takes size_mm and nothing else")

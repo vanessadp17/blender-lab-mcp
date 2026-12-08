@@ -179,6 +179,28 @@ def test_create_object_does_not_send_a_parent_when_none_is_given(tmp_path: Path)
     assert "'parent_name'" not in fake.requests[0]["code"]
 
 
+def test_create_object_sends_the_label(tmp_path: Path) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="t",
+            size_mm=TABLE_MM,
+            label="table",
+        )
+    assert not failed
+    assert "'label': 'table'" in fake.requests[0]["code"]
+
+
+def test_create_object_rejects_an_empty_label_before_calling_blender(tmp_path: Path) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "create_object", name="t", size_mm=TABLE_MM, label=""
+        )
+    assert failed
+    assert fake.requests == []
+
+
 def test_instructions_mention_create_object(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
