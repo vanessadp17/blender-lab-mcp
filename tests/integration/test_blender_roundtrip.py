@@ -32,3 +32,14 @@ def test_create_object_builds_a_true_size_table(blender_client: BlenderClient) -
     code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
     probe = blender_client.execute(code)
     assert probe.result["dims"] == pytest.approx([1.2, 0.75, 0.74])
+
+
+def test_create_object_builds_a_true_size_cylinder(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, data = call(
+        server, "create_object", name="pipe", shape="cylinder", diameter_mm=80, height_mm=300
+    )
+    assert not failed
+    code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
+    probe = blender_client.execute(code)
+    assert probe.result["dims"] == pytest.approx([0.08, 0.08, 0.3])
