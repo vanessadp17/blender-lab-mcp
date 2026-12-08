@@ -1,0 +1,68 @@
+name: test
+on:
+  workflow_call:
+    inputs:
+      tier:
+        type: string
+        required: true
+      groups:
+        type: string
+        default: ""
+      needs-blender:
+        type: boolean
+        default: false
+      parallel:
+        type: boolean
+        default: false
+      shards:
+        description: JSON list of shard numbers, for example [1,2,3,4]
+        type: string
+        default: "[1]"
+jobs:
+  test:
+    name: ${{ inputs.tier }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    env:
+      BLAB_REQUIRE_BPY: ${{ inputs.tier == 'bpy' && '1' || '' }}
+      BLAB_REQUIRE_BLENDER: ${{ inputs.tier == 'integration' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-env
+        with:
+          groups: ${{ inputs.groups }}
+      - if: contains(inputs.groups, 'bpy')
+        uses: ./.github/actions/system-libs
+      - if: inputs.needs-blender
+        uses: ./.github/actions/setup-blender
+      - name: Run tests
+        env:
+          COVERAGE_FILE: .coverage.${{ inputs.tier }}.${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+          WORKERS: ${{ inputs.parallel && '-n auto' || '' }}
+        run: |
+          count=$(jq length <<< "$SHARDS")
+          uv run pytest -m "${{ inputs.tier }}" $WORKERS --cov --cov-report= \
+            --splits "$count" --group "${{ matrix.shard }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ inputs.tier }}-${{ matrix.shard }}
+          path: .coverage.*
+          include-hidden-files: true
+  coverage:
+    name: ${{ inputs.tier }} coverage
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-env
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-${{ inputs.tier }}-*
+          merge-multiple: true
+      - run: |
+          uv run coverage combine
+          uv run coverage report

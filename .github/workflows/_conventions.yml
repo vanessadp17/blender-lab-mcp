@@ -1,0 +1,44 @@
+name: conventions
+on: workflow_call
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+      - name: Pull request
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+          ACTOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          failed=0
+          check() { "$@" || failed=1; }
+          check uv run python -m scripts.check_conventions title "$TITLE"
+          check uv run python -m scripts.check_conventions branch "$HEAD"
+          check uv run python -m scripts.check_conventions range "$RANGE"
+          printf '%s' "$TITLE" | check uv run python -m scripts.check_text --stdin "PR title"
+          if [ "$ACTOR" != "dependabot[bot]" ]; then
+            printf '%s' "$BODY" | check uv run python -m scripts.check_text --stdin "PR body"
+            git log --format=%B "$RANGE" | check uv run python -m scripts.check_text --stdin "commit messages"
+          fi
+          if [ "$BASE" = main ] && [ "$HEAD" != dev ]; then
+            echo "only dev may open pull requests into main" >&2
+            failed=1
+          fi
+          exit "$failed"
+      - name: Push
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          RANGE: ${{ github.event.before }}..${{ github.sha }}
+        run: |
+          failed=0
+          uv run python -m scripts.check_conventions range "$RANGE" --headers-only || failed=1
+          git log --format=%B "$RANGE" | uv run python -m scripts.check_text --stdin "commit messages" || failed=1
+          exit "$failed"

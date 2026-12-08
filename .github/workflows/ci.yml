@@ -1,0 +1,37 @@
+name: ci
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  lint:
+    uses: ./.github/workflows/_lint.yml
+  conventions:
+    uses: ./.github/workflows/_conventions.yml
+  unit:
+    uses: ./.github/workflows/_test.yml
+    with:
+      tier: unit
+      parallel: true
+  bpy:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    uses: ./.github/workflows/_test.yml
+    with:
+      tier: bpy
+      groups: --group bpy
+  integration:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    uses: ./.github/workflows/_test.yml
+    with:
+      tier: integration
+      needs-blender: true
+  release-check:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    uses: ./.github/workflows/_release-check.yml
