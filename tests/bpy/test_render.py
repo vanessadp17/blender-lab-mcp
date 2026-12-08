@@ -174,3 +174,30 @@ def test_cycles_renders_on_the_gpu_when_one_is_present(tmp_path: Path) -> None:
     except ValueError as exc:
         pytest.skip(str(exc))
     assert image_size(info["image_path"]) == SIZE
+
+
+def test_the_metadata_records_the_profile_lens_and_aperture(tmp_path: Path) -> None:
+    create_camera(
+        "phone",
+        location_mm=(0, -4000, 1000),
+        focal_length_mm=5.1,
+        sensor_width_mm=6.79,
+        resolution_px=SIZE,
+        target_name="table",
+        f_number=1.6,
+        profile="iphone_13",
+        lens="main",
+    )
+    meta = json.loads(Path(render(tmp_path, camera_name="phone")["metadata_path"]).read_text())
+    camera = meta["camera"]
+    assert (camera["profile"], camera["lens"]) == ("iphone_13", "main")
+    assert camera["f_number"] == pytest.approx(1.6)
+    assert camera["focus_distance_mm"] == pytest.approx(4000, rel=0.02)
+
+
+def test_a_camera_without_a_profile_or_aperture_records_nulls(tmp_path: Path) -> None:
+    camera = json.loads(Path(render(tmp_path)["metadata_path"]).read_text())["camera"]
+    assert camera["profile"] is None
+    assert camera["lens"] is None
+    assert camera["f_number"] is None
+    assert camera["focus_distance_mm"] is None
