@@ -12,6 +12,7 @@ from scripts.check_conventions import check_branch, check_commit_message, check_
         "feat(bridge)!: change request shape",
         "docs(adr): mark 0011 implemented",
         "build(deps): bump mcp from 1.30.0 to 1.31.0",
+        "build(deps-dev): bump ruff from 0.17.5 to 0.17.6",
     ],
 )
 def test_valid_titles(title: str) -> None:
