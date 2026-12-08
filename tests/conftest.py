@@ -17,7 +17,10 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    skip_gpu = pytest.mark.skip(reason="gpu tests are skipped when CI is set")
     for item in items:
         tier = item.path.relative_to(config.rootpath).parts[1]
         if tier in TIERS:
             item.add_marker(getattr(pytest.mark, tier))
+        if os.environ.get("CI") and "gpu" in item.keywords:
+            item.add_marker(skip_gpu)
