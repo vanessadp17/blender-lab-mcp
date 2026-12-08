@@ -57,6 +57,13 @@ def test_create_camera_can_look_at_a_point(tmp_path: Path) -> None:
     assert "'target_name'" not in fake.requests[0]["code"]
 
 
+def test_create_camera_sends_the_focus_distance(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA, focus_mm=1500)
+    assert not failed
+    assert "'focus_mm': 1500.0" in fake.requests[0]["code"]
+
+
 def test_create_camera_fails_when_blender_reports_other_optics(tmp_path: Path) -> None:
     with FakeBlender(ok(camera_info(focal=69.0))) as fake:
         failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA)
