@@ -18,8 +18,8 @@ when writing bpy code yourself, and read sizes back to verify nothing is 10x off
 execute_blender_code runs arbitrary Python inside Blender. Assign a dict to `result` to
 return data. Prefer a dedicated tool when one exists.
 
-create_object builds a box at true size from millimetres, with its origin at the centre of
-its base, and returns the size read back from Blender.
+create_object builds a box or a cylinder at true size from millimetres, with its origin at the
+centre of its base, and returns the size read back from Blender.
 """
 
 HINT = (
@@ -62,25 +62,46 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
     @server.tool()
     def create_object(
         name: str,
-        size_mm: tuple[Mm, Mm, Mm],
+        size_mm: tuple[Mm, Mm, Mm] | None = None,
         location_mm: tuple[float, float, float] = (0, 0, 0),
-        shape: Literal["box"] = "box",
+        shape: Literal["box", "cylinder"] = "box",
+        diameter_mm: Mm | None = None,
+        height_mm: Mm | None = None,
     ) -> dict[str, Any]:
-        """Create a box of size_mm (x, y, z) with its base centre at location_mm, in millimetres."""
-        code = build_call(
-            "blender_lab.blender_side.objects",
-            "create_box",
-            name=name,
-            size_mm=tuple(size_mm),
-            location_mm=tuple(location_mm),
-        )
+        """Create a box (size_mm x, y, z) or a cylinder (diameter_mm, height_mm) in millimetres.
+
+        The base centre sits at location_mm.
+        """
+        if shape == "box":
+            if size_mm is None or diameter_mm is not None or height_mm is not None:
+                raise ValueError("a box takes size_mm and nothing else")
+            code = build_call(
+                "blender_lab.blender_side.objects",
+                "create_box",
+                name=name,
+                size_mm=tuple(size_mm),
+                location_mm=tuple(location_mm),
+            )
+            expected = list(size_mm)
+        else:
+            if diameter_mm is None or height_mm is None or size_mm is not None:
+                raise ValueError("a cylinder takes diameter_mm and height_mm and nothing else")
+            code = build_call(
+                "blender_lab.blender_side.objects",
+                "create_cylinder",
+                name=name,
+                diameter_mm=diameter_mm,
+                height_mm=height_mm,
+                location_mm=tuple(location_mm),
+            )
+            expected = [diameter_mm, diameter_mm, height_mm]
         info = client.execute(code).result
         actual = info["dimensions_mm"]
         if not all(
             math.isclose(a, r, rel_tol=1e-4, abs_tol=1e-3)
-            for a, r in zip(actual, size_mm, strict=True)
+            for a, r in zip(actual, expected, strict=True)
         ):
-            raise ValueError(f"blender reports {actual} mm but {list(size_mm)} mm was requested")
+            raise ValueError(f"blender reports {actual} mm but {expected} mm was requested")
         return info
 
     return server

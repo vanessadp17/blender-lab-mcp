@@ -110,6 +110,56 @@ def test_create_object_rejects_bad_sizes_before_calling_blender(
     assert fake.requests == []
 
 
+def test_create_cylinder_sends_diameter_and_height_in_millimetres(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([80.0, 80.0, 300.0], "pipe"))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="pipe",
+            shape="cylinder",
+            diameter_mm=80,
+            height_mm=300,
+        )
+    assert not failed
+    assert data["dimensions_mm"] == [80.0, 80.0, 300.0]
+    assert "def create_cylinder" in fake.requests[0]["code"]
+    assert "'diameter_mm': 80.0" in fake.requests[0]["code"]
+
+
+def test_create_cylinder_fails_when_blender_reports_the_wrong_scale(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([800.0, 800.0, 3000.0], "pipe"))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="pipe",
+            shape="cylinder",
+            diameter_mm=80,
+            height_mm=300,
+        )
+    assert failed
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"shape": "cylinder", "height_mm": 300},
+        {"shape": "cylinder", "diameter_mm": 80},
+        {"shape": "cylinder", "diameter_mm": 0, "height_mm": 300},
+        {"shape": "cylinder", "diameter_mm": 80, "height_mm": 300, "size_mm": TABLE_MM},
+        {"shape": "cylinder", "size_mm": TABLE_MM},
+        {"shape": "box", "size_mm": TABLE_MM, "diameter_mm": 80},
+        {"shape": "box"},
+    ],
+)
+def test_create_object_rejects_arguments_that_do_not_match_the_shape(
+    args: dict[str, object], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_object", name="t", **args)
+    assert failed
+    assert fake.requests == []
+
+
 def test_instructions_mention_create_object(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
