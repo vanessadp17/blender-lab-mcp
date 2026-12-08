@@ -25,3 +25,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0019](0019-worktrees-for-parallel-agent-work.md) | Worktrees for parallel agent work | Accepted | Yes | [df79a17](https://github.com/vanessadp17/blender-lab-mcp/commit/df79a17a6a10decc6a741bd8b1fe108accb168a1) |
 | [0020](0020-millimetres-at-the-api.md) | Millimetres at the API | Accepted | Yes | [2e1fda9](https://github.com/vanessadp17/blender-lab-mcp/commit/2e1fda9e81b795f5cfa3a7582bead48b23251c6e), [55055ee](https://github.com/vanessadp17/blender-lab-mcp/commit/55055eeb71673279fcb2edb8dd3cb8c0e79e12b3) |
 | [0021](0021-primitives-from-mesh-data-with-base-centre-origin.md) | Primitives from mesh data with a base-centre origin | Accepted | Yes | [2e1fda9](https://github.com/vanessadp17/blender-lab-mcp/commit/2e1fda9e81b795f5cfa3a7582bead48b23251c6e) |
+| [0022](0022-cylinder-as-a-shape-of-create-object.md) | Cylinder as a shape of create_object | Accepted | No | none |
