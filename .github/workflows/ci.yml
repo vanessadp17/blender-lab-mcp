@@ -32,6 +32,12 @@ jobs:
     with:
       tier: integration
       needs-blender: true
+  coverage:
+    needs: [unit, bpy, integration]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    uses: ./.github/workflows/_coverage.yml
+    with:
+      all-tiers: ${{ github.base_ref == 'main' }}
   release-check:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     uses: ./.github/workflows/_release-check.yml
