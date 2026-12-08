@@ -1,6 +1,8 @@
-from typing import Any
+import math
+from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from blender_lab import __version__
 from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
@@ -15,12 +17,17 @@ Blender scene units are metres by default: convert millimetres to metres (divide
 when writing bpy code yourself, and read sizes back to verify nothing is 10x off.
 execute_blender_code runs arbitrary Python inside Blender. Assign a dict to `result` to
 return data. Prefer a dedicated tool when one exists.
+
+create_object builds a box at true size from millimetres, with its origin at the centre of
+its base, and returns the size read back from Blender.
 """
 
 HINT = (
     "Start Blender with the Blender Lab MCP add-on enabled and online access on "
     "(default port 9876), or run: blender --background --online-mode --command blender_mcp"
 )
+
+Mm = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
@@ -51,5 +58,29 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
         """Run Python inside Blender. Assign a dict to `result` to return data."""
         outcome = client.execute(code, strict_json=False)
         return {"result": outcome.result, "stdout": outcome.stdout, "stderr": outcome.stderr}
+
+    @server.tool()
+    def create_object(
+        name: str,
+        size_mm: tuple[Mm, Mm, Mm],
+        location_mm: tuple[float, float, float] = (0, 0, 0),
+        shape: Literal["box"] = "box",
+    ) -> dict[str, Any]:
+        """Create a box of size_mm (x, y, z) with its base centre at location_mm, in millimetres."""
+        code = build_call(
+            "blender_lab.blender_side.objects",
+            "create_box",
+            name=name,
+            size_mm=tuple(size_mm),
+            location_mm=tuple(location_mm),
+        )
+        info = client.execute(code).result
+        actual = info["dimensions_mm"]
+        if not all(
+            math.isclose(a, r, rel_tol=1e-4, abs_tol=1e-3)
+            for a, r in zip(actual, size_mm, strict=True)
+        ):
+            raise ValueError(f"blender reports {actual} mm but {list(size_mm)} mm was requested")
+        return info
 
     return server
