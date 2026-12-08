@@ -9,6 +9,9 @@ updates:
       prefix: build
       include: scope
     labels: [patch]
+    ignore:
+      - dependency-name: mcp
+        update-types: [version-update:semver-major]
     groups:
       python:
         patterns: ["*"]
