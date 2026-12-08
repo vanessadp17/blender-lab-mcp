@@ -5,7 +5,14 @@ from typing import Any
 import pydantic
 import pytest
 
-from blender_lab.profiles import Lens, Profile, equivalent_focal_mm, list_profiles, load_profile
+from blender_lab.profiles import (
+    Lens,
+    Profile,
+    equivalent_focal_mm,
+    list_profiles,
+    load_profile,
+    save_profile,
+)
 
 LENS: dict[str, Any] = {
     "focal_length_mm": 5.1,
@@ -91,3 +98,43 @@ def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path) -> None:
 
 def test_a_missing_profiles_folder_lists_nothing(tmp_path: Path) -> None:
     assert list_profiles(tmp_path / "nowhere") == []
+
+
+def test_a_saved_profile_is_loaded_back_from_the_custom_folder(tmp_path: Path) -> None:
+    path = save_profile(tmp_path, "mine", "main", Lens.model_validate(LENS), name="My phone")
+    assert path == tmp_path / "custom" / "mine.json"
+    profile = load_profile(tmp_path, "mine")
+    assert profile.name == "My phone"
+    assert profile.maker == "custom"
+    assert profile.lenses["main"] == Lens.model_validate(LENS)
+
+
+def test_saving_a_second_lens_keeps_the_first(tmp_path: Path) -> None:
+    save_profile(tmp_path, "mine", "main", Lens.model_validate(LENS))
+    save_profile(tmp_path, "mine", "tele", Lens.model_validate({**LENS, "f_number": 2.8}))
+    assert set(load_profile(tmp_path, "mine").lenses) == {"main", "tele"}
+
+
+def test_saving_an_existing_lens_replaces_it(tmp_path: Path) -> None:
+    save_profile(tmp_path, "mine", "main", Lens.model_validate(LENS))
+    save_profile(tmp_path, "mine", "main", Lens.model_validate({**LENS, "f_number": 2.2}))
+    assert load_profile(tmp_path, "mine").lenses["main"].f_number == 2.2
+
+
+def test_a_custom_profile_cannot_take_a_built_in_name(tmp_path: Path) -> None:
+    write_profile(tmp_path, "phone_one")
+    with pytest.raises(ValueError, match="built in"):
+        save_profile(tmp_path, "phone_one", "main", Lens.model_validate(LENS))
+    assert not (tmp_path / "custom").exists()
+
+
+@pytest.mark.parametrize("slug", ["../escape", "a/b", "Mine", "", "has space", "x" * 60])
+def test_a_slug_that_is_not_a_plain_name_is_rejected(tmp_path: Path, slug: str) -> None:
+    with pytest.raises(ValueError, match="slug"):
+        save_profile(tmp_path, slug, "main", Lens.model_validate(LENS))
+
+
+@pytest.mark.parametrize("lens_name", ["../x", "Main", "", "two words"])
+def test_a_lens_name_that_is_not_a_plain_name_is_rejected(tmp_path: Path, lens_name: str) -> None:
+    with pytest.raises(ValueError, match="lens"):
+        save_profile(tmp_path, "mine", lens_name, Lens.model_validate(LENS))

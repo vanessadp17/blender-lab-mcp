@@ -1,4 +1,5 @@
 import math
+import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 FULL_FRAME_DIAGONAL_MM = 43.267
 EQUIVALENT_TOLERANCE = 0.05
 CUSTOM_DIR = "custom"
+PLAIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
@@ -122,3 +124,32 @@ def lens_from_exif(path: Path, source: str | None = None) -> Lens:
         sensor_width_from="exif",
         source=source or f"EXIF of {path.name}",
     )
+
+
+def save_profile(
+    profiles_dir: Path,
+    slug: str,
+    lens_name: str,
+    lens: Lens,
+    name: str | None = None,
+    maker: str = "custom",
+) -> Path:
+    if not PLAIN_NAME.fullmatch(slug):
+        raise ValueError(f"slug {slug!r} must be lowercase letters, digits and underscores")
+    if not PLAIN_NAME.fullmatch(lens_name):
+        raise ValueError(
+            f"lens name {lens_name!r} must be lowercase letters, digits and underscores"
+        )
+    if (profiles_dir / f"{slug}.json").exists():
+        raise ValueError(f"{slug!r} is a built in profile, pick another name")
+    path = profiles_dir / CUSTOM_DIR / f"{slug}.json"
+    lenses: dict[str, Lens] = {}
+    if path.exists():
+        existing = Profile.model_validate_json(path.read_text(encoding="utf-8"))
+        lenses = dict(existing.lenses)
+        name = name or existing.name
+    lenses[lens_name] = lens
+    profile = Profile(name=name or slug, maker=maker, lenses=lenses)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(profile.model_dump_json(indent=2), encoding="utf-8")
+    return path
