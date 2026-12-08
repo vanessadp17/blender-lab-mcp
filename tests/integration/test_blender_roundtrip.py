@@ -61,3 +61,21 @@ def test_create_object_parents_a_leg_to_a_table_top(blender_client: BlenderClien
     assert not failed
     code = f"import bpy\nresult = {{'parent': bpy.data.objects[{leg['name']!r}].parent.name}}"
     assert blender_client.execute(code).result["parent"] == top["name"]
+
+
+def test_create_object_labels_the_group_and_its_parts(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, top = call(server, "create_object", name="top", size_mm=[1200, 750, 40], label="table")
+    _, leg = call(
+        server,
+        "create_object",
+        name="leg",
+        size_mm=[50, 50, 700],
+        parent_name=top["name"],
+        label="table_leg",
+    )
+    code = (
+        "import bpy\nresult = {'labels': ["
+        f"bpy.data.objects[{top['name']!r}]['label'], bpy.data.objects[{leg['name']!r}]['label']]}}"
+    )
+    assert blender_client.execute(code).result["labels"] == ["table", "table_leg"]
