@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     blender_host: str = "localhost"
     blender_port: int = 9876
     blender_timeout: float = 30.0
+    render_timeout: float = 600.0
 
     @model_validator(mode="after")
     def _default_dirs_under_root(self) -> "Settings":
