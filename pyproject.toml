@@ -58,7 +58,6 @@ max-statements = 50
 "scripts/**" = ["S603", "S607"]
 "src/blender_lab/bridge/client.py" = ["N818"]
 "tests/**" = ["PLR2004", "S101", "S102", "S603", "S607"]
-"src/blender_lab/mcp_server.py" = ["PLR0913", "PLR0917"]
 "src/blender_lab/tools/**" = ["PLR0913", "PLR0917"]
 "src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
 
