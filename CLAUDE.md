@@ -6,7 +6,7 @@ MCP server that drives Blender to build true-scale scenes and render them throug
 
 - `uv sync` installs the environment. `uv sync --group bpy` adds the bpy module; a later plain `uv sync` removes it again.
 - `uv run pytest -m unit` fast loop. `uv run pytest` runs everything available.
-- `uv run ruff check`, `uv run ruff format`, `uv run basedpyright` and `uv run lizard src scripts -C 15 -L 100 -w` must be clean before committing.
+- `uv run ruff check`, `uv run ruff format`, `uv run basedpyright` and `uv run lizard src scripts -C 15 -T nloc=60 -w` must be clean before committing.
 - `uv run pytest -m unit --cov --cov-report=term-missing` shows uncovered lines. Changed lines must be fully covered: `uv run coverage xml`, then `uv run diff-cover coverage.xml --compare-branch=origin/dev --fail-under=100`.
 - Repository tools run as modules: `uv run python -m scripts.release`, `scripts.adr`, `scripts.check_conventions`, `scripts.check_text`.
 
