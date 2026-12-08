@@ -63,10 +63,54 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
     assert "blender_status" in server.instructions
 
 
-@pytest.mark.parametrize("tool", ["ping", "blender_status", "execute_blender_code"])
+@pytest.mark.parametrize(
+    "tool", ["ping", "blender_status", "execute_blender_code", "create_object"]
+)
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
     async def run() -> str:
         tools = await server_for(1, tmp_path).list_tools()
         return next(t.description or "" for t in tools if t.name == tool)
 
     assert asyncio.run(run())
+
+
+TABLE_MM: list[float] = [1200, 750, 740]
+
+
+def created(size: list[float], name: str = "table") -> dict[str, object]:
+    return {"name": name, "dimensions_mm": size, "location_mm": [0, 0, 0]}
+
+
+def test_create_object_sends_millimetres_and_returns_the_readback(tmp_path: Path) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "create_object", name="table", size_mm=TABLE_MM
+        )
+    assert not failed
+    assert data["dimensions_mm"] == TABLE_MM
+    assert "def create_box" in fake.requests[0]["code"]
+    assert "'size_mm': (1200.0, 750.0, 740.0)" in fake.requests[0]["code"]
+
+
+def test_create_object_fails_when_blender_reports_the_wrong_scale(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([12000.0, 7500.0, 7400.0]))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "create_object", name="table", size_mm=TABLE_MM
+        )
+    assert failed
+
+
+@pytest.mark.parametrize("size", [[0, 750, 740], [-1200, 750, 740], [1200, 750], [1e999, 1, 1]])
+def test_create_object_rejects_bad_sizes_before_calling_blender(
+    size: list[float], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_object", name="t", size_mm=size)
+    assert failed
+    assert fake.requests == []
+
+
+def test_instructions_mention_create_object(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.instructions is not None
+    assert "create_object" in server.instructions

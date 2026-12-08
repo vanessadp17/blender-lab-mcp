@@ -21,3 +21,14 @@ def test_mcp_status_tool_reports_connected(blender_client: BlenderClient) -> Non
     failed, data = call(server, "blender_status")
     assert not failed
     assert data["connected"] is True
+
+
+def test_create_object_builds_a_true_size_table(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, data = call(
+        server, "create_object", name="table", size_mm=[1200, 750, 740], location_mm=[0, 0, 0]
+    )
+    assert not failed
+    code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
+    probe = blender_client.execute(code)
+    assert probe.result["dims"] == pytest.approx([1.2, 0.75, 0.74])
