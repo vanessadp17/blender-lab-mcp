@@ -1,0 +1,14 @@
+name: release-check
+on: workflow_call
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: ./.github/actions/setup-env
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: uv run python -m scripts.release check --title "$TITLE" --verify-git
