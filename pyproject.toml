@@ -61,4 +61,11 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src/blender_lab"]
+source = ["src/blender_lab", "scripts"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
