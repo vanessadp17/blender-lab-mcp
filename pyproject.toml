@@ -1,6 +1,6 @@
 [project]
 name = "blender-lab"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for true-scale Blender scenes and real-device camera renders"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
