@@ -52,17 +52,3 @@ jobs:
           name: coverage-${{ inputs.tier }}-${{ matrix.shard }}
           path: .coverage.*
           include-hidden-files: true
-  coverage:
-    name: ${{ inputs.tier }} coverage
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-env
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: coverage-${{ inputs.tier }}-*
-          merge-multiple: true
-      - run: |
-          uv run coverage combine
-          uv run coverage report

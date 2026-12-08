@@ -1,6 +1,7 @@
 import json
 import socket
 import threading
+import time
 
 import pytest
 
@@ -49,4 +50,24 @@ def test_connection_refused_raises_unavailable() -> None:
 
 def test_timeout_raises_unavailable() -> None:
     with FakeBlender(ok({}), hold=threading.Event()) as server, pytest.raises(BlenderUnavailable):
+        client_for(server, timeout=0.2).execute("x")
+
+
+def test_a_per_call_timeout_outlasts_the_client_default() -> None:
+    body = json.dumps({"status": "ok", "result": {"n": 3}}).encode() + b"\0"
+
+    def slow(_request: dict[str, object]) -> list[bytes]:
+        time.sleep(0.6)
+        return [body]
+
+    with FakeBlender(slow) as server:
+        assert client_for(server, timeout=0.2).execute("x", timeout=3.0).result == {"n": 3}
+
+
+def test_the_client_default_still_applies_without_a_per_call_timeout() -> None:
+    def slow(_request: dict[str, object]) -> list[bytes]:
+        time.sleep(0.6)
+        return []
+
+    with FakeBlender(slow) as server, pytest.raises(BlenderUnavailable):
         client_for(server, timeout=0.2).execute("x")

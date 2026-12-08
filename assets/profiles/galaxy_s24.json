@@ -1,0 +1,42 @@
+{
+  "name": "Samsung Galaxy S24",
+  "maker": "Samsung",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.4,
+      "equivalent_focal_mm": 23,
+      "sensor_width_mm": 8.127,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 1.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:360_Porto_Alegre_Restaurant.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.2,
+      "equivalent_focal_mm": 13,
+      "sensor_width_mm": 5.858,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:BucharestMetroDimitrieLeonida2025_01.jpg"
+    },
+    "tele": {
+      "focal_length_mm": 7.0,
+      "equivalent_focal_mm": 69,
+      "sensor_width_mm": 3.512,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 2.4,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:3829(2026-09-11)-25-Imperio_Metropolitan.jpg"
+    }
+  }
+}

@@ -1,7 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
+from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
 from tests.mcp_helpers import call
 
@@ -79,3 +83,100 @@ def test_create_object_labels_the_group_and_its_parts(blender_client: BlenderCli
         f"bpy.data.objects[{top['name']!r}]['label'], bpy.data.objects[{leg['name']!r}]['label']]}}"
     )
     assert blender_client.execute(code).result["labels"] == ["table", "table_leg"]
+
+
+def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    failed, cam = call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[4000, 3000],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+        frame_offset_pct=[50, 40],
+    )
+    assert not failed
+    assert cam["frame_offset_pct"] == pytest.approx([50, 40], abs=0.01)
+    assert cam["target_fully_in_frame"] is True
+    code = (
+        "import bpy\n"
+        "from bpy_extras.object_utils import world_to_camera_view\n"
+        "from mathutils import Vector\n"
+        f"cam = bpy.data.objects[{cam['name']!r}]\n"
+        f"table = bpy.data.objects[{table['name']!r}]\n"
+        "centre = table.matrix_world @ (sum((Vector(c) for c in table.bound_box), Vector()) / 8)\n"
+        "x, y, _ = world_to_camera_view(bpy.context.scene, cam, centre)\n"
+        "result = {'x': (x - 0.5) * 200, 'y': (y - 0.5) * 200}\n"
+    )
+    seen = blender_client.execute(code).result
+    assert [seen["x"], seen["y"]] == pytest.approx([50, 40], abs=0.01)
+
+
+def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    server = create_server(Settings(root=tmp_path), blender_client)
+    _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+        frame_offset_pct=[50, 40],
+    )
+    failed, png = call(server, "render_camera", samples=4)
+    assert not failed
+    failed, jpeg = call(server, "render_camera", format="jpeg", quality=90, samples=4)
+    assert not failed
+    assert Path(png["image_path"]).read_bytes().startswith(b"\x89PNG")
+    assert Path(jpeg["image_path"]).read_bytes().startswith(b"\xff\xd8")
+    assert (png["number"], jpeg["number"]) == (1, 2)
+    meta = json.loads(Path(png["metadata_path"]).read_text())
+    assert meta["camera"]["resolution_px"] == [64, 48]
+    assert meta["target"]["name"] == table["name"]
+
+
+def test_render_through_a_device_profile_records_it(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    folder = tmp_path / "assets" / "profiles"
+    folder.mkdir(parents=True)
+    lens = {
+        "focal_length_mm": 5.1,
+        "equivalent_focal_mm": 26,
+        "sensor_width_mm": 6.79,
+        "resolution_px": [4032, 3024],
+        "f_number": 1.6,
+        "sensor_width_from": "exif",
+        "source": "https://example.test/exif",
+    }
+    profile = {"name": "Phone", "maker": "Acme", "lenses": {"main": lens}}
+    (folder / "phone.json").write_text(json.dumps(profile))
+    server = create_server(Settings(root=tmp_path), blender_client)
+    _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    failed, cam = call(
+        server,
+        "create_camera",
+        name="phone",
+        profile="phone",
+        resolution_px=[64, 48],
+        location_mm=[0, -2500, 800],
+        target_name=table["name"],
+    )
+    assert not failed
+    assert cam["focal_length_mm"] == pytest.approx(5.1)
+    assert cam["f_number"] == pytest.approx(1.6)
+    assert cam["focus_distance_mm"] == pytest.approx(2500, rel=0.1)
+    failed, render = call(server, "render_camera", samples=4)
+    assert not failed
+    meta = json.loads(Path(render["metadata_path"]).read_text())
+    assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone", "main")
+    assert meta["camera"]["f_number"] == pytest.approx(1.6)

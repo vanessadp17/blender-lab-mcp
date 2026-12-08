@@ -44,8 +44,8 @@ repos:
         language: system
         stages: [commit-msg]
       - id: pre-push-checks
-        name: lint, types and unit tests
-        entry: sh -c 'uv run ruff check && uv run ruff format --check && uv run basedpyright && uv run pytest -m unit -q'
+        name: lint, types, lizard and unit tests
+        entry: sh -c 'uv run ruff check && uv run ruff format --check && uv run basedpyright && uv run lizard src scripts -C 15 -T nloc=60 -w && uv run pytest -m unit -q'
         language: system
         stages: [pre-push]
         pass_filenames: false

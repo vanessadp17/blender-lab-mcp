@@ -35,9 +35,11 @@ class BlenderClient:
     def from_settings(cls, settings: Settings) -> Self:
         return cls(settings.blender_host, settings.blender_port, settings.blender_timeout)
 
-    def execute(self, code: str, *, strict_json: bool = True) -> ExecResult:
+    def execute(
+        self, code: str, *, strict_json: bool = True, timeout: float | None = None
+    ) -> ExecResult:
         request = {"type": "execute", "code": code, "strict_json": strict_json}
-        raw = self._exchange(json.dumps(request).encode() + b"\0")
+        raw = self._exchange(json.dumps(request).encode() + b"\0", timeout or self.timeout)
         response = json.loads(raw)
         if response.get("status") != "ok":
             raise BlenderError(response.get("message", "unknown error from blender"))
@@ -47,9 +49,9 @@ class BlenderClient:
             stderr=response.get("stderr", ""),
         )
 
-    def _exchange(self, payload: bytes) -> bytes:
+    def _exchange(self, payload: bytes, timeout: float) -> bytes:
         try:
-            with socket.create_connection((self.host, self.port), timeout=self.timeout) as sock:
+            with socket.create_connection((self.host, self.port), timeout=timeout) as sock:
                 sock.sendall(payload)
                 buf = bytearray()
                 while b"\0" not in buf:

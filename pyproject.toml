@@ -1,11 +1,12 @@
 [project]
 name = "blender-lab"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP server for true-scale Blender scenes and real-device camera renders"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "mcp>=1.2,<2",
+    "pillow>=13.0.0",
     "pydantic>=2.9,<3",
     "pydantic-settings>=2.6,<3",
     "typer>=0.15",
@@ -24,6 +25,8 @@ dev = [
     "basedpyright",
     "pre-commit",
     "fake-bpy-module",
+    "diff-cover>=12.0.0",
+    "lizard>=1.26.1",
 ]
 bpy = ["bpy==5.3.*"]
 
@@ -40,13 +43,30 @@ line-length = 100
 src = ["src", "."]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE", "C90", "PL", "RET", "PERF", "C4", "N", "S", "TRY"]
+ignore = ["TRY003"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 6
+max-branches = 12
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["S603", "S607"]
+"src/blender_lab/bridge/client.py" = ["N818"]
+"tests/**" = ["PLR2004", "S101", "S102", "S603", "S607"]
+"src/blender_lab/mcp_server.py" = ["PLR0913", "PLR0917"]
+"src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
 
 [tool.basedpyright]
 pythonVersion = "3.13"
 typeCheckingMode = "standard"
 include = ["src", "tests", "scripts"]
 reportMissingTypeStubs = false
+strict = ["src/blender_lab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -56,7 +76,15 @@ markers = [
     "bpy: needs the bpy module",
     "integration: needs headless blender with the lab add-on",
     "live: needs a running GUI blender",
+    "gpu: needs a gpu or an opengl context, skipped when CI is set",
 ]
 
 [tool.coverage.run]
-source = ["src/blender_lab"]
+source = ["src/blender_lab", "scripts"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
