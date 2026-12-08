@@ -11,8 +11,8 @@ CI collected coverage per tier but enforced nothing, so untested code could land
 
 ## Decision
 
-One coverage job merges every tier's data and fails under 80 percent total. On pull requests, diff-cover fails when changed lines are not fully covered. Pull requests to dev measure without blender_side because its tiers do not run there. The threshold lives in the CI job, not in pyproject, so sharded test jobs never fail on a partial total.
+One coverage job merges every tier's data and fails under 80 percent total. On pull requests to dev, diff-cover fails when changed lines are not fully covered. Release pull requests to main skip it, because they bundle changes that were each checked in their own pull request. Pull requests to dev measure without blender_side because its tiers do not run there. The threshold lives in the CI job, not in pyproject, so sharded test jobs never fail on a partial total.
 
 ## Consequences
 
-New blender_side lines are only checked for coverage on pull requests to main. The floor is a ratchet: raise it as coverage grows and never lower it.
+New blender_side lines are only checked by the merged floor, on pull requests to main. The floor is a ratchet: raise it as coverage grows and never lower it.
