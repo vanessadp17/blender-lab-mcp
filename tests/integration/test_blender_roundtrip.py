@@ -79,3 +79,34 @@ def test_create_object_labels_the_group_and_its_parts(blender_client: BlenderCli
         f"bpy.data.objects[{top['name']!r}]['label'], bpy.data.objects[{leg['name']!r}]['label']]}}"
     )
     assert blender_client.execute(code).result["labels"] == ["table", "table_leg"]
+
+
+def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    failed, cam = call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[4000, 3000],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+        frame_offset_pct=[50, 40],
+    )
+    assert not failed
+    assert cam["frame_offset_pct"] == pytest.approx([50, 40], abs=0.01)
+    assert cam["target_fully_in_frame"] is True
+    code = (
+        "import bpy\n"
+        "from bpy_extras.object_utils import world_to_camera_view\n"
+        "from mathutils import Vector\n"
+        f"cam = bpy.data.objects[{cam['name']!r}]\n"
+        f"table = bpy.data.objects[{table['name']!r}]\n"
+        "centre = table.matrix_world @ (sum((Vector(c) for c in table.bound_box), Vector()) / 8)\n"
+        "x, y, _ = world_to_camera_view(bpy.context.scene, cam, centre)\n"
+        "result = {'x': (x - 0.5) * 200, 'y': (y - 0.5) * 200}\n"
+    )
+    seen = blender_client.execute(code).result
+    assert [seen["x"], seen["y"]] == pytest.approx([50, 40], abs=0.01)
