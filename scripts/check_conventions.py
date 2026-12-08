@@ -29,6 +29,7 @@ SCOPES = (
     "config",
     "ci",
     "deps",
+    "deps-dev",
     "release",
     "adr",
 )
