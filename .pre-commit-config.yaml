@@ -1,0 +1,52 @@
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        args: [--maxkb=500]
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: check-text
+        name: invisible characters and emojis
+        entry: uv run python -m scripts.check_text
+        language: system
+        types: [text]
+        exclude: ^vendor/
+      - id: adr
+        name: adr records
+        entry: uv run python -m scripts.adr check
+        language: system
+        files: ^docs/adr/
+        pass_filenames: false
+      - id: commit-conventions
+        name: commit message conventions
+        entry: uv run python -m scripts.check_conventions commit-msg
+        language: system
+        stages: [commit-msg]
+      - id: commit-text
+        name: commit message text
+        entry: uv run python -m scripts.check_text
+        language: system
+        stages: [commit-msg]
+      - id: pre-push-checks
+        name: lint, types and unit tests
+        entry: sh -c 'uv run ruff check && uv run ruff format --check && uv run basedpyright && uv run pytest -m unit -q'
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
