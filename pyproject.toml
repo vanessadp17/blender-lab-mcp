@@ -66,6 +66,7 @@ pythonVersion = "3.13"
 typeCheckingMode = "standard"
 include = ["src", "tests", "scripts"]
 reportMissingTypeStubs = false
+strict = ["src/blender_lab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
