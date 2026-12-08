@@ -1,0 +1,36 @@
+name: setup-blender
+description: Install Blender and the vendored Blender Lab add-on for headless integration tests
+inputs:
+  version:
+    description: Blender version, must match the bpy pin
+    default: "5.3.0"
+  sha256:
+    description: SHA256 of the Linux x64 tarball
+    default: dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/system-libs
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: ~/blender
+        key: blender-${{ inputs.version }}-linux-x64
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        url="https://download.blender.org/release/Blender${VERSION%.*}/blender-${VERSION}-linux-x64.tar.xz"
+        curl -fsSL -o blender.tar.xz "$url"
+        echo "$SHA256  blender.tar.xz" | sha256sum -c -
+        mkdir -p "$HOME/blender"
+        tar -xJf blender.tar.xz -C "$HOME/blender" --strip-components=1
+        rm blender.tar.xz
+    - shell: bash
+      run: |
+        (cd vendor/blender-lab-mcp && sha256sum -c SHA256SUMS)
+        "$HOME/blender/blender" --background --command extension install-file \
+          -r user_default -e vendor/blender-lab-mcp/mcp-1.0.3.zip
+        echo "BLAB_BLENDER_BIN=$HOME/blender/blender" >> "$GITHUB_ENV"

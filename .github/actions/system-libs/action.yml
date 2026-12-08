@@ -1,0 +1,10 @@
+name: system-libs
+description: Install the shared libraries that bpy and Blender need on a headless Linux runner
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq libegl1 libgl1 libice6 libsm6 libx11-6 libxext6 \
+          libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
