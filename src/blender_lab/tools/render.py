@@ -9,6 +9,11 @@ from blender_lab.config import Settings
 from blender_lab.formats import FORMATS, ImageFormat, format_settings
 from blender_lab.tools import Px
 
+INSTRUCTIONS = """\
+render_camera renders through a camera and saves the image under out/<project>/ as a numbered
+file with a json of the camera pose, optics and aim beside it. Pick the image format, the engine
+and the device; cycles on the cpu is the default."""
+
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
 
 

@@ -7,6 +7,13 @@ from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
 
+INSTRUCTIONS = """\
+Start with blender_status to confirm Blender is reachable.
+Blender scene units are metres by default: convert millimetres to metres (divide by 1000)
+when writing bpy code yourself, and read sizes back to verify nothing is 10x off.
+execute_blender_code runs arbitrary Python inside Blender. Assign a dict to `result` to
+return data. Prefer a dedicated tool when one exists."""
+
 HINT = (
     "Start Blender with the Blender Lab MCP add-on enabled and online access on "
     "(default port 9876), or run: blender --background --online-mode --command blender_mcp"
