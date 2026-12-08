@@ -20,6 +20,11 @@ return data. Prefer a dedicated tool when one exists.
 
 create_object builds a box or a cylinder at true size from millimetres, with its origin at the
 centre of its base, and returns the size read back from Blender.
+
+create_camera adds a camera with real optics (focal length and sensor width in millimetres) and
+aims it at an object or a point. frame_offset_pct places the target in the image as a percent of
+the half frame from its centre: (0, 0) is centred, (70, 50) is right of centre and above it, and
+100 is an edge. It returns whether the whole object is inside the frame.
 """
 
 HINT = (
@@ -28,6 +33,8 @@ HINT = (
 )
 
 Mm = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Pct = Annotated[float, Field(gt=-100, lt=100, allow_inf_nan=False)]
+Px = Annotated[int, Field(gt=0)]
 
 
 def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
@@ -112,6 +119,54 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
             for a, r in zip(actual, expected, strict=True)
         ):
             raise ValueError(f"blender reports {actual} mm but {expected} mm was requested")
+        return info
+
+    @server.tool()
+    def create_camera(
+        name: str,
+        focal_length_mm: Mm,
+        sensor_width_mm: Mm,
+        resolution_px: tuple[Px, Px],
+        location_mm: tuple[float, float, float] = (0, 0, 0),
+        target_name: str | None = None,
+        look_at_mm: tuple[float, float, float] | None = None,
+        frame_offset_pct: tuple[Pct, Pct] = (0, 0),
+    ) -> dict[str, Any]:
+        """Create a camera at location_mm with real optics and aim it at a target, level.
+
+        Aim at the bounding box centre of target_name or at the world point look_at_mm, exactly
+        one of them. resolution_px is (width, height). The target lands frame_offset_pct (x, y)
+        from the image centre, as a percent of the half frame: x positive is right, y positive is
+        up. The result reports where the target landed and, for an object, whether all of it is in
+        the frame. The camera becomes the scene camera.
+        """
+        if (target_name is None) == (look_at_mm is None):
+            raise ValueError("aim at exactly one of target_name and look_at_mm")
+        aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
+        code = build_call(
+            "blender_lab.blender_side.camera",
+            "create_camera",
+            name=name,
+            location_mm=tuple(location_mm),
+            focal_length_mm=focal_length_mm,
+            sensor_width_mm=sensor_width_mm,
+            resolution_px=tuple(resolution_px),
+            frame_offset_pct=tuple(frame_offset_pct),
+            **aim,
+        )
+        info = client.execute(code).result
+        optics = [info["focal_length_mm"], info["sensor_width_mm"], *info["resolution_px"]]
+        wanted = [focal_length_mm, sensor_width_mm, *resolution_px]
+        if not all(
+            math.isclose(a, r, rel_tol=1e-4, abs_tol=1e-3)
+            for a, r in zip(optics, wanted, strict=True)
+        ):
+            raise ValueError(f"blender reports optics {optics} but {wanted} was requested")
+        landed = info["frame_offset_pct"]
+        if not all(
+            math.isclose(a, r, abs_tol=0.01) for a, r in zip(landed, frame_offset_pct, strict=True)
+        ):
+            raise ValueError(f"the target landed at {landed} % but {list(frame_offset_pct)} %")
         return info
 
     return server
