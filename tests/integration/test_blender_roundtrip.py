@@ -1,0 +1,23 @@
+import pytest
+
+from blender_lab.bridge.client import BlenderClient, BlenderError
+from blender_lab.bridge.snippets import build_call
+from blender_lab.mcp_server import create_server
+from tests.mcp_helpers import call
+
+
+def test_probe_runs_in_real_blender(blender_client: BlenderClient) -> None:
+    outcome = blender_client.execute(build_call("blender_lab.blender_side.probe", "probe"))
+    assert outcome.result["blender_version"].startswith("5.3")
+
+
+def test_blender_errors_surface_with_a_traceback(blender_client: BlenderClient) -> None:
+    with pytest.raises(BlenderError, match="ZeroDivisionError"):
+        blender_client.execute("1 / 0")
+
+
+def test_mcp_status_tool_reports_connected(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, data = call(server, "blender_status")
+    assert not failed
+    assert data["connected"] is True
