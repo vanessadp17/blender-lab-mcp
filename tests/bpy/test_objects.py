@@ -64,3 +64,30 @@ def test_cylinder_stands_on_its_location_with_the_origin_at_the_base_centre() ->
     assert max(c.z for c in corners) == pytest.approx(0.32)
     assert (min(c.x for c in corners) + max(c.x for c in corners)) / 2 == pytest.approx(0.1)
     assert info["location_mm"] == pytest.approx((100, -50, 20))
+
+
+def test_a_child_is_parented_and_keeps_its_world_position() -> None:
+    top = create_box("top", TABLE_MM, (1000, 0, 700))
+    leg = create_box("leg", (50, 50, 700), (1200, 100, 0), parent_name=top["name"])
+    child = bpy.data.objects[leg["name"]]
+    assert child.parent is bpy.data.objects[top["name"]]
+    assert leg["parent_name"] == top["name"]
+    assert leg["location_mm"] == pytest.approx((1200, 100, 0))
+    assert tuple(child.matrix_world.translation) == pytest.approx((1.2, 0.1, 0))
+    assert leg["dimensions_mm"] == pytest.approx((50, 50, 700))
+
+
+def test_a_cylinder_can_be_parented_too() -> None:
+    top = create_box("top", TABLE_MM, (0, 0, 700))
+    leg = create_cylinder("leg", 50, 700, (100, 0, 0), parent_name=top["name"])
+    assert bpy.data.objects[leg["name"]].parent is bpy.data.objects[top["name"]]
+
+
+def test_a_missing_parent_is_an_error_and_leaves_no_object_behind() -> None:
+    with pytest.raises(ValueError, match="ghost"):
+        create_box("leg", (50, 50, 700), (0, 0, 0), parent_name="ghost")
+    assert "leg" not in bpy.data.objects
+
+
+def test_an_unparented_object_reports_no_parent() -> None:
+    assert create_box("top", TABLE_MM, (0, 0, 0))["parent_name"] is None
