@@ -35,3 +35,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0029](0029-extended-ruff-rules.md) | Extended Ruff rules | Accepted | No | none |
 | [0030](0030-cleanup-and-safety-rules.md) | Cleanup and safety rules | Accepted | No | none |
 | [0031](0031-lizard-for-length-and-duplication.md) | Lizard for length and duplication | Accepted | No | none |
+| [0032](0032-strict-typing-for-src.md) | Strict typing for src | Accepted | No | none |

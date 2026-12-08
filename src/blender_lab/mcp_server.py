@@ -1,4 +1,5 @@
 import math
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -51,8 +52,8 @@ ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_W
 
 
 def _check_close(
-    actual: list[float],
-    expected: list[float],
+    actual: Sequence[float],
+    expected: Sequence[float],
     message: str,
     rel_tol: float = 1e-4,
     abs_tol: float = 1e-3,
@@ -64,7 +65,17 @@ def _check_close(
         raise ValueError(message)
 
 
-def _box_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
+Point = tuple[float, float, float]
+
+
+def _box_call(
+    name: str,
+    size_mm: Point | None,
+    location_mm: Point,
+    diameter_mm: float | None,
+    height_mm: float | None,
+    extra: dict[str, Any],
+) -> tuple[str, list[float]]:
     if size_mm is None or diameter_mm is not None or height_mm is not None:
         raise ValueError("a box takes size_mm and nothing else")
     code = build_call(
@@ -78,7 +89,14 @@ def _box_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
     return code, list(size_mm)
 
 
-def _cylinder_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
+def _cylinder_call(
+    name: str,
+    size_mm: Point | None,
+    location_mm: Point,
+    diameter_mm: float | None,
+    height_mm: float | None,
+    extra: dict[str, Any],
+) -> tuple[str, list[float]]:
     if diameter_mm is None or height_mm is None or size_mm is not None:
         raise ValueError("a cylinder takes diameter_mm and height_mm and nothing else")
     code = build_call(
@@ -93,8 +111,16 @@ def _cylinder_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
     return code, [diameter_mm, diameter_mm, height_mm]
 
 
-def _resolve_optics(profiles_dir, profile, lens, focal, sensor, resolution_px, f_number):
-    resolution = None if resolution_px is None else tuple(resolution_px)
+def _resolve_optics(
+    profiles_dir: Path,
+    profile: str | None,
+    lens: str,
+    focal: float | None,
+    sensor: float | None,
+    resolution_px: tuple[int, int] | None,
+    f_number: float | None,
+) -> tuple[float, float, tuple[int, int], float | None, dict[str, Any]]:
+    resolution = None if resolution_px is None else (resolution_px[0], resolution_px[1])
     extra: dict[str, Any] = {}
     if profile is not None:
         device = profiles.load_profile(profiles_dir, profile)
@@ -115,7 +141,9 @@ def _resolve_optics(profiles_dir, profile, lens, focal, sensor, resolution_px, f
     return focal, sensor, resolution, f_number, extra
 
 
-def _verify_camera(info, wanted, frame_offset_pct):
+def _verify_camera(
+    info: dict[str, Any], wanted: list[float], frame_offset_pct: tuple[float, float]
+) -> None:
     optics = [info["focal_length_mm"], info["sensor_width_mm"], *info["resolution_px"]]
     _check_close(optics, wanted, f"blender reports optics {optics} but {wanted} was requested")
     landed = info["frame_offset_pct"]

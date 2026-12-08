@@ -12,7 +12,7 @@ class ImageFormat(StrEnum):
 class FormatSpec:
     blender_format: str
     extension: str
-    options: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    options: Mapping[str, tuple[int, int]] = field(default_factory=dict[str, tuple[int, int]])
 
 
 FORMATS: dict[ImageFormat, FormatSpec] = {

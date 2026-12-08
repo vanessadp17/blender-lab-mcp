@@ -77,7 +77,7 @@ def load_profile(profiles_dir: Path, slug: str) -> Profile:
 
 
 def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
-    listed = []
+    listed: list[dict[str, Any]] = []
     for slug, (path, custom) in sorted(_files(profiles_dir).items()):
         profile = Profile.model_validate_json(path.read_text(encoding="utf-8"))
         listed.append(
@@ -104,7 +104,7 @@ def lens_from_exif(path: Path, source: str | None = None) -> Lens:
     tags: dict[int, Any] = exif.get_ifd(EXIF_IFD)
     if not tags:
         raise ValueError(f"{path.name} has no EXIF data; use a jpeg straight from the phone")
-    values = []
+    values: list[float] = []
     for tag, name in (
         (FOCAL_LENGTH, "FocalLength"),
         (FOCAL_LENGTH_35, "FocalLengthIn35mmFilm"),

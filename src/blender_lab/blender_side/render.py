@@ -30,7 +30,7 @@ def render_image(
     width_px, height_px = (int(v) for v in camera.get("resolution_px", _scene_size(scene)))
 
     render, image = scene.render, scene.render.image_settings
-    saved = {
+    saved: dict[str, Any] = {
         "camera": scene.camera,
         "engine": render.engine,
         "filepath": render.filepath,
