@@ -13,6 +13,16 @@ The hooks format and lint on commit, check commit messages, and run lint, types 
 - One branch per pull request, named `<type>/<kebab-description>`, for example `feat/camera-profiles`.
 - Branch from an up to date `dev`. Rebase onto `dev`; never merge `dev` into a branch. Use `--force-with-lease` only on your own branch.
 
+## Parallel agents
+
+Each coding agent session works in its own worktree, never in the main checkout, which stays on `dev`:
+
+    git fetch
+    git worktree add ../blender-lab-mcp.worktrees/feat-camera-profiles -b feat/camera-profiles origin/dev
+    cd ../blender-lab-mcp.worktrees/feat-camera-profiles && uv sync
+
+Remove it with `git worktree remove <path>` once the branch is merged. Only one session at a time runs `tests/live`, because it drives your running GUI Blender.
+
 ## Commits
 
 Angular format, no body:
