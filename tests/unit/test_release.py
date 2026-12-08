@@ -1,9 +1,14 @@
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from scripts.release import (
     Entry,
     bump_pyproject,
     check_release,
+    entries_since,
+    last_tag,
     next_version,
     prepend_changelog,
     render_section,
@@ -135,3 +140,33 @@ def test_release_check_rejects_mismatches(
     title: str, pyproject: str, changelog: str, tag: str | None
 ) -> None:
     assert check_release(title, pyproject, changelog, tag) != []
+
+
+def test_last_tag_is_found_when_the_tag_sits_on_an_unmerged_main_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], check=True, capture_output=True)
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "chore: initial commit")
+    git("switch", "-q", "-c", "dev")
+    git("commit", "-q", "--allow-empty", "-m", "feat: first")
+    git("switch", "-q", "main")
+    git("merge", "-q", "--no-ff", "dev", "-m", "chore(release): v0.1.0")
+    git("tag", "v0.1.0")
+    git("switch", "-q", "dev")
+    git("commit", "-q", "--allow-empty", "-m", "fix: second")
+
+    assert last_tag() == "v0.1.0"
+    assert [e.subject for e in entries_since("v0.1.0")] == ["fix: second"]
