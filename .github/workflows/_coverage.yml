@@ -1,0 +1,33 @@
+name: coverage
+on:
+  workflow_call:
+    inputs:
+      all-tiers:
+        description: Whether the bpy and integration tiers ran, so blender_side is measured
+        type: boolean
+        default: false
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - name: Merged coverage floor
+        env:
+          OMIT: ${{ !inputs.all-tiers && '--omit=src/blender_lab/blender_side/*' || '' }}
+        run: |
+          uv run coverage combine
+          uv run coverage report --fail-under=80 $OMIT
+      - name: Coverage of changed lines
+        if: github.event_name == 'pull_request'
+        env:
+          OMIT: ${{ !inputs.all-tiers && '--omit=src/blender_lab/blender_side/*' || '' }}
+        run: |
+          uv run coverage xml $OMIT
+          uv run diff-cover coverage.xml --compare-branch=origin/${{ github.base_ref }} --fail-under=100

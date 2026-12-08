@@ -25,6 +25,7 @@ dev = [
     "basedpyright",
     "pre-commit",
     "fake-bpy-module",
+    "diff-cover>=12.0.0",
 ]
 bpy = ["bpy==5.3.*"]
 
