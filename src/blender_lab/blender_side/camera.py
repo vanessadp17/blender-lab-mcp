@@ -50,17 +50,12 @@ def create_camera(
     scene.collection.objects.link(obj)
     obj.location = location
     obj.rotation_euler = rotation
-    properties: dict[str, Any] = {"resolution_px": [width_px, height_px]}
-    if focus is not None:
-        properties |= {"f_number": f_number, "focus_distance_mm": focus * unit}
-    properties |= {
-        key: value for key, value in (("profile", profile), ("lens", lens)) if value is not None
-    }
-    if target is not None:
-        properties["target_mm"] = [value * unit for value in target]
-        properties["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
-        if target_name is not None:
-            properties["target_name"] = target_name
+    properties = _custom_properties(
+        (width_px, height_px),
+        (f_number, focus, unit),
+        (profile, lens),
+        (target, frame_offset_pct, target_name),
+    )
     for key, value in properties.items():
         obj[key] = value
     scene.render.resolution_x = width_px
@@ -82,13 +77,41 @@ def create_camera(
         "sensor_height_mm": data.sensor_height,
         "resolution_px": [scene.render.resolution_x, scene.render.resolution_y],
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
-        "target_mm": [value * unit for value in target] if target is not None else None,
+        "target_mm": _scaled(target, unit),
         "frame_offset_pct": list(offset) if offset is not None else None,
         "target_bounds_pct": bounds,
         "target_fully_in_frame": in_frame,
         "f_number": dof.aperture_fstop if focus is not None else None,
         "focus_distance_mm": dof.focus_distance * unit if focus is not None else None,
     }
+
+
+def _scaled(point: Point | None, unit: float) -> list[float] | None:
+    return None if point is None else [value * unit for value in point]
+
+
+def _custom_properties(
+    resolution: tuple[int, int],
+    focus_info: tuple[float | None, float | None, float],
+    labels: tuple[str | None, str | None],
+    aim: tuple[Point | None, tuple[float, float], str | None],
+) -> dict[str, Any]:
+    f_number, focus, unit = focus_info
+    target, frame_offset_pct, target_name = aim
+    properties: dict[str, Any] = {"resolution_px": list(resolution)}
+    if focus is not None:
+        properties |= {"f_number": f_number, "focus_distance_mm": focus * unit}
+    properties |= {
+        key: value
+        for key, value in zip(("profile", "lens"), labels, strict=True)
+        if value is not None
+    }
+    if target is not None:
+        properties["target_mm"] = _scaled(target, unit)
+        properties["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
+    if target_name is not None and target is not None:
+        properties["target_name"] = target_name
+    return properties
 
 
 def _resolve_target(
