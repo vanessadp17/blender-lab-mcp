@@ -175,3 +175,9 @@ def test_a_look_at_point_is_stored_without_a_target_name() -> None:
 def test_an_unaimed_camera_stores_no_aim() -> None:
     obj = bpy.data.objects[create_camera("phone", (0, 0, 1500), **PHONE)["name"]]
     assert not {"target_name", "target_mm", "frame_offset_pct"} & set(obj.keys())
+
+
+def test_the_resolution_is_stored_on_the_camera_for_later_renders() -> None:
+    first = bpy.data.objects[create_camera("a", (0, 0, 1500), **PHONE)["name"]]
+    create_camera("b", (0, 0, 1500), **{**PHONE, "resolution_px": (640, 480)})
+    assert list(first["resolution_px"]) == [4000, 3000]
