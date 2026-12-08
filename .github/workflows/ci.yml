@@ -21,13 +21,11 @@ jobs:
       tier: unit
       parallel: true
   bpy:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     uses: ./.github/workflows/_test.yml
     with:
       tier: bpy
       groups: --group bpy
   integration:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     uses: ./.github/workflows/_test.yml
     with:
       tier: integration
