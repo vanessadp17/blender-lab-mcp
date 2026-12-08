@@ -142,6 +142,10 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
     focal_px = data.lens / data.sensor_width * width_px
     return {
         "name": camera.name,
+        "profile": camera.get("profile"),
+        "lens": camera.get("lens"),
+        "f_number": camera.get("f_number"),
+        "focus_distance_mm": camera.get("focus_distance_mm"),
         "matrix_world": matrix,
         "location_mm": [matrix[row][3] for row in range(3)],
         "focal_length_mm": data.lens,
