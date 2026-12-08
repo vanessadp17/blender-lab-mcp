@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: foundation only. The server can check its connection to Blender and run code in it. Scene building, device cameras and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, build true-size boxes and cylinders, and add cameras with real optics aimed at a target. Device profiles, rendering and dataset output come next.
 
 ## How it fits together
 
