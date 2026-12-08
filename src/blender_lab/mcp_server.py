@@ -50,12 +50,85 @@ Px = Annotated[int, Field(gt=0)]
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
 
 
-def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
-    settings = settings or Settings()
-    client = client or BlenderClient.from_settings(settings)
-    profiles_dir = settings.profiles_dir or settings.root / "assets" / "profiles"
-    server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
+def _check_close(
+    actual: list[float],
+    expected: list[float],
+    message: str,
+    rel_tol: float = 1e-4,
+    abs_tol: float = 1e-3,
+) -> None:
+    if not all(
+        math.isclose(a, r, rel_tol=rel_tol, abs_tol=abs_tol)
+        for a, r in zip(actual, expected, strict=True)
+    ):
+        raise ValueError(message)
 
+
+def _box_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
+    if size_mm is None or diameter_mm is not None or height_mm is not None:
+        raise ValueError("a box takes size_mm and nothing else")
+    code = build_call(
+        "blender_lab.blender_side.objects",
+        "create_box",
+        name=name,
+        size_mm=tuple(size_mm),
+        location_mm=tuple(location_mm),
+        **extra,
+    )
+    return code, list(size_mm)
+
+
+def _cylinder_call(name, size_mm, location_mm, diameter_mm, height_mm, extra):
+    if diameter_mm is None or height_mm is None or size_mm is not None:
+        raise ValueError("a cylinder takes diameter_mm and height_mm and nothing else")
+    code = build_call(
+        "blender_lab.blender_side.objects",
+        "create_cylinder",
+        name=name,
+        diameter_mm=diameter_mm,
+        height_mm=height_mm,
+        location_mm=tuple(location_mm),
+        **extra,
+    )
+    return code, [diameter_mm, diameter_mm, height_mm]
+
+
+def _resolve_optics(profiles_dir, profile, lens, focal, sensor, resolution_px, f_number):
+    resolution = None if resolution_px is None else tuple(resolution_px)
+    extra: dict[str, Any] = {}
+    if profile is not None:
+        device = profiles.load_profile(profiles_dir, profile)
+        if lens not in device.lenses:
+            raise ValueError(
+                f"profile {profile!r} has no lens {lens!r}; it has {', '.join(device.lenses)}"
+            )
+        chosen = device.lenses[lens]
+        focal = chosen.focal_length_mm if focal is None else focal
+        sensor = chosen.sensor_width_mm if sensor is None else sensor
+        resolution = chosen.resolution_px if resolution is None else resolution
+        f_number = chosen.f_number if f_number is None else f_number
+        extra = {"profile": profile, "lens": lens}
+    if focal is None or sensor is None or resolution is None:
+        raise ValueError("give a profile, or focal_length_mm, sensor_width_mm and resolution_px")
+    if f_number is not None:
+        extra["f_number"] = f_number
+    return focal, sensor, resolution, f_number, extra
+
+
+def _verify_camera(info, wanted, frame_offset_pct):
+    optics = [info["focal_length_mm"], info["sensor_width_mm"], *info["resolution_px"]]
+    _check_close(optics, wanted, f"blender reports optics {optics} but {wanted} was requested")
+    landed = info["frame_offset_pct"]
+    _check_close(
+        landed,
+        frame_offset_pct,
+        f"the target landed at {landed} % but {list(frame_offset_pct)} %",
+        rel_tol=1e-9,
+        abs_tol=0.01,
+    )
+
+
+def _register_basic_tools(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
     @server.tool()
     def ping() -> dict[str, Any]:
         """Return the server version and the assets and output directories."""
@@ -80,6 +153,8 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
         outcome = client.execute(code, strict_json=False)
         return {"result": outcome.result, "stdout": outcome.stdout, "stderr": outcome.stderr}
 
+
+def _register_object_tools(server: FastMCP, client: BlenderClient) -> None:
     @server.tool()
     def create_object(
         name: str,
@@ -102,39 +177,21 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
             if value is not None
         }
         if shape == "box":
-            if size_mm is None or diameter_mm is not None or height_mm is not None:
-                raise ValueError("a box takes size_mm and nothing else")
-            code = build_call(
-                "blender_lab.blender_side.objects",
-                "create_box",
-                name=name,
-                size_mm=tuple(size_mm),
-                location_mm=tuple(location_mm),
-                **extra,
-            )
-            expected = list(size_mm)
+            code, expected = _box_call(name, size_mm, location_mm, diameter_mm, height_mm, extra)
         else:
-            if diameter_mm is None or height_mm is None or size_mm is not None:
-                raise ValueError("a cylinder takes diameter_mm and height_mm and nothing else")
-            code = build_call(
-                "blender_lab.blender_side.objects",
-                "create_cylinder",
-                name=name,
-                diameter_mm=diameter_mm,
-                height_mm=height_mm,
-                location_mm=tuple(location_mm),
-                **extra,
+            code, expected = _cylinder_call(
+                name, size_mm, location_mm, diameter_mm, height_mm, extra
             )
-            expected = [diameter_mm, diameter_mm, height_mm]
         info = client.execute(code).result
-        actual = info["dimensions_mm"]
-        if not all(
-            math.isclose(a, r, rel_tol=1e-4, abs_tol=1e-3)
-            for a, r in zip(actual, expected, strict=True)
-        ):
-            raise ValueError(f"blender reports {actual} mm but {expected} mm was requested")
+        _check_close(
+            info["dimensions_mm"],
+            expected,
+            f"blender reports {info['dimensions_mm']} mm but {expected} mm was requested",
+        )
         return info
 
+
+def _register_camera_tools(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None:
     @server.tool()
     def create_camera(
         name: str,
@@ -165,27 +222,9 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
         """
         if (target_name is None) == (look_at_mm is None):
             raise ValueError("aim at exactly one of target_name and look_at_mm")
-        focal, sensor = focal_length_mm, sensor_width_mm
-        resolution = None if resolution_px is None else tuple(resolution_px)
-        extra: dict[str, Any] = {}
-        if profile is not None:
-            device = profiles.load_profile(profiles_dir, profile)
-            if lens not in device.lenses:
-                raise ValueError(
-                    f"profile {profile!r} has no lens {lens!r}; it has {', '.join(device.lenses)}"
-                )
-            chosen = device.lenses[lens]
-            focal = chosen.focal_length_mm if focal is None else focal
-            sensor = chosen.sensor_width_mm if sensor is None else sensor
-            resolution = chosen.resolution_px if resolution is None else resolution
-            f_number = chosen.f_number if f_number is None else f_number
-            extra = {"profile": profile, "lens": lens}
-        if focal is None or sensor is None or resolution is None:
-            raise ValueError(
-                "give a profile, or focal_length_mm, sensor_width_mm and resolution_px"
-            )
-        if f_number is not None:
-            extra["f_number"] = f_number
+        focal, sensor, resolution, f_number, extra = _resolve_optics(
+            profiles_dir, profile, lens, focal_length_mm, sensor_width_mm, resolution_px, f_number
+        )
         if focus_mm is not None:
             extra["focus_mm"] = focus_mm
         aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
@@ -202,20 +241,11 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
             **extra,
         )
         info = client.execute(code).result
-        optics = [info["focal_length_mm"], info["sensor_width_mm"], *info["resolution_px"]]
-        wanted = [focal, sensor, *resolution]
-        if not all(
-            math.isclose(a, r, rel_tol=1e-4, abs_tol=1e-3)
-            for a, r in zip(optics, wanted, strict=True)
-        ):
-            raise ValueError(f"blender reports optics {optics} but {wanted} was requested")
-        landed = info["frame_offset_pct"]
-        if not all(
-            math.isclose(a, r, abs_tol=0.01) for a, r in zip(landed, frame_offset_pct, strict=True)
-        ):
-            raise ValueError(f"the target landed at {landed} % but {list(frame_offset_pct)} %")
+        _verify_camera(info, [focal, sensor, *resolution], frame_offset_pct)
         return info
 
+
+def _register_profile_tools(server: FastMCP, profiles_dir: Path) -> None:
     @server.tool()
     def list_profiles() -> dict[str, Any]:
         """List the device profiles, built in and custom, with the lenses each one has."""
@@ -279,6 +309,8 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
             "path": str(saved),
         }
 
+
+def _register_render_tools(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
     @server.tool()
     def render_camera(
         camera_name: str | None = None,
@@ -316,4 +348,15 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
             raise ValueError(f"blender reported {image} but it is missing or empty")
         return info
 
+
+def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
+    settings = settings or Settings()
+    client = client or BlenderClient.from_settings(settings)
+    profiles_dir = settings.profiles_dir or settings.root / "assets" / "profiles"
+    server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
+    _register_basic_tools(server, client, settings)
+    _register_object_tools(server, client)
+    _register_camera_tools(server, client, profiles_dir)
+    _register_profile_tools(server, profiles_dir)
+    _register_render_tools(server, client, settings)
     return server
