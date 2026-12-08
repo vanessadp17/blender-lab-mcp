@@ -4,7 +4,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-EXCLUDED_DIRS = ("vendor", ".git", ".venv")
+EXCLUDED_DIRS = ("vendor", ".venv")
 ALLOWED_CONTROLS = ("\t", "\n", "\r")
 EMOJI_RANGES = (
     (0x231A, 0x231B),
