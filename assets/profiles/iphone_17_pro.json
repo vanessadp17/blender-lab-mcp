@@ -1,0 +1,42 @@
+{
+  "name": "iPhone 17 Pro",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.765,
+      "equivalent_focal_mm": 24,
+      "sensor_width_mm": 9.757,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.78,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/204434405@N06/55685822954/meta; 24 MP default per Apple"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.22,
+      "equivalent_focal_mm": 14,
+      "sensor_width_mm": 5.489,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/204913473@N05/55651726464/meta; resolution assumed from the 24 MP default, no full field original was found"
+    },
+    "tele": {
+      "focal_length_mm": 16.891,
+      "equivalent_focal_mm": 100,
+      "sensor_width_mm": 5.847,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 2.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/204903660@N04/55678792644/meta"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "iPhone 15 Pro",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.765,
+      "equivalent_focal_mm": 24,
+      "sensor_width_mm": 9.757,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.78,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/198457759@N07/54200034282/meta; 24 MP default per Apple"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.22,
+      "equivalent_focal_mm": 14,
+      "sensor_width_mm": 5.489,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/203722890@N05/55689852687/meta"
+    },
+    "tele": {
+      "focal_length_mm": 9.0,
+      "equivalent_focal_mm": 77,
+      "sensor_width_mm": 4.046,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/162231455@N07/54067521048/meta; 12 MP per Apple"
+    }
+  }
+}
