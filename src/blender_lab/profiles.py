@@ -2,11 +2,16 @@ import math
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 FULL_FRAME_DIAGONAL_MM = 43.267
 EQUIVALENT_TOLERANCE = 0.05
 CUSTOM_DIR = "custom"
+EXIF_IFD = 0x8769
+FOCAL_LENGTH = 37386
+FOCAL_LENGTH_35 = 41989
+F_NUMBER = 33437
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
@@ -83,3 +88,37 @@ def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
             }
         )
     return listed
+
+
+def lens_from_exif(path: Path, source: str | None = None) -> Lens:
+    try:
+        with Image.open(path) as image:
+            exif: Any = image.getexif()
+            width_px, height_px = max(image.size), min(image.size)
+    except FileNotFoundError as exc:
+        raise ValueError(f"{path} does not exist") from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError(f"{path} is not an image that can be read") from exc
+    tags: dict[int, Any] = exif.get_ifd(EXIF_IFD)
+    if not tags:
+        raise ValueError(f"{path.name} has no EXIF data; use a jpeg straight from the phone")
+    values = []
+    for tag, name in (
+        (FOCAL_LENGTH, "FocalLength"),
+        (FOCAL_LENGTH_35, "FocalLengthIn35mmFilm"),
+        (F_NUMBER, "FNumber"),
+    ):
+        if tag not in tags:
+            raise ValueError(f"{path.name} has no {name} in its EXIF")
+        values.append(float(tags[tag]))
+    focal, equivalent, f_number = values
+    diagonal = FULL_FRAME_DIAGONAL_MM * focal / equivalent
+    return Lens(
+        focal_length_mm=focal,
+        equivalent_focal_mm=equivalent,
+        sensor_width_mm=diagonal * width_px / math.hypot(width_px, height_px),
+        resolution_px=(width_px, height_px),
+        f_number=f_number,
+        sensor_width_from="exif",
+        source=source or f"EXIF of {path.name}",
+    )
