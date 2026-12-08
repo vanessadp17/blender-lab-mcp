@@ -14,6 +14,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "BLAB_BLENDER_HOST",
         "BLAB_BLENDER_PORT",
         "BLAB_RENDER_TIMEOUT",
+        "BLAB_PROFILES_DIR",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -35,6 +36,7 @@ def test_dirs_default_under_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     settings = Settings()
     assert settings.assets_dir == tmp_path / "assets"
     assert settings.out_dir == tmp_path / "out"
+    assert settings.profiles_dir == tmp_path / "assets" / "profiles"
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -43,3 +45,10 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     settings = Settings()
     assert settings.blender_port == 1234
     assert settings.out_dir == tmp_path / "renders"
+
+
+def test_profiles_follow_a_moved_assets_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BLAB_ASSETS_DIR", str(tmp_path / "inputs"))
+    assert Settings().profiles_dir == tmp_path / "inputs" / "profiles"
