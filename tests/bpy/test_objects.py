@@ -1,0 +1,48 @@
+import bpy
+import pytest
+
+from blender_lab.blender_side.objects import create_box
+
+TABLE_MM = (1200, 750, 740)
+
+
+@pytest.fixture(autouse=True)
+def empty_scene() -> None:
+    bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)
+
+
+def test_table_reads_back_its_real_size_in_millimetres() -> None:
+    info = create_box("table", TABLE_MM, (0, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx(TABLE_MM)
+    obj = bpy.data.objects[info["name"]]
+    assert tuple(obj.dimensions) == pytest.approx((1.2, 0.75, 0.74))
+    assert tuple(obj.scale) == (1, 1, 1)
+
+
+def test_box_stands_on_its_location_with_the_origin_at_the_base_centre() -> None:
+    info = create_box("table", TABLE_MM, (0, 0, 100))
+    obj = bpy.data.objects[info["name"]]
+    corners = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    assert min(c.z for c in corners) == pytest.approx(0.1)
+    assert max(c.z for c in corners) == pytest.approx(0.84)
+    assert (min(c.x for c in corners) + max(c.x for c in corners)) / 2 == pytest.approx(0)
+
+
+def test_location_round_trips_in_millimetres() -> None:
+    info = create_box("table", TABLE_MM, (500, -250, 100))
+    assert info["location_mm"] == pytest.approx((500, -250, 100))
+    assert tuple(bpy.data.objects[info["name"]].location) == pytest.approx((0.5, -0.25, 0.1))
+
+
+def test_millimetre_scene_units_still_read_back_millimetres() -> None:
+    bpy.context.scene.unit_settings.scale_length = 0.001
+    info = create_box("table", TABLE_MM, (0, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx(TABLE_MM)
+    assert bpy.data.objects[info["name"]].dimensions.x == pytest.approx(1200)
+
+
+def test_a_repeated_name_returns_the_name_blender_assigned() -> None:
+    first = create_box("table", TABLE_MM, (0, 0, 0))
+    second = create_box("table", TABLE_MM, (0, 0, 0))
+    assert first["name"] == "table"
+    assert second["name"] == "table.001"
