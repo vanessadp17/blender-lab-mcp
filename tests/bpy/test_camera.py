@@ -2,8 +2,11 @@ import math
 
 import bpy
 import pytest
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
 
 from blender_lab.blender_side.camera import create_camera
+from blender_lab.blender_side.objects import create_box
 
 PHONE = {"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": (4000, 3000)}
 
@@ -51,3 +54,91 @@ def test_millimetre_scene_units_still_read_back_millimetres() -> None:
     info = create_camera("phone", location_mm=(500, 0, 1500), **PHONE)
     assert info["location_mm"] == pytest.approx((500, 0, 1500))
     assert info["focal_length_mm"] == pytest.approx(6.9)
+
+
+def frame_offset_pct(name: str, point_mm: tuple[float, float, float]) -> tuple[float, float]:
+    x, y, _ = world_to_camera_view(
+        bpy.context.scene, bpy.data.objects[name], Vector([v / 1000 for v in point_mm])
+    )
+    return (x - 0.5) * 200, (y - 0.5) * 200
+
+
+@pytest.mark.parametrize("offset", [(0, 0), (70, 50), (-80, 80), (-30, -90)])
+def test_a_look_at_point_lands_at_the_requested_frame_offset(offset: tuple[float, float]) -> None:
+    target = (1000, 2000, 500)
+    info = create_camera(
+        "phone", location_mm=(0, 0, 1500), look_at_mm=target, frame_offset_pct=offset, **PHONE
+    )
+    assert frame_offset_pct(info["name"], target) == pytest.approx(offset, abs=1e-3)
+    assert info["frame_offset_pct"] == pytest.approx(offset, abs=1e-3)
+    assert info["target_mm"] == pytest.approx(target)
+
+
+def test_an_aimed_camera_has_no_roll() -> None:
+    info = create_camera(
+        "phone",
+        location_mm=(0, 0, 1500),
+        look_at_mm=(1000, 2000, 500),
+        frame_offset_pct=(70, 50),
+        **PHONE,
+    )
+    matrix = bpy.data.objects[info["name"]].matrix_world
+    assert matrix.col[0].z == pytest.approx(0, abs=1e-6)
+    assert matrix.col[1].z > 0
+
+
+def test_a_target_object_is_aimed_at_by_its_bounding_box_centre() -> None:
+    table = create_box("table", (1200, 750, 740), (2000, 0, 0))
+    info = create_camera("phone", location_mm=(0, -3000, 1000), target_name=table["name"], **PHONE)
+    assert info["target_mm"] == pytest.approx((2000, 0, 370))
+    assert frame_offset_pct(info["name"], (2000, 0, 370)) == pytest.approx((0, 0), abs=1e-3)
+
+
+def test_a_wide_lens_keeps_an_offset_target_fully_in_frame() -> None:
+    create_box("table", (1200, 750, 740), (0, 0, 0))
+    info = create_camera(
+        "phone",
+        location_mm=(0, -4000, 1000),
+        target_name="table",
+        frame_offset_pct=(50, 40),
+        **PHONE,
+    )
+    assert info["target_fully_in_frame"] is True
+    assert info["frame_offset_pct"] == pytest.approx((50, 40), abs=1e-3)
+    low, high = info["target_bounds_pct"]
+    assert all(-100 <= v <= 100 for v in (*low, *high))
+
+
+def test_a_telephoto_lens_reports_the_target_cropped() -> None:
+    create_box("table", (1200, 750, 740), (0, 0, 0))
+    tele = {**PHONE, "focal_length_mm": 50}
+    info = create_camera(
+        "tele", location_mm=(0, -4000, 1000), target_name="table", frame_offset_pct=(70, 50), **tele
+    )
+    assert info["target_fully_in_frame"] is False
+
+
+def test_a_missing_target_is_an_error_and_leaves_no_camera_behind() -> None:
+    with pytest.raises(ValueError, match="ghost"):
+        create_camera("phone", location_mm=(0, 0, 0), target_name="ghost", **PHONE)
+    assert "phone" not in bpy.data.objects
+    assert "phone" not in bpy.data.cameras
+
+
+def test_a_target_object_and_a_look_at_point_together_are_an_error() -> None:
+    create_box("table", (1200, 750, 740), (0, 0, 0))
+    with pytest.raises(ValueError, match="one"):
+        create_camera("phone", (0, -4000, 1000), target_name="table", look_at_mm=(0, 0, 0), **PHONE)
+    assert "phone" not in bpy.data.objects
+
+
+def test_a_target_straight_overhead_cannot_sit_off_centre_without_roll() -> None:
+    with pytest.raises(ValueError, match="level"):
+        create_camera(
+            "phone",
+            location_mm=(0, 0, 0),
+            look_at_mm=(0, 0, 1000),
+            frame_offset_pct=(50, 0),
+            **PHONE,
+        )
+    assert "phone" not in bpy.data.objects
