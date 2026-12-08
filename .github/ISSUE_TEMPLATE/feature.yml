@@ -1,0 +1,50 @@
+name: Feature
+description: A feature or sub-feature that groups tasks as sub-issues
+labels: [feature]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What it adds and why, in a short paragraph.
+    validations:
+      required: true
+  - type: input
+    id: adr
+    attributes:
+      label: ADR
+      description: Link the ADR, or write "none yet" and add the needs-adr label.
+    validations:
+      required: true
+  - type: input
+    id: touches
+    attributes:
+      label: Touches
+      description: Modules and files it changes, so overlapping work is visible.
+    validations:
+      required: true
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issue numbers, or "none".
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: P0 now, P1 next, P2 later, P3 someday. Set the matching priority label too.
+      options: [P0, P1, P2, P3]
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: One or two checkable outcomes.
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      description: For P2 and P3, a checklist. For P0 and P1, add tasks as sub-issues instead.
