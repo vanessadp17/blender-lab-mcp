@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-07
-- Implemented: No
-- Commits: none
+- Implemented: Yes
+- Commits: [c1e9b3e](https://github.com/vanessadp17/blender-lab-mcp/commit/c1e9b3ee76ff932d5d5bb3043d087c615ada93bd), [5dd5496](https://github.com/vanessadp17/blender-lab-mcp/commit/5dd5496131daae75d3d72cc3ac2a54eba360cf8c), [a46f6df](https://github.com/vanessadp17/blender-lab-mcp/commit/a46f6dfd22a79a0075ea16465de58514fa5671be)
 
 ## Context
 
