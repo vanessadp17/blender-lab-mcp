@@ -33,3 +33,30 @@ default-groups = ["dev"]
 [build-system]
 requires = ["uv_build>=0.8,<0.13"]
 build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE"]
+
+[tool.basedpyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+include = ["src", "tests", "scripts"]
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live' --strict-markers -ra"
+markers = [
+    "unit: pure python, no blender",
+    "bpy: needs the bpy module",
+    "integration: needs headless blender with the lab add-on",
+    "live: needs a running GUI blender",
+]
+
+[tool.coverage.run]
+source = ["src/blender_lab"]
