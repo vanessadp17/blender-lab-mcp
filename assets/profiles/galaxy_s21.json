@@ -1,0 +1,42 @@
+{
+  "name": "Samsung Galaxy S21",
+  "maker": "Samsung",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.4,
+      "equivalent_focal_mm": 26,
+      "sensor_width_mm": 7.189,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 1.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:2018_Bentley_Continental_Supersports.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.2,
+      "equivalent_focal_mm": 13,
+      "sensor_width_mm": 5.858,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:202104_WMTW_x_HPCF_workshop_411.jpg"
+    },
+    "tele": {
+      "focal_length_mm": 5.9,
+      "equivalent_focal_mm": 28,
+      "sensor_width_mm": 7.294,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.0,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:AN-M65_bomb_casing_in_Exhibition_Centre_Station,_Hong_Kong.jpg"
+    }
+  }
+}
