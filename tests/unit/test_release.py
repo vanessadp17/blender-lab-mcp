@@ -153,6 +153,8 @@ def test_last_tag_is_found_when_the_tag_sits_on_an_unmerged_main_commit(
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.chdir(tmp_path)
 
     def git(*args: str) -> None:
