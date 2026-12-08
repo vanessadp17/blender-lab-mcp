@@ -1,6 +1,5 @@
-import pytest
-
 import bpy
+import pytest
 
 
 @pytest.fixture(autouse=True)
