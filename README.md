@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, build true-size boxes and cylinders, and add cameras with real optics aimed at a target. Device profiles, rendering and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, build true-size boxes and cylinders, add cameras with real optics aimed at a target, and render them to png or jpeg with a metadata file beside each image. Device profiles and dataset output come next.
 
 ## How it fits together
 
@@ -32,7 +32,7 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 ## Directories
 
 - `assets/` inputs the server may read
-- `out/` renders and metadata (not committed)
+- `out/` renders and metadata as `out/<project>/0001.png` and `0001.json` (not committed)
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers
