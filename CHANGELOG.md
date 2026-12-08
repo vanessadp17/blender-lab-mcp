@@ -1,5 +1,53 @@
 # Changelog
 
+## v0.3.0 - 2026-12-08
+
+### Features
+- blender: create cameras with real optics ([548889d](https://github.com/vanessadp17/blender-lab-mcp/commit/548889dae5a0d7f9e2a78d8f057bb47a01112f34))
+- blender: aim cameras so a target lands at a frame offset ([4222ecf](https://github.com/vanessadp17/blender-lab-mcp/commit/4222ecf7ea322d2e78e8ee1f5cad75190580f6b9))
+- mcp: add create_camera tool ([d92dab9](https://github.com/vanessadp17/blender-lab-mcp/commit/d92dab975adbd621c99ae09e24d3006653eabc72))
+- bridge: allow a longer timeout for one call ([8dfa352](https://github.com/vanessadp17/blender-lab-mcp/commit/8dfa352c99acf28c04a0d8755c36ae873d3eeec1))
+- config: add render_timeout ([3b55da3](https://github.com/vanessadp17/blender-lab-mcp/commit/3b55da332870dd6208c7e5a4981091c2199904e0))
+- camera: add the image format registry ([35cdf8b](https://github.com/vanessadp17/blender-lab-mcp/commit/35cdf8bf46a516e0924b70cefb98a1efadd66fab))
+- blender: store the aim on cameras ([5b1a7a3](https://github.com/vanessadp17/blender-lab-mcp/commit/5b1a7a3a154a88db93c579eaf682cc7d0235a968))
+- blender: store the resolution on cameras ([63e05ad](https://github.com/vanessadp17/blender-lab-mcp/commit/63e05ad440251b1044c926f6ac5b7c81b2ffd77b))
+- blender: render a camera to a numbered image and metadata ([a307a46](https://github.com/vanessadp17/blender-lab-mcp/commit/a307a467dd8318188230aa2442963711a0d12c67))
+- mcp: add render_camera tool ([e587dcc](https://github.com/vanessadp17/blender-lab-mcp/commit/e587dccc8528b788e46680aa6033d73ff8493dd4))
+- camera: load device profiles ([96ac15e](https://github.com/vanessadp17/blender-lab-mcp/commit/96ac15e25bab4741c4ffd416a96e42de5f5eec4e))
+- camera: build profiles from photo exif ([f67b11b](https://github.com/vanessadp17/blender-lab-mcp/commit/f67b11b6fe3bca90203908418e9ce9c8d8559786))
+- camera: save custom profiles ([68ee3c7](https://github.com/vanessadp17/blender-lab-mcp/commit/68ee3c74163741999a383325de81a891b9d481ef))
+- blender: give cameras a real aperture ([80861f4](https://github.com/vanessadp17/blender-lab-mcp/commit/80861f49e775d7b86bbefb110ea5e683ab0cee88))
+- blender: record the profile in render metadata ([c02e097](https://github.com/vanessadp17/blender-lab-mcp/commit/c02e0979872e0318adbb1ca949324fcfdb7b6645))
+- mcp: create cameras from device profiles ([a5e8f5f](https://github.com/vanessadp17/blender-lab-mcp/commit/a5e8f5fdcfb07bd9bf6b7077bc96eee705e20db3))
+- assets: add google pixel profiles ([32c3062](https://github.com/vanessadp17/blender-lab-mcp/commit/32c306261ccaa23f516d14dbfb4af5eb1c38f1fc))
+- assets: add samsung galaxy profiles ([e83c996](https://github.com/vanessadp17/blender-lab-mcp/commit/e83c996fed1f39206153b9c816916a4e1b642651))
+- assets: add apple iphone profiles ([1bb205e](https://github.com/vanessadp17/blender-lab-mcp/commit/1bb205e34982682bbd4a185021a02ee43810116e))
+
+### Other
+- mcp: aim a camera at a table through headless blender ([6c6fb41](https://github.com/vanessadp17/blender-lab-mcp/commit/6c6fb4193237dd1c56cb746b54b201a65a27c365))
+- adr: add camera decision ([34d3193](https://github.com/vanessadp17/blender-lab-mcp/commit/34d319363d132f3b65a37cd811b30ec414d55a45))
+- describe objects and cameras in the readme status ([b85cab5](https://github.com/vanessadp17/blender-lab-mcp/commit/b85cab5512cffb3731371a1cc2b1ce8fb2770552))
+- mcp: render a camera through headless blender ([40af76e](https://github.com/vanessadp17/blender-lab-mcp/commit/40af76ec7b659a6bf396025923a32b68eea56aeb))
+- adr: add render decision ([aa8bbf3](https://github.com/vanessadp17/blender-lab-mcp/commit/aa8bbf3aa4a34fa4a0d5ef7253b5b66b7b7d6e80))
+- mcp: render through a device profile in headless blender ([23b7da9](https://github.com/vanessadp17/blender-lab-mcp/commit/23b7da97f539f6583025114455fb85d7aa52eae3))
+- adr: add device profile decision ([3e8fbda](https://github.com/vanessadp17/blender-lab-mcp/commit/3e8fbda857cfa283dfc3c9fd32fb4e4ab2d5563c))
+- add project status ([24cd641](https://github.com/vanessadp17/blender-lab-mcp/commit/24cd641739353765ddd6f91da06128d5dd277b1e))
+- move project status into docs ([89f7d92](https://github.com/vanessadp17/blender-lab-mcp/commit/89f7d921f9529a5ac88b4b5e43004c588872e74f))
+- deps-dev: measure branch coverage of src and scripts ([4310b9d](https://github.com/vanessadp17/blender-lab-mcp/commit/4310b9d738efd510b1dd15b6030e38ab9a9a1963))
+- gate merged coverage and diff coverage ([d231e90](https://github.com/vanessadp17/blender-lab-mcp/commit/d231e90ccfb731915e8a63c2c83d2b48d6133715))
+- blender: split create_camera into helpers ([3c659a7](https://github.com/vanessadp17/blender-lab-mcp/commit/3c659a7b8ac6ceb3329d9e828d6a15381d0ce127))
+- ci: look up check_text reasons by category ([c35e2d2](https://github.com/vanessadp17/blender-lab-mcp/commit/c35e2d2132307f8f8aa55f2150f17fa0c50b95d7))
+- mcp: register tools in groups and extract helpers ([97d7a50](https://github.com/vanessadp17/blender-lab-mcp/commit/97d7a501674bb587de431d1c7af6d10a887df783))
+- deps-dev: enable ruff complexity rules ([610df26](https://github.com/vanessadp17/blender-lab-mcp/commit/610df265697df2e1285c24526c797b62dc722151))
+- deps-dev: enable ruff cleanup and safety rules ([53c9dc2](https://github.com/vanessadp17/blender-lab-mcp/commit/53c9dc237c3bf02d916feb787d6be57db78ea8ef))
+- blender: extract camera properties and report helpers ([21bb9c9](https://github.com/vanessadp17/blender-lab-mcp/commit/21bb9c9ba8b3df0d2adeaff5e1429c12cb7c6280))
+- deps-dev: check function length with lizard ([8fa08bd](https://github.com/vanessadp17/blender-lab-mcp/commit/8fa08bd470d3eb0c3c4bd4ed6d6a25153c77cab8))
+- deps-dev: type check src strictly ([9eeb03e](https://github.com/vanessadp17/blender-lab-mcp/commit/9eeb03ed3933f169dbfe815f946d7f258e049959))
+- add quality gate rules for agents ([6c20800](https://github.com/vanessadp17/blender-lab-mcp/commit/6c208002988ed2840523fc5a90c6e30ddfebe336))
+- blender: cover a target with corners behind the camera ([ad6576c](https://github.com/vanessadp17/blender-lab-mcp/commit/ad6576c5fcfcab2589a284646dd5d627c2578299))
+- blender: split render_image and create_camera further ([853cfeb](https://github.com/vanessadp17/blender-lab-mcp/commit/853cfeb2aed5c83fb99d766119534725f7d5b20e))
+- limit function size by lines of code in lizard ([b71845a](https://github.com/vanessadp17/blender-lab-mcp/commit/b71845a2ae40e47cc141d56cc802c59072b3f9f2))
+
 ## v0.2.0 - 2026-12-07
 
 ### Features
