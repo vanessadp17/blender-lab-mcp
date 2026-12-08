@@ -160,6 +160,25 @@ def test_create_object_rejects_arguments_that_do_not_match_the_shape(
     assert fake.requests == []
 
 
+def test_create_object_sends_the_parent_name(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([50.0, 50.0, 700.0], "leg"))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="leg",
+            size_mm=[50, 50, 700],
+            parent_name="top",
+        )
+    assert not failed
+    assert "'parent_name': 'top'" in fake.requests[0]["code"]
+
+
+def test_create_object_does_not_send_a_parent_when_none_is_given(tmp_path: Path) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        call(server_for(fake.port, tmp_path), "create_object", name="t", size_mm=TABLE_MM)
+    assert "'parent_name'" not in fake.requests[0]["code"]
+
+
 def test_instructions_mention_create_object(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None

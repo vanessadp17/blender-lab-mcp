@@ -67,11 +67,14 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
         shape: Literal["box", "cylinder"] = "box",
         diameter_mm: Mm | None = None,
         height_mm: Mm | None = None,
+        parent_name: str | None = None,
     ) -> dict[str, Any]:
         """Create a box (size_mm x, y, z) or a cylinder (diameter_mm, height_mm) in millimetres.
 
-        The base centre sits at location_mm.
+        The base centre sits at location_mm, in world space. With parent_name the new object is
+        parented to that existing object and does not move.
         """
+        extra = {} if parent_name is None else {"parent_name": parent_name}
         if shape == "box":
             if size_mm is None or diameter_mm is not None or height_mm is not None:
                 raise ValueError("a box takes size_mm and nothing else")
@@ -81,6 +84,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
                 name=name,
                 size_mm=tuple(size_mm),
                 location_mm=tuple(location_mm),
+                **extra,
             )
             expected = list(size_mm)
         else:
@@ -93,6 +97,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
                 diameter_mm=diameter_mm,
                 height_mm=height_mm,
                 location_mm=tuple(location_mm),
+                **extra,
             )
             expected = [diameter_mm, diameter_mm, height_mm]
         info = client.execute(code).result
