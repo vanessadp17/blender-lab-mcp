@@ -42,7 +42,8 @@ line-length = 100
 src = ["src", "."]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE", "C90", "PL"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE", "C90", "PL", "RET", "PERF", "C4", "N", "S", "TRY"]
+ignore = ["TRY003"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -53,7 +54,9 @@ max-branches = 12
 max-statements = 50
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004"]
+"scripts/**" = ["S603", "S607"]
+"src/blender_lab/bridge/client.py" = ["N818"]
+"tests/**" = ["PLR2004", "S101", "S102", "S603", "S607"]
 "src/blender_lab/mcp_server.py" = ["PLR0913", "PLR0917"]
 "src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
 
