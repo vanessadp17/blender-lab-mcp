@@ -27,6 +27,13 @@ class Problem:
         return f"{self.line}:{self.column}: U+{self.codepoint:04X} {self.reason}"
 
 
+CATEGORY_REASONS = {
+    "Cf": "invisible format character",
+    "Zl": "line or paragraph separator",
+    "Zp": "line or paragraph separator",
+}
+
+
 def _in(codepoint: int, ranges: tuple[tuple[int, int], ...]) -> bool:
     return any(low <= codepoint <= high for low, high in ranges)
 
@@ -36,10 +43,8 @@ def _reason(char: str) -> str | None:
     category = unicodedata.category(char)
     if category == "Cc" and char not in ALLOWED_CONTROLS:
         return "control character"
-    if category == "Cf":
-        return "invisible format character"
-    if category in {"Zl", "Zp"}:
-        return "line or paragraph separator"
+    if category in CATEGORY_REASONS:
+        return CATEGORY_REASONS[category]
     if category == "Zs" and char != " ":
         return "unusual space"
     if _in(codepoint, VARIATION_RANGES):
