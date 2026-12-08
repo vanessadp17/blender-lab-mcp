@@ -16,6 +16,10 @@ def create_camera(
     target_name: str | None = None,
     look_at_mm: Point | None = None,
     frame_offset_pct: tuple[float, float] = (0, 0),
+    f_number: float | None = None,
+    focus_mm: float | None = None,
+    profile: str | None = None,
+    lens: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -41,17 +45,39 @@ def create_camera(
         if target is not None
         else (0.0, 0.0, 0.0)
     )
+    focus = None
+    if f_number is not None:
+        if focus_mm is not None:
+            focus = focus_mm / unit
+        elif target is not None:
+            focus = math.dist(location, target)
+        else:
+            raise ValueError(
+                "an f_number needs something to focus on: aim at a target or set focus_mm"
+            )
 
     data = bpy.data.cameras.new(name)
     data.lens = focal_length_mm
     data.sensor_fit = "HORIZONTAL"
     data.sensor_width = sensor_width_mm
     data.sensor_height = sensor_height_mm
+    dof: Any = data.dof
+    if focus is not None and f_number is not None:
+        dof.use_dof = True
+        dof.aperture_fstop = f_number
+        dof.focus_distance = focus
     obj = bpy.data.objects.new(name, data)
     scene.collection.objects.link(obj)
     obj.location = location
     obj.rotation_euler = rotation
     obj["resolution_px"] = [width_px, height_px]
+    if focus is not None:
+        obj["f_number"] = f_number
+        obj["focus_distance_mm"] = focus * unit
+    if profile is not None:
+        obj["profile"] = profile
+    if lens is not None:
+        obj["lens"] = lens
     if target is not None:
         obj["target_mm"] = [value * unit for value in target]
         obj["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
@@ -88,6 +114,8 @@ def create_camera(
         "frame_offset_pct": list(offset) if offset is not None else None,
         "target_bounds_pct": bounds,
         "target_fully_in_frame": in_frame,
+        "f_number": dof.aperture_fstop if focus is not None else None,
+        "focus_distance_mm": dof.focus_distance * unit if focus is not None else None,
     }
 
 

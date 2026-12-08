@@ -181,3 +181,67 @@ def test_the_resolution_is_stored_on_the_camera_for_later_renders() -> None:
     first = bpy.data.objects[create_camera("a", (0, 0, 1500), **PHONE)["name"]]
     create_camera("b", (0, 0, 1500), **{**PHONE, "resolution_px": (640, 480)})
     assert list(first["resolution_px"]) == [4000, 3000]
+
+
+def test_an_f_number_turns_on_depth_of_field_focused_on_the_target() -> None:
+    target = (0, 0, 500)
+    info = create_camera(
+        "phone", location_mm=(0, -3000, 500), look_at_mm=target, f_number=1.6, **PHONE
+    )
+    dof = bpy.data.objects[info["name"]].data.dof
+    assert dof.use_dof is True
+    assert dof.aperture_fstop == pytest.approx(1.6)
+    assert dof.focus_distance == pytest.approx(3.0)
+    assert info["f_number"] == pytest.approx(1.6)
+    assert info["focus_distance_mm"] == pytest.approx(3000)
+
+
+def test_an_unaimed_camera_focuses_where_it_is_told() -> None:
+    info = create_camera("phone", location_mm=(0, 0, 1500), f_number=2.4, focus_mm=2000, **PHONE)
+    assert bpy.data.objects[info["name"]].data.dof.focus_distance == pytest.approx(2.0)
+    assert info["focus_distance_mm"] == pytest.approx(2000)
+
+
+def test_an_explicit_focus_distance_beats_the_target_distance() -> None:
+    info = create_camera(
+        "phone",
+        location_mm=(0, -3000, 500),
+        look_at_mm=(0, 0, 500),
+        f_number=1.6,
+        focus_mm=1000,
+        **PHONE,
+    )
+    assert info["focus_distance_mm"] == pytest.approx(1000)
+
+
+def test_without_an_f_number_there_is_no_depth_of_field() -> None:
+    info = create_camera("phone", location_mm=(0, 0, 1500), **PHONE)
+    assert bpy.data.objects[info["name"]].data.dof.use_dof is False
+    assert info["f_number"] is None
+    assert info["focus_distance_mm"] is None
+
+
+def test_an_f_number_with_nothing_to_focus_on_is_an_error() -> None:
+    with pytest.raises(ValueError, match="focus"):
+        create_camera("phone", location_mm=(0, 0, 1500), f_number=1.6, **PHONE)
+    assert "phone" not in bpy.data.objects
+
+
+def test_focus_reads_back_in_millimetres_with_millimetre_scene_units() -> None:
+    bpy.context.scene.unit_settings.scale_length = 0.001
+    info = create_camera(
+        "phone", location_mm=(0, -3000, 500), look_at_mm=(0, 0, 500), f_number=1.6, **PHONE
+    )
+    assert info["focus_distance_mm"] == pytest.approx(3000)
+
+
+def test_the_profile_and_lens_are_stored_on_the_camera() -> None:
+    info = create_camera(
+        "phone",
+        location_mm=(0, 0, 1500),
+        profile="iphone_13",
+        lens="main",
+        **PHONE,
+    )
+    obj = bpy.data.objects[info["name"]]
+    assert (obj["profile"], obj["lens"]) == ("iphone_13", "main")
