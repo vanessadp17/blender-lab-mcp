@@ -91,3 +91,22 @@ def test_a_missing_parent_is_an_error_and_leaves_no_object_behind() -> None:
 
 def test_an_unparented_object_reports_no_parent() -> None:
     assert create_box("top", TABLE_MM, (0, 0, 0))["parent_name"] is None
+
+
+def test_a_label_is_stored_as_a_custom_property_and_reported() -> None:
+    info = create_box("top", TABLE_MM, (0, 0, 0), label="table")
+    assert info["label"] == "table"
+    assert bpy.data.objects[info["name"]]["label"] == "table"
+
+
+def test_parts_and_their_parent_carry_separate_labels() -> None:
+    top = create_box("top", TABLE_MM, (0, 0, 0), label="table")
+    leg = create_cylinder("leg", 50, 700, (0, 0, 0), parent_name=top["name"], label="table_leg")
+    assert bpy.data.objects[leg["name"]]["label"] == "table_leg"
+    assert bpy.data.objects[top["name"]]["label"] == "table"
+
+
+def test_an_unlabelled_object_has_no_label_property() -> None:
+    info = create_box("top", TABLE_MM, (0, 0, 0))
+    assert info["label"] is None
+    assert "label" not in bpy.data.objects[info["name"]]

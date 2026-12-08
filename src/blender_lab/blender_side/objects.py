@@ -10,6 +10,7 @@ def create_box(
     size_mm: tuple[float, float, float],
     location_mm: tuple[float, float, float],
     parent_name: str | None = None,
+    label: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -18,7 +19,7 @@ def create_box(
     x, y = width / 2, depth / 2
     vertices = [(sx * x, sy * y, z) for z in (0, height) for sy in (-1, 1) for sx in (-1, 1)]
     faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (1, 5, 7, 3), (3, 7, 6, 2), (2, 6, 4, 0)]
-    return _link(name, vertices, faces, location_mm, unit, parent_name)
+    return _link(name, vertices, faces, location_mm, unit, parent_name, label)
 
 
 def create_cylinder(
@@ -27,6 +28,7 @@ def create_cylinder(
     height_mm: float,
     location_mm: tuple[float, float, float],
     parent_name: str | None = None,
+    label: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     unit = 1000 * bpy.context.scene.unit_settings.scale_length
@@ -40,7 +42,7 @@ def create_cylinder(
     vertices = [(x, y, z) for z in (0, height) for x, y in ring]
     faces = [tuple(reversed(range(count))), tuple(range(count, 2 * count))]
     faces += [(i, (i + 1) % count, count + (i + 1) % count, count + i) for i in range(count)]
-    return _link(name, vertices, faces, location_mm, unit, parent_name)
+    return _link(name, vertices, faces, location_mm, unit, parent_name, label)
 
 
 def _link(
@@ -50,6 +52,7 @@ def _link(
     location_mm: tuple[float, float, float],
     unit: float,
     parent_name: str | None,
+    label: str | None,
 ) -> dict[str, Any]:
     parent = None
     if parent_name is not None:
@@ -62,6 +65,8 @@ def _link(
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     obj.location = tuple(value / unit for value in location_mm)
+    if label is not None:
+        obj["label"] = label
     if parent is not None:
         bpy.context.view_layer.update()
         obj.parent = parent
@@ -70,6 +75,7 @@ def _link(
     return {
         "name": obj.name,
         "parent_name": parent.name if parent else None,
+        "label": label,
         "dimensions_mm": [value * unit for value in obj.dimensions],
         "location_mm": [value * unit for value in obj.location],
     }
