@@ -34,7 +34,7 @@ bpy = ["bpy==5.3.*"]
 default-groups = ["dev"]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.13"]
+requires = ["uv_build>=0.8,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff]
