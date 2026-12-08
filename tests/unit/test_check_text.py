@@ -62,12 +62,12 @@ def test_problem_reports_line_column_and_codepoint() -> None:
 
 def test_check_files_reports_path_and_skips_vendor_and_binary(tmp_path: Path) -> None:
     good = tmp_path / "good.md"
-    good.write_text("fine\n")
+    good.write_text("fine\n", encoding="utf-8")
     bad = tmp_path / "bad.md"
-    bad.write_text(f"x{ZWSP}\n")
+    bad.write_text(f"x{ZWSP}\n", encoding="utf-8")
     vendor = tmp_path / "vendor" / "lib.py"
     vendor.parent.mkdir()
-    vendor.write_text(f"x{ZWSP}\n")
+    vendor.write_text(f"x{ZWSP}\n", encoding="utf-8")
     binary = tmp_path / "image.png"
     binary.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
 
@@ -80,5 +80,5 @@ def test_check_files_reports_path_and_skips_vendor_and_binary(tmp_path: Path) ->
 def test_files_under_git_dir_are_checked_so_commit_messages_are_covered(tmp_path: Path) -> None:
     message = tmp_path / ".git" / "COMMIT_EDITMSG"
     message.parent.mkdir()
-    message.write_text(f"feat: add thing {EMOJI}\n")
+    message.write_text(f"feat: add thing {EMOJI}\n", encoding="utf-8")
     assert len(check_files([message], root=tmp_path)) == 1
