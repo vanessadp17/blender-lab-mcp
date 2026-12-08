@@ -142,3 +142,36 @@ def test_a_target_straight_overhead_cannot_sit_off_centre_without_roll() -> None
             **PHONE,
         )
     assert "phone" not in bpy.data.objects
+
+
+def test_the_aim_is_stored_on_the_camera_for_later_renders() -> None:
+    create_box("table", (1200, 750, 740), (0, 0, 0))
+    info = create_camera(
+        "phone",
+        location_mm=(0, -4000, 1000),
+        target_name="table",
+        frame_offset_pct=(50, 40),
+        **PHONE,
+    )
+    obj = bpy.data.objects[info["name"]]
+    assert obj["target_name"] == "table"
+    assert list(obj["target_mm"]) == pytest.approx([0, 0, 370], abs=1e-3)
+    assert list(obj["frame_offset_pct"]) == pytest.approx([50, 40], abs=1e-3)
+
+
+def test_a_look_at_point_is_stored_without_a_target_name() -> None:
+    info = create_camera(
+        "phone",
+        location_mm=(0, 0, 1500),
+        look_at_mm=(1000, 2000, 500),
+        frame_offset_pct=(10, 20),
+        **PHONE,
+    )
+    obj = bpy.data.objects[info["name"]]
+    assert "target_name" not in obj
+    assert list(obj["target_mm"]) == pytest.approx([1000, 2000, 500])
+
+
+def test_an_unaimed_camera_stores_no_aim() -> None:
+    obj = bpy.data.objects[create_camera("phone", (0, 0, 1500), **PHONE)["name"]]
+    assert not {"target_name", "target_mm", "frame_offset_pct"} & set(obj.keys())

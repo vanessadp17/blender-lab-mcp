@@ -51,6 +51,11 @@ def create_camera(
     scene.collection.objects.link(obj)
     obj.location = location
     obj.rotation_euler = rotation
+    if target is not None:
+        obj["target_mm"] = [value * unit for value in target]
+        obj["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
+        if target_name is not None:
+            obj["target_name"] = target_name
     scene.render.resolution_x = width_px
     scene.render.resolution_y = height_px
     scene.render.resolution_percentage = 100
