@@ -23,3 +23,5 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0017](0017-text-hygiene.md) | Text hygiene | Accepted | Yes | [c6b155d](https://github.com/vanessadp17/blender-lab-mcp/commit/c6b155da8bd8f421f30e8f1646bd528235677bba), [58732fd](https://github.com/vanessadp17/blender-lab-mcp/commit/58732fd8feef5ac59a2e1a438a47f9b6d811ff16) |
 | [0018](0018-minimal-comments.md) | Minimal comments | Accepted | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503), [9f342ae](https://github.com/vanessadp17/blender-lab-mcp/commit/9f342ae0e948d771d8bb4e435e5979b099d6dbee) |
 | [0019](0019-worktrees-for-parallel-agent-work.md) | Worktrees for parallel agent work | Accepted | Yes | [df79a17](https://github.com/vanessadp17/blender-lab-mcp/commit/df79a17a6a10decc6a741bd8b1fe108accb168a1) |
+| [0020](0020-millimetres-at-the-api.md) | Millimetres at the API | Accepted | No | none |
+| [0021](0021-primitives-from-mesh-data-with-base-centre-origin.md) | Primitives from mesh data with a base-centre origin | Accepted | No | none |
