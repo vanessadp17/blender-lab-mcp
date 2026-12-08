@@ -1,16 +1,15 @@
-import math
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab import __version__, profiles
-from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
+from blender_lab import profiles
+from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
 from blender_lab.formats import FORMATS, ImageFormat, format_settings
+from blender_lab.tools import Mm, Pct, Px, basic, check_close
 
 INSTRUCTIONS = """\
 Blender Lab builds true-scale scenes in a running Blender and renders them.
@@ -40,29 +39,7 @@ focused on the target. profile_from_photo builds your own profile from the EXIF 
 phone, and save_profile stores one from typed values.
 """
 
-HINT = (
-    "Start Blender with the Blender Lab MCP add-on enabled and online access on "
-    "(default port 9876), or run: blender --background --online-mode --command blender_mcp"
-)
-
-Mm = Annotated[float, Field(gt=0, allow_inf_nan=False)]
-Pct = Annotated[float, Field(gt=-100, lt=100, allow_inf_nan=False)]
-Px = Annotated[int, Field(gt=0)]
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
-
-
-def _check_close(
-    actual: Sequence[float],
-    expected: Sequence[float],
-    message: str,
-    rel_tol: float = 1e-4,
-    abs_tol: float = 1e-3,
-) -> None:
-    if not all(
-        math.isclose(a, r, rel_tol=rel_tol, abs_tol=abs_tol)
-        for a, r in zip(actual, expected, strict=True)
-    ):
-        raise ValueError(message)
 
 
 Point = tuple[float, float, float]
@@ -145,41 +122,15 @@ def _verify_camera(
     info: dict[str, Any], wanted: list[float], frame_offset_pct: tuple[float, float]
 ) -> None:
     optics = [info["focal_length_mm"], info["sensor_width_mm"], *info["resolution_px"]]
-    _check_close(optics, wanted, f"blender reports optics {optics} but {wanted} was requested")
+    check_close(optics, wanted, f"blender reports optics {optics} but {wanted} was requested")
     landed = info["frame_offset_pct"]
-    _check_close(
+    check_close(
         landed,
         frame_offset_pct,
         f"the target landed at {landed} % but {list(frame_offset_pct)} %",
         rel_tol=1e-9,
         abs_tol=0.01,
     )
-
-
-def _register_basic_tools(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
-    @server.tool()
-    def ping() -> dict[str, Any]:
-        """Return the server version and the assets and output directories."""
-        return {
-            "version": __version__,
-            "assets_dir": str(settings.assets_dir),
-            "out_dir": str(settings.out_dir),
-        }
-
-    @server.tool()
-    def blender_status() -> dict[str, Any]:
-        """Check the connection to Blender and report its version and scene units."""
-        try:
-            code = build_call("blender_lab.blender_side.probe", "probe")
-            return {"connected": True, **client.execute(code).result}
-        except BlenderUnavailable as exc:
-            return {"connected": False, "error": str(exc), "hint": HINT}
-
-    @server.tool()
-    def execute_blender_code(code: str) -> dict[str, Any]:
-        """Run Python inside Blender. Assign a dict to `result` to return data."""
-        outcome = client.execute(code, strict_json=False)
-        return {"result": outcome.result, "stdout": outcome.stdout, "stderr": outcome.stderr}
 
 
 def _register_object_tools(server: FastMCP, client: BlenderClient) -> None:
@@ -211,7 +162,7 @@ def _register_object_tools(server: FastMCP, client: BlenderClient) -> None:
                 name, size_mm, location_mm, diameter_mm, height_mm, extra
             )
         info = client.execute(code).result
-        _check_close(
+        check_close(
             info["dimensions_mm"],
             expected,
             f"blender reports {info['dimensions_mm']} mm but {expected} mm was requested",
@@ -382,7 +333,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
     client = client or BlenderClient.from_settings(settings)
     profiles_dir = settings.profiles_dir or settings.root / "assets" / "profiles"
     server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
-    _register_basic_tools(server, client, settings)
+    basic.register(server, client, settings)
     _register_object_tools(server, client)
     _register_camera_tools(server, client, profiles_dir)
     _register_profile_tools(server, profiles_dir)
