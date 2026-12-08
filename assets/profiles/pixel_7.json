@@ -1,0 +1,30 @@
+{
+  "name": "Google Pixel 7",
+  "maker": "Google",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.81,
+      "equivalent_focal_mm": 24,
+      "sensor_width_mm": 9.808,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 1.85,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Ramat_Gan_Diamond_Exchange_District.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.35,
+      "equivalent_focal_mm": 16,
+      "sensor_width_mm": 5.077,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:%E5%8C%97%E8%87%BA%E4%B8%AD%E5%9F%8E%E9%9A%A4%E5%BB%9F.jpg"
+    }
+  }
+}
