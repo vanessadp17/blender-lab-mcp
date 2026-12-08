@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.0 - 2026-12-07
+
+### Features
+- blender: build true-size boxes from mesh data ([2e1fda9](https://github.com/vanessadp17/blender-lab-mcp/commit/2e1fda9e81b795f5cfa3a7582bead48b23251c6e))
+- mcp: add create_object tool in millimetres ([55055ee](https://github.com/vanessadp17/blender-lab-mcp/commit/55055eeb71673279fcb2edb8dd3cb8c0e79e12b3))
+- blender: build true-size cylinders from mesh data ([7aa6d40](https://github.com/vanessadp17/blender-lab-mcp/commit/7aa6d40740c4a336e632bb151c7fea2fb3a52ba3))
+- mcp: add cylinder shape to create_object ([539b584](https://github.com/vanessadp17/blender-lab-mcp/commit/539b5842e796547aec4e7f718ed0631109ddcfca))
+- blender: parent new objects without moving them ([c1e9b3e](https://github.com/vanessadp17/blender-lab-mcp/commit/c1e9b3ee76ff932d5d5bb3043d087c615ada93bd))
+- mcp: add parent_name to create_object ([5dd5496](https://github.com/vanessadp17/blender-lab-mcp/commit/5dd5496131daae75d3d72cc3ac2a54eba360cf8c))
+- blender: store a label on new objects ([4d078eb](https://github.com/vanessadp17/blender-lab-mcp/commit/4d078ebd65ade81c649440b5f7063ec712c21a7c))
+- mcp: add label to create_object ([4e16107](https://github.com/vanessadp17/blender-lab-mcp/commit/4e161074ca491ffa10ffb2d2b281b194103d836c))
+
+### Fixes
+- release: find the last tag across all branches ([9951f9d](https://github.com/vanessadp17/blender-lab-mcp/commit/9951f9d8e8be6b519e26f44d19af1bb039f6479a))
+
+### Other
+- require status checks on main ([322aba6](https://github.com/vanessadp17/blender-lab-mcp/commit/322aba6829d48a8c5b5cdd0af48b6788bc12ebd3))
+- use worktrees for parallel agent work ([df79a17](https://github.com/vanessadp17/blender-lab-mcp/commit/df79a17a6a10decc6a741bd8b1fe108accb168a1))
+- mcp: build a cylinder through headless blender ([622791e](https://github.com/vanessadp17/blender-lab-mcp/commit/622791e1b5f5b2b2ead985cabf841683124ed71b))
+- adr: add cylinder shape decision ([07249a6](https://github.com/vanessadp17/blender-lab-mcp/commit/07249a606f0c9191d1568a54ae74769ae7e31992))
+- release: ignore git variables inherited from hooks ([47ebdbf](https://github.com/vanessadp17/blender-lab-mcp/commit/47ebdbf7d9cc7940ea930c05db65cb4ff29bdc82))
+- mcp: parent a leg to a table top in headless blender ([a46f6df](https://github.com/vanessadp17/blender-lab-mcp/commit/a46f6dfd22a79a0075ea16465de58514fa5671be))
+- adr: add parenting decision ([1488e38](https://github.com/vanessadp17/blender-lab-mcp/commit/1488e383e9d3597b7057ca069c26a6e94186447f))
+- mcp: label a table and its leg in headless blender ([bb5ee27](https://github.com/vanessadp17/blender-lab-mcp/commit/bb5ee275520741c496c395e0ae9bd3d29807d491))
+- adr: add labels decision ([8c89bbc](https://github.com/vanessadp17/blender-lab-mcp/commit/8c89bbcddf0f876be5fcbfff6f9119c0e935992c))
+
 ## v0.1.0 - 2026-12-07
 
 ### Features

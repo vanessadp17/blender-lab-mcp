@@ -21,3 +21,61 @@ def test_mcp_status_tool_reports_connected(blender_client: BlenderClient) -> Non
     failed, data = call(server, "blender_status")
     assert not failed
     assert data["connected"] is True
+
+
+def test_create_object_builds_a_true_size_table(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, data = call(
+        server, "create_object", name="table", size_mm=[1200, 750, 740], location_mm=[0, 0, 0]
+    )
+    assert not failed
+    code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
+    probe = blender_client.execute(code)
+    assert probe.result["dims"] == pytest.approx([1.2, 0.75, 0.74])
+
+
+def test_create_object_builds_a_true_size_cylinder(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, data = call(
+        server, "create_object", name="pipe", shape="cylinder", diameter_mm=80, height_mm=300
+    )
+    assert not failed
+    code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
+    probe = blender_client.execute(code)
+    assert probe.result["dims"] == pytest.approx([0.08, 0.08, 0.3])
+
+
+def test_create_object_parents_a_leg_to_a_table_top(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, top = call(server, "create_object", name="top", size_mm=[1200, 750, 40])
+    failed, leg = call(
+        server,
+        "create_object",
+        name="leg",
+        shape="cylinder",
+        diameter_mm=50,
+        height_mm=700,
+        location_mm=[500, 300, 0],
+        parent_name=top["name"],
+    )
+    assert not failed
+    code = f"import bpy\nresult = {{'parent': bpy.data.objects[{leg['name']!r}].parent.name}}"
+    assert blender_client.execute(code).result["parent"] == top["name"]
+
+
+def test_create_object_labels_the_group_and_its_parts(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, top = call(server, "create_object", name="top", size_mm=[1200, 750, 40], label="table")
+    _, leg = call(
+        server,
+        "create_object",
+        name="leg",
+        size_mm=[50, 50, 700],
+        parent_name=top["name"],
+        label="table_leg",
+    )
+    code = (
+        "import bpy\nresult = {'labels': ["
+        f"bpy.data.objects[{top['name']!r}]['label'], bpy.data.objects[{leg['name']!r}]['label']]}}"
+    )
+    assert blender_client.execute(code).result["labels"] == ["table", "table_leg"]

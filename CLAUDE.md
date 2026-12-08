@@ -23,6 +23,7 @@ MCP server that drives Blender to build true-scale scenes and render them throug
 - No emojis and no invisible characters anywhere. When writing a non-ASCII character in code or tests, use 8 digit escapes such as `\U0000200b`; shorter `\u` escapes can be decoded into literal characters by tooling.
 - Comment only when absolutely necessary: one line, why not what. No docstrings that restate the name, no commented-out code.
 - Record every decision as an ADR in the same change. After the commit lands on dev, run `scripts.adr mark` to paste its hash.
+- Work on a branch in your own git worktree, not the main checkout. See CONTRIBUTING.md.
 - Never bypass hooks (`--no-verify`) and never force-push `main` or `dev`.
 
 ## Design constraints

@@ -124,13 +124,8 @@ def _git(*args: str) -> str:
 
 
 def last_tag() -> str | None:
-    result = subprocess.run(
-        ["git", "describe", "--tags", "--match", "v[0-9]*", "--abbrev=0"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.stdout.strip() or None
+    tags = _git("tag", "--list", "v[0-9]*", "--sort=-v:refname").splitlines()
+    return tags[0] if tags else None
 
 
 def entries_since(tag: str | None) -> list[Entry]:
