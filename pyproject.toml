@@ -42,7 +42,20 @@ line-length = 100
 src = ["src", "."]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ERA", "PLE", "C90", "PL"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 6
+max-branches = 12
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004"]
+"src/blender_lab/mcp_server.py" = ["PLR0913", "PLR0917"]
+"src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
 
 [tool.basedpyright]
 pythonVersion = "3.13"

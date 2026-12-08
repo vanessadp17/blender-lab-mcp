@@ -1,6 +1,6 @@
 # 0004. Ruff for lint and format
 
-- Status: Accepted
+- Status: Superseded by 0029
 - Date: 2026-12-07
 - Implemented: Yes
 - Commits: [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503)
