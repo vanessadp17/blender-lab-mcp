@@ -4,7 +4,8 @@ from blender_lab import __version__
 from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
-from blender_lab.mcp_server import HINT, create_server
+from blender_lab.mcp_server import create_server
+from blender_lab.tools.basic import HINT
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
