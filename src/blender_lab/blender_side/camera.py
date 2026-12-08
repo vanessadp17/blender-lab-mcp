@@ -5,6 +5,7 @@ from typing import Any
 import bpy
 
 Point = tuple[float, float, float]
+PERCENT = 100
 
 
 def create_camera(
@@ -26,35 +27,14 @@ def create_camera(
     unit = 1000 * scene.unit_settings.scale_length
     width_px, height_px = resolution_px
     sensor_height_mm = sensor_width_mm * height_px / width_px
-    if target_name is not None and look_at_mm is not None:
-        raise ValueError("aim at one of target_name and look_at_mm, not both")
-    target_obj = None
-    if target_name is not None:
-        target_obj = bpy.data.objects.get(target_name)
-        if target_obj is None:
-            raise ValueError(f"target object {target_name!r} does not exist")
+    corners, target = _resolve_target(target_name, look_at_mm, unit)
     location = tuple(value / unit for value in location_mm)
-    corners = _world_corners(target_obj) if target_obj is not None else []
-    target: Point | None = None
-    if corners:
-        target = _centre(corners)
-    elif look_at_mm is not None:
-        target = (look_at_mm[0] / unit, look_at_mm[1] / unit, look_at_mm[2] / unit)
     rotation = (
         _aim(location, target, focal_length_mm, sensor_width_mm, sensor_height_mm, frame_offset_pct)
         if target is not None
         else (0.0, 0.0, 0.0)
     )
-    focus = None
-    if f_number is not None:
-        if focus_mm is not None:
-            focus = focus_mm / unit
-        elif target is not None:
-            focus = math.dist(location, target)
-        else:
-            raise ValueError(
-                "an f_number needs something to focus on: aim at a target or set focus_mm"
-            )
+    focus = _focus_distance(f_number, focus_mm, unit, location, target)
 
     data = bpy.data.cameras.new(name)
     data.lens = focal_length_mm
@@ -70,37 +50,29 @@ def create_camera(
     scene.collection.objects.link(obj)
     obj.location = location
     obj.rotation_euler = rotation
-    obj["resolution_px"] = [width_px, height_px]
+    properties: dict[str, Any] = {"resolution_px": [width_px, height_px]}
     if focus is not None:
-        obj["f_number"] = f_number
-        obj["focus_distance_mm"] = focus * unit
-    if profile is not None:
-        obj["profile"] = profile
-    if lens is not None:
-        obj["lens"] = lens
+        properties |= {"f_number": f_number, "focus_distance_mm": focus * unit}
+    properties |= {
+        key: value for key, value in (("profile", profile), ("lens", lens)) if value is not None
+    }
     if target is not None:
-        obj["target_mm"] = [value * unit for value in target]
-        obj["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
+        properties["target_mm"] = [value * unit for value in target]
+        properties["frame_offset_pct"] = [float(value) for value in frame_offset_pct]
         if target_name is not None:
-            obj["target_name"] = target_name
+            properties["target_name"] = target_name
+    for key, value in properties.items():
+        obj[key] = value
     scene.render.resolution_x = width_px
     scene.render.resolution_y = height_px
-    scene.render.resolution_percentage = 100
+    scene.render.resolution_percentage = PERCENT
     scene.camera = obj
     bpy.context.view_layer.update()
 
     def project(point: Sequence[float]) -> tuple[float, float] | None:
         return _project(obj.matrix_world, point, focal_length_mm, sensor_width_mm, sensor_height_mm)
 
-    projected = [project(c) for c in corners]
-    in_frame = None
-    bounds = None
-    if corners:
-        in_frame = all(p is not None and abs(p[0]) <= 100 and abs(p[1]) <= 100 for p in projected)
-        if all(p is not None for p in projected):
-            xs = [p[0] for p in projected if p is not None]
-            ys = [p[1] for p in projected if p is not None]
-            bounds = [[min(xs), min(ys)], [max(xs), max(ys)]]
+    bounds, in_frame = _frame_bounds([project(c) for c in corners])
     offset = project(target) if target is not None else None
     return {
         "name": obj.name,
@@ -117,6 +89,52 @@ def create_camera(
         "f_number": dof.aperture_fstop if focus is not None else None,
         "focus_distance_mm": dof.focus_distance * unit if focus is not None else None,
     }
+
+
+def _resolve_target(
+    target_name: str | None, look_at_mm: Point | None, unit: float
+) -> tuple[list[Point], Point | None]:
+    if target_name is not None and look_at_mm is not None:
+        raise ValueError("aim at one of target_name and look_at_mm, not both")
+    if target_name is not None:
+        target_obj = bpy.data.objects.get(target_name)
+        if target_obj is None:
+            raise ValueError(f"target object {target_name!r} does not exist")
+        corners = _world_corners(target_obj)
+        return corners, _centre(corners) if corners else None
+    if look_at_mm is not None:
+        return [], (look_at_mm[0] / unit, look_at_mm[1] / unit, look_at_mm[2] / unit)
+    return [], None
+
+
+def _focus_distance(
+    f_number: float | None,
+    focus_mm: float | None,
+    unit: float,
+    location: Point,
+    target: Point | None,
+) -> float | None:
+    if f_number is None:
+        return None
+    if focus_mm is not None:
+        return focus_mm / unit
+    if target is not None:
+        return math.dist(location, target)
+    raise ValueError("an f_number needs something to focus on: aim at a target or set focus_mm")
+
+
+def _frame_bounds(
+    projected: Sequence[tuple[float, float] | None],
+) -> tuple[list[list[float]] | None, bool | None]:
+    if not projected:
+        return None, None
+    points = [p for p in projected if p is not None]
+    in_frame = all(abs(p[0]) <= PERCENT and abs(p[1]) <= PERCENT for p in points)
+    if len(points) != len(projected):
+        return None, False
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    return [[min(xs), min(ys)], [max(xs), max(ys)]], in_frame
 
 
 def _world_corners(obj: Any) -> list[Point]:
@@ -141,7 +159,7 @@ def _project(
     x, y, z = (sum(matrix[j][i] * rel[j] for j in range(3)) for i in range(3))
     if z >= 0:
         return None
-    return 100 * x / -z * focal / (sensor_w / 2), 100 * y / -z * focal / (sensor_h / 2)
+    return PERCENT * x / -z * focal / (sensor_w / 2), PERCENT * y / -z * focal / (sensor_h / 2)
 
 
 def _aim(
@@ -157,8 +175,8 @@ def _aim(
     length = math.sqrt(vx * vx + vy * vy + vz * vz)
     if length == 0:
         raise ValueError("the camera is at the target")
-    dx = offset_pct[0] / 100 * sensor_w / 2
-    dy = offset_pct[1] / 100 * sensor_h / 2
+    dx = offset_pct[0] / PERCENT * sensor_w / 2
+    dy = offset_pct[1] / PERCENT * sensor_h / 2
     dz = -focal
     ratio = math.sqrt(dx * dx + dy * dy + dz * dz) * (vz / length) / math.hypot(dy, dz)
     if abs(ratio) > 1 + 1e-9:
