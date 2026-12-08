@@ -1,0 +1,42 @@
+{
+  "name": "Samsung Galaxy S25",
+  "maker": "Samsung",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.4,
+      "equivalent_focal_mm": 23,
+      "sensor_width_mm": 8.127,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 1.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Podlaskie_-_Krynki_-_Leszczany_20250322_01.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.2,
+      "equivalent_focal_mm": 13,
+      "sensor_width_mm": 5.858,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:20250412_Real_rism_%EA%B5%AC%EC%A1%B0%EC%84%A0%EC%8B%9D%EC%82%B0%EC%9D%80%ED%96%89_%EC%9B%90%EC%A3%BC%EC%A7%80%EC%A0%90.jpg"
+    },
+    "tele": {
+      "focal_length_mm": 7.0,
+      "equivalent_focal_mm": 69,
+      "sensor_width_mm": 3.512,
+      "resolution_px": [
+        4000,
+        3000
+      ],
+      "f_number": 2.4,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Bregenz-extraordinary_low_water-lake_Constance-spring_2025-_05ESD.jpg"
+    }
+  }
+}
