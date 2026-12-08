@@ -56,6 +56,7 @@ markers = [
     "bpy: needs the bpy module",
     "integration: needs headless blender with the lab add-on",
     "live: needs a running GUI blender",
+    "gpu: needs a gpu or an opengl context, skipped when CI is set",
 ]
 
 [tool.coverage.run]
