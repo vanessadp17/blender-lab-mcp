@@ -36,20 +36,13 @@ def create_camera(
     )
     focus = _focus_distance(f_number, focus_mm, unit, location, target)
 
-    data = bpy.data.cameras.new(name)
-    data.lens = focal_length_mm
-    data.sensor_fit = "HORIZONTAL"
-    data.sensor_width = sensor_width_mm
-    data.sensor_height = sensor_height_mm
-    dof: Any = data.dof
-    if focus is not None and f_number is not None:
-        dof.use_dof = True
-        dof.aperture_fstop = f_number
-        dof.focus_distance = focus
-    obj = bpy.data.objects.new(name, data)
-    scene.collection.objects.link(obj)
-    obj.location = location
-    obj.rotation_euler = rotation
+    obj = _new_camera(
+        scene,
+        name,
+        (focal_length_mm, sensor_width_mm, sensor_height_mm),
+        (location, rotation),
+        (f_number, focus),
+    )
     properties = _custom_properties(
         (width_px, height_px),
         (f_number, focus, unit),
@@ -69,6 +62,41 @@ def create_camera(
 
     bounds, in_frame = _frame_bounds([project(c) for c in corners])
     offset = project(target) if target is not None else None
+    return _report(scene, obj, unit, (target, offset), (bounds, in_frame), focus)
+
+
+def _new_camera(
+    scene: Any,
+    name: str,
+    optics: tuple[float, float, float],
+    pose: tuple[Any, Any],
+    dof_settings: tuple[float | None, float | None],
+) -> Any:
+    data = bpy.data.cameras.new(name)
+    data.lens, data.sensor_width, data.sensor_height = optics
+    data.sensor_fit = "HORIZONTAL"
+    f_number, focus = dof_settings
+    if focus is not None and f_number is not None:
+        dof: Any = data.dof
+        dof.use_dof = True
+        dof.aperture_fstop = f_number
+        dof.focus_distance = focus
+    obj = bpy.data.objects.new(name, data)
+    scene.collection.objects.link(obj)
+    obj.location, obj.rotation_euler = pose
+    return obj
+
+
+def _report(
+    scene: Any,
+    obj: Any,
+    unit: float,
+    aim: tuple[Point | None, tuple[float, float] | None],
+    framing: tuple[list[list[float]] | None, bool | None],
+    focus: float | None,
+) -> dict[str, Any]:
+    data, target, offset = obj.data, aim[0], aim[1]
+    dof: Any = data.dof
     return {
         "name": obj.name,
         "location_mm": [value * unit for value in obj.location],
@@ -79,8 +107,8 @@ def create_camera(
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
         "target_mm": _scaled(target, unit),
         "frame_offset_pct": list(offset) if offset is not None else None,
-        "target_bounds_pct": bounds,
-        "target_fully_in_frame": in_frame,
+        "target_bounds_pct": framing[0],
+        "target_fully_in_frame": framing[1],
         "f_number": dof.aperture_fstop if focus is not None else None,
         "focus_distance_mm": dof.focus_distance * unit if focus is not None else None,
     }

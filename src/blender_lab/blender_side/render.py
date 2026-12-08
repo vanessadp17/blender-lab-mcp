@@ -21,57 +21,17 @@ def render_image(
 ) -> dict[str, Any]:
     scene = bpy.context.scene
     camera = _find_camera(scene, camera_name)
-    project = Path(bpy.data.filepath).stem or "untitled"
-    folder = Path(out_dir) / project
-    folder.mkdir(parents=True, exist_ok=True)
-    numbers = [int(p.stem) for p in folder.iterdir() if re.fullmatch(r"\d{4,}", p.stem)]
-    number = max(numbers, default=0) + 1
-    image_path = folder / f"{number:04d}{extension}"
+    project, image_path, number = _next_image(out_dir, extension)
     width_px, height_px = (int(v) for v in camera.get("resolution_px", _scene_size(scene)))
-
-    render, image = scene.render, scene.render.image_settings
-    saved: dict[str, Any] = {
-        "camera": scene.camera,
-        "engine": render.engine,
-        "filepath": render.filepath,
-        "use_file_extension": render.use_file_extension,
-        "resolution": (render.resolution_x, render.resolution_y),
-        "file_format": image.file_format,
-        "image": {name: getattr(image, name) for name in settings},
-        "device": scene.cycles.device,
-        "cycles_samples": scene.cycles.samples,
-        "eevee_samples": scene.eevee.taa_render_samples,
-    }
+    saved = _snapshot(scene, settings)
     try:
-        scene.camera = camera
-        render.engine = engine
-        render.resolution_x, render.resolution_y = width_px, height_px
-        render.use_file_extension = False
-        render.filepath = str(image_path)
-        image.file_format = file_format
-        for name, value in settings.items():
-            setattr(image, name, value)
-        if engine == "CYCLES":
-            scene.cycles.samples = samples
-            scene.cycles.device = "CPU"
-            if device == "GPU":
-                _use_gpu()
-                scene.cycles.device = "GPU"
-        elif engine == "BLENDER_EEVEE":
-            scene.eevee.taa_render_samples = samples
+        _configure(
+            scene, camera, image_path, (width_px, height_px), (file_format, settings), engine
+        )
+        _set_samples(scene, engine, samples, device)
         bpy.ops.render.render(write_still=True)
     finally:
-        scene.camera = saved["camera"]
-        render.engine = saved["engine"]
-        render.filepath = saved["filepath"]
-        render.use_file_extension = saved["use_file_extension"]
-        render.resolution_x, render.resolution_y = saved["resolution"]
-        image.file_format = saved["file_format"]
-        for name, value in saved["image"].items():
-            setattr(image, name, value)
-        scene.cycles.device = saved["device"]
-        scene.cycles.samples = saved["cycles_samples"]
-        scene.eevee.taa_render_samples = saved["eevee_samples"]
+        _restore(scene, saved)
 
     metadata_path = image_path.with_suffix(".json")
     metadata = {
@@ -94,6 +54,76 @@ def render_image(
         "engine": engine,
         "resolution_px": [width_px, height_px],
     }
+
+
+def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
+    project = Path(bpy.data.filepath).stem or "untitled"
+    folder = Path(out_dir) / project
+    folder.mkdir(parents=True, exist_ok=True)
+    numbers = [int(p.stem) for p in folder.iterdir() if re.fullmatch(r"\d{4,}", p.stem)]
+    number = max(numbers, default=0) + 1
+    return project, folder / f"{number:04d}{extension}", number
+
+
+def _snapshot(scene: Any, settings: dict[str, int]) -> dict[str, Any]:
+    render, image = scene.render, scene.render.image_settings
+    return {
+        "camera": scene.camera,
+        "engine": render.engine,
+        "filepath": render.filepath,
+        "use_file_extension": render.use_file_extension,
+        "resolution": (render.resolution_x, render.resolution_y),
+        "file_format": image.file_format,
+        "image": {name: getattr(image, name) for name in settings},
+        "device": scene.cycles.device,
+        "cycles_samples": scene.cycles.samples,
+        "eevee_samples": scene.eevee.taa_render_samples,
+    }
+
+
+def _configure(
+    scene: Any,
+    camera: Any,
+    image_path: Path,
+    size: tuple[int, int],
+    image_format: tuple[str, dict[str, int]],
+    engine: str,
+) -> None:
+    render, image = scene.render, scene.render.image_settings
+    scene.camera = camera
+    render.engine = engine
+    render.resolution_x, render.resolution_y = size
+    render.use_file_extension = False
+    render.filepath = str(image_path)
+    image.file_format, settings = image_format
+    for name, value in settings.items():
+        setattr(image, name, value)
+
+
+def _set_samples(scene: Any, engine: str, samples: int, device: str) -> None:
+    if engine == "CYCLES":
+        scene.cycles.samples = samples
+        scene.cycles.device = "CPU"
+        if device == "GPU":
+            _use_gpu()
+            scene.cycles.device = "GPU"
+    elif engine == "BLENDER_EEVEE":
+        scene.eevee.taa_render_samples = samples
+
+
+def _restore(scene: Any, saved: dict[str, Any]) -> None:
+    render, image = scene.render, scene.render.image_settings
+    scene.camera = saved["camera"]
+    render.engine = saved["engine"]
+    render.filepath = saved["filepath"]
+    render.use_file_extension = saved["use_file_extension"]
+    render.resolution_x, render.resolution_y = saved["resolution"]
+    image.file_format = saved["file_format"]
+    for name, value in saved["image"].items():
+        setattr(image, name, value)
+    scene.cycles.device = saved["device"]
+    scene.cycles.samples = saved["cycles_samples"]
+    scene.eevee.taa_render_samples = saved["eevee_samples"]
 
 
 def _find_camera(scene: Any, name: str | None) -> Any:
