@@ -1,7 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
+from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
 from tests.mcp_helpers import call
 
@@ -110,3 +114,31 @@ def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient)
     )
     seen = blender_client.execute(code).result
     assert [seen["x"], seen["y"]] == pytest.approx([50, 40], abs=0.01)
+
+
+def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    server = create_server(Settings(root=tmp_path), blender_client)
+    _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+        frame_offset_pct=[50, 40],
+    )
+    failed, png = call(server, "render_camera", samples=4)
+    assert not failed
+    failed, jpeg = call(server, "render_camera", format="jpeg", quality=90, samples=4)
+    assert not failed
+    assert Path(png["image_path"]).read_bytes().startswith(b"\x89PNG")
+    assert Path(jpeg["image_path"]).read_bytes().startswith(b"\xff\xd8")
+    assert (png["number"], jpeg["number"]) == (1, 2)
+    meta = json.loads(Path(png["metadata_path"]).read_text())
+    assert meta["camera"]["resolution_px"] == [64, 48]
+    assert meta["target"]["name"] == table["name"]
