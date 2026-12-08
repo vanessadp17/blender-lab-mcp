@@ -8,6 +8,12 @@ from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.tools import Mm, Pct, Px, check_close
 
+INSTRUCTIONS = """\
+create_camera adds a camera with real optics (focal length and sensor width in millimetres) and
+aims it at an object or a point. frame_offset_pct places the target in the image as a percent of
+the half frame from its centre: (0, 0) is centred, (70, 50) is right of centre and above it, and
+100 is an edge. It returns whether the whole object is inside the frame."""
+
 
 def _resolve_optics(
     profiles_dir: Path,

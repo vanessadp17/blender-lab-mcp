@@ -7,6 +7,10 @@ from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.tools import Mm, check_close
 
+INSTRUCTIONS = """\
+create_object builds a box or a cylinder at true size from millimetres, with its origin at the
+centre of its base, and returns the size read back from Blender."""
+
 Point = tuple[float, float, float]
 
 

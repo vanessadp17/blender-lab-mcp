@@ -6,6 +6,13 @@ from mcp.server.fastmcp import FastMCP
 from blender_lab import profiles
 from blender_lab.tools import Mm, Px
 
+INSTRUCTIONS = """\
+Device profiles give a camera the real lens of a phone. list_profiles shows them, and
+create_camera(profile="iphone_15_pro", lens="tele") takes the focal length, sensor, resolution and
+aperture from it; explicit arguments override the profile. The aperture sets the depth of field,
+focused on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
+phone, and save_profile stores one from typed values."""
+
 
 def register(server: FastMCP, profiles_dir: Path) -> None:
     @server.tool()

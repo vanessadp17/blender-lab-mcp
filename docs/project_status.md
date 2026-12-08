@@ -28,7 +28,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Projects:** a project is the name of the open `.blend` file (or `untitled`). Renders go to `out/<project>/NNNN.<ext>` with a json beside each. Nothing else in the server knows about projects.
 
-**Layers:** `cli` -> `mcp_server` (tools, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries) and `config`.
+**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries) and `config`.
 
 ## Done
 
@@ -65,7 +65,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | P3 Someday | Needs data, an ADR or a decision first | The decision is recorded |
 
 Focus order:
-1. [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18): split `mcp_server.py` into per-domain tool modules. Its tasks land in order, one contributor at a time.
+1. [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18): split `mcp_server.py` into per-domain tool modules. Done.
 2. Then, in parallel, the P1 paths: masks [#33](https://github.com/vanessadp17/blender-lab-mcp/issues/33), dataset index [#39](https://github.com/vanessadp17/blender-lab-mcp/issues/39), scene read tools [#46](https://github.com/vanessadp17/blender-lab-mcp/issues/46), projects [#57](https://github.com/vanessadp17/blender-lab-mcp/issues/57), batch shots [#63](https://github.com/vanessadp17/blender-lab-mcp/issues/63) and the real-phone comparison [#70](https://github.com/vanessadp17/blender-lab-mcp/issues/70).
 3. Work that does not wait for the split can start now: [#34](https://github.com/vanessadp17/blender-lab-mcp/issues/34), [#40](https://github.com/vanessadp17/blender-lab-mcp/issues/40), [#41](https://github.com/vanessadp17/blender-lab-mcp/issues/41), [#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64), [#71](https://github.com/vanessadp17/blender-lab-mcp/issues/71), [#72](https://github.com/vanessadp17/blender-lab-mcp/issues/72).
 
@@ -73,7 +73,7 @@ Focus order:
 
 | Feature | Priority | Issue | ADRs | Status |
 |---|---|---|---|---|
-| Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 (to write) | Not started |
+| Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026 | Not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
@@ -114,7 +114,6 @@ Each needs an ADR before its code starts (label `needs-adr`):
 
 ## Risks
 
-- `mcp_server.py` holds every tool and the instructions text, so tool work collides until [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) lands.
 - Blender-side code is only coverage checked on release pull requests into `main` (ADR 0028), so a dev pull request can break it unnoticed.
 - Real-world accuracy, the GPU path and GUI Blender have never been verified ([#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69)).
 - Integration tests need a local Blender 5.3 per contributor and skip silently without one; `blab doctor` ([#90](https://github.com/vanessadp17/blender-lab-mcp/issues/90)) would make setup failures clearer.
