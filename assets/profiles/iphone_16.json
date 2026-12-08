@@ -1,0 +1,30 @@
+{
+  "name": "iPhone 16",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.96,
+      "equivalent_focal_mm": 26,
+      "sensor_width_mm": 7.935,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.6,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/201451009@N02/55675434202/meta; 24 MP default per Apple"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.22,
+      "equivalent_focal_mm": 14,
+      "sensor_width_mm": 5.489,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/142668521@N04/55196990936/meta; 4:3 resolution assumed from Apple's 12 MP figure"
+    }
+  }
+}

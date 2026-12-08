@@ -1,0 +1,42 @@
+{
+  "name": "iPhone 16 Pro",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.765,
+      "equivalent_focal_mm": 24,
+      "sensor_width_mm": 9.757,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.78,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/202088404@N07/55689095042/meta; 24 MP default per Apple"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.22,
+      "equivalent_focal_mm": 14,
+      "sensor_width_mm": 5.489,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.2,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/20401419@N04/54904734746/meta; 4:3 resolution assumed from Apple's 12 MP figure"
+    },
+    "tele": {
+      "focal_length_mm": 15.66,
+      "equivalent_focal_mm": 120,
+      "sensor_width_mm": 4.517,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.8,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/203201444@N08/55492357473/meta; 12 MP per Apple"
+    }
+  }
+}

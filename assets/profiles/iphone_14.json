@@ -1,0 +1,30 @@
+{
+  "name": "iPhone 14",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.7,
+      "equivalent_focal_mm": 26,
+      "sensor_width_mm": 7.588,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 1.5,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/200385058@N02/54974560106/meta"
+    },
+    "ultrawide": {
+      "focal_length_mm": 1.54,
+      "equivalent_focal_mm": 14,
+      "sensor_width_mm": 3.807,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.4,
+      "sensor_width_from": "exif",
+      "source": "EXIF of https://www.flickr.com/photos/201982223@N02/55696604830/meta"
+    }
+  }
+}
