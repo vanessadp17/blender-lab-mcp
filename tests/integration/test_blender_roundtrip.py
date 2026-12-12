@@ -299,3 +299,19 @@ def test_depth_normals_and_boxes_match_a_crate_of_known_size(
     assert [value * row["depth_unit_mm"] for value in depths] == [2000, 2000, 0]
     with Image.open(target / row["normals_file_name"]) as image:
         assert image.getpixel((45, 30)) == pytest.approx((127.5, 127.5, 255), abs=1)
+
+
+def test_set_material_colours_an_object_through_blender(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
+    failed, painted = call(server, "set_material", name=crate["name"], base_color="#C0392B")
+    assert not failed
+    assert painted["base_color"] == "#C0392B"
+    code = (
+        "import bpy\n"
+        f"material = bpy.data.objects[{crate['name']!r}].active_material\n"
+        "result = {'colour': list(material.node_tree.nodes['Principled BSDF']"
+        ".inputs['Base Color'].default_value)}"
+    )
+    colour = blender_client.execute(code).result["colour"]
+    assert colour[:3] == pytest.approx(painted["base_color_linear"])
