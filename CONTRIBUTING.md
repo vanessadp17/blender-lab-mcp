@@ -96,4 +96,4 @@ Tests are written first. Write the failing test, run it and see it fail, then wr
 - `tests/integration`: a real headless Blender with the Blender Lab add-on.
 - `tests/live`: your running GUI Blender, local only.
 
-CI runs unit tests on every change, and all tiers on pull requests into `main`.
+CI runs unit tests on every change, on Python 3.11 to 3.14, and all tiers on pull requests into `main`.
