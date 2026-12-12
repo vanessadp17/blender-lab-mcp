@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image. The phone's image look and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image. The phone's image look and dataset output come next.
 
 ## How it fits together
 
@@ -34,6 +34,10 @@ Settings are kept for you in a config file. `BLAB_` environment variables, for e
     uv run blab config show
     uv run blab config set out_dir D:/Renders
     uv run blab config unset out_dir
+
+Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
+
+    uv run blab config set projects_dir D:/Scenes
 
 ## Directories
 
