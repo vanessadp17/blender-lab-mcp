@@ -57,3 +57,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0051](0051-assets-in-the-package.md) | Assets in the package | Accepted | Yes | [465007e](https://github.com/vanessadp17/blender-lab-mcp/commit/465007e81a03178a4ef1620667abe0c1f54022f4), [97a4eb8](https://github.com/vanessadp17/blender-lab-mcp/commit/97a4eb8da46e1b03fc56bc3e93a9b067a6c1166e), [1bbbec2](https://github.com/vanessadp17/blender-lab-mcp/commit/1bbbec2c6eedb7bddeef1fe3a4c2526ef3814bb6) |
 | [0052](0052-blender-add-on-in-the-package.md) | Blender add-on in the package | Accepted | No | none |
 | [0053](0053-commands-for-people-and-mcp-for-ai.md) | Commands for people and MCP for AI | Accepted | No | none |
+| [0054](0054-recognise-and-find-projects.md) | Recognise and find projects | Accepted | No | none |
