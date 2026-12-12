@@ -44,7 +44,7 @@ class Settings(BaseSettings):
 
     root: Folder = PROJECT_ROOT
     assets_dir: Folder | None = None
-    out_dir: Folder | None = None
+    out_dir: Folder = Field(default_factory=lambda: config_path().parent / "out")
     profiles_dir: Folder | None = None
     projects_dir: Folder = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
     blender_host: str = "localhost"
@@ -67,8 +67,6 @@ class Settings(BaseSettings):
     def _default_dirs_under_root(self) -> "Settings":
         if self.assets_dir is None:
             self.assets_dir = self.root / "assets"
-        if self.out_dir is None:
-            self.out_dir = self.root / "out"
         if self.profiles_dir is None:
             self.profiles_dir = self.assets_dir / "profiles"
         return self

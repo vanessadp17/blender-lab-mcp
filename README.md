@@ -35,6 +35,8 @@ Settings are kept for you in a config file. `BLAB_` environment variables, for e
     uv run blab config set out_dir D:/Renders
     uv run blab config unset out_dir
 
+Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `blab config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+
 Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
 
     uv run blab config set projects_dir D:/Scenes
@@ -42,7 +44,7 @@ Projects are kept apart from renders, each in its own folder with a small manife
 ## Directories
 
 - `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
-- `out/` renders and metadata as `out/<project>/0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels (not committed)
+- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels; outside the repository by default
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers

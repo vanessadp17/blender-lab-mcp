@@ -38,7 +38,6 @@ def test_dirs_default_under_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     monkeypatch.setenv("BLAB_ROOT", str(tmp_path))
     settings = Settings()
     assert settings.assets_dir == tmp_path / "assets"
-    assert settings.out_dir == tmp_path / "out"
     assert settings.profiles_dir == tmp_path / "assets" / "profiles"
 
 
@@ -106,3 +105,12 @@ def test_folders_are_expanded_and_absolute(monkeypatch: pytest.MonkeyPatch, tmp_
 def test_projects_default_to_the_documents_folder(tmp_path: Path) -> None:
     assert Settings().projects_dir == user_documents_path() / "Blender Lab"
     assert Settings(projects_dir=tmp_path).projects_dir == tmp_path
+
+
+def test_output_defaults_to_the_folder_of_the_config_file(
+    monkeypatch: pytest.MonkeyPatch, config_file: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BLAB_ROOT", str(tmp_path / "elsewhere"))
+    assert Settings().out_dir == config_file.parent / "out"
+    write_config({"out_dir": str(tmp_path / "renders")})
+    assert Settings().out_dir == tmp_path / "renders"
