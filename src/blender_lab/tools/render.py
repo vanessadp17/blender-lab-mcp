@@ -10,7 +10,7 @@ from mcp.server.fastmcp import FastMCP
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
-from blender_lab.dataset import Layout, add_render, load_layout
+from blender_lab.dataset import Layout, add_render, add_visible_boxes, load_layout
 from blender_lab.formats import FORMATS, ImageFormat, format_settings
 from blender_lab.projects import check_name
 from blender_lab.tools import Px
@@ -24,7 +24,11 @@ their ids to names.
 
 To build a training dataset, label the objects first, then pass the same dataset name to every
 render_camera call that belongs in it. Leave dataset out while you check framing and light, so
-test renders stay out of it."""
+test renders stay out of it.
+
+depth, normals and boxes add more ground truth to a render: the distance of each pixel, the
+direction of each surface, and where each labelled object is in the image. Ask for them when the
+user wants them, and then for every image of that dataset."""
 
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
 
@@ -73,6 +77,9 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         device: Literal["cpu", "gpu"] = "cpu",
         quality: int | None = None,
         dataset: str | None = None,
+        depth: bool = False,
+        normals: bool = False,
+        boxes: bool = False,
     ) -> dict[str, Any]:
         """Render through a camera and save the image with its metadata under out/<project>/.
 
@@ -86,10 +93,19 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         with the object id, and 0 is background in both. The json holds labels as {label: id} and
         objects with their id, name, label and parent_id. Both paths are null without labels.
 
+        depth saves depth_path, 16-bit grey: the pixel value times depth_unit_mm in the json is
+        the distance along the viewing direction, and 0 is no surface or farther than 32.77 m.
+        normals saves normals_path, 8-bit colour: red is right, green is up and blue is towards
+        the camera, stored as (n + 1) / 2. boxes adds two boxes to each labelled object in the
+        json as [left, top, right, bottom] in pixels: box_px around the pixels you can see, null
+        when there are none, and full_box_px around the whole object, also where it is hidden or
+        outside the image. depth and normals work without labels. Each adds one quick render.
+
         With dataset, the image is added to out/<project>/<dataset>/ instead and no numbered files
         are written. The user's layout script decides the files there. Without one the image is
-        images/<name>.png or .jpg under dataset_path, with its masks in masks/ and object_masks/
-        and a row in metadata.jsonl. labels lists what is visible, or is null without labels.
+        images/<name>.png or .jpg under dataset_path, with its masks in masks/ and object_masks/,
+        depth/ and normals/ if asked for, and a row in metadata.jsonl. labels lists what is
+        visible, or is null without labels.
         """
         options = format_settings(format, {"quality": quality})
         spec = FORMATS[format]
@@ -106,12 +122,23 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
                 engine=ENGINES[engine],
                 samples=samples,
                 device=device.upper(),
+                depth=depth,
+                normals=normals,
+                boxes=boxes,
                 **extra,
             )
             info = client.execute(code, timeout=settings.render_timeout).result
-            for key in ("image_path", "mask_path", "object_mask_path"):
+            for key in (
+                "image_path",
+                "mask_path",
+                "object_mask_path",
+                "depth_path",
+                "normals_path",
+            ):
                 if info.get(key) is not None:
                     _check_written(Path(info[key]))
+            if boxes:
+                add_visible_boxes(Path(info["metadata_path"]))
             return info
 
         if dataset is None:

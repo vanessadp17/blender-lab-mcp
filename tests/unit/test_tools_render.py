@@ -62,6 +62,8 @@ def test_render_camera_defaults_to_a_cpu_cycles_png(tmp_path: Path) -> None:
     assert "'engine': 'CYCLES'" in code
     assert "'device': 'CPU'" in code
     assert "'settings': {}" in code
+    for switch in ("depth", "normals", "boxes"):
+        assert f"'{switch}': False" in code
 
 
 def test_render_camera_sends_the_camera_name_and_gpu_choice(tmp_path: Path) -> None:
@@ -119,10 +121,13 @@ def test_instructions_mention_render_camera(tmp_path: Path) -> None:
     assert "render_camera" in server.instructions
 
 
-@pytest.mark.parametrize("key", ["mask_path", "object_mask_path"])
-def test_render_camera_fails_when_a_mask_is_not_on_disk(tmp_path: Path, key: str) -> None:
+FILE_KEYS = ["mask_path", "object_mask_path", "depth_path", "normals_path"]
+
+
+@pytest.mark.parametrize("key", FILE_KEYS)
+def test_render_camera_fails_when_a_file_is_not_on_disk(tmp_path: Path, key: str) -> None:
     info = render_info(tmp_path)
-    for name in ("mask_path", "object_mask_path"):
+    for name in FILE_KEYS:
         mask = tmp_path / f"{name}.png"
         mask.write_bytes(b"image")
         info[name] = str(mask)
@@ -237,3 +242,22 @@ def test_a_render_that_fails_in_blender_leaves_no_staging_folder(tmp_path: Path)
         failed, _ = call(server_for(fake.port, tmp_path), "render_camera", dataset="chairs")
     assert failed
     assert list((tmp_path / "out").iterdir()) == []
+
+
+def test_render_camera_passes_the_switches_and_adds_the_visible_boxes(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, data = call(server, "render_camera", depth=True, normals=True, boxes=True)
+    assert not failed
+    code = fake.requests[0]["code"]
+    for switch in ("depth", "normals", "boxes"):
+        assert f"'{switch}': True" in code
+    (entry,) = json.loads(Path(data["metadata_path"]).read_text())["objects"]
+    assert entry["box_px"] == [1, 0, 2, 1]
+
+
+def test_boxes_reach_a_dataset(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        call(server_for(fake.port, tmp_path), "render_camera", dataset="chairs", boxes=True)
+    row = json.loads((tmp_path / "out" / "shop" / "chairs" / "metadata.jsonl").read_text())
+    assert row["objects"][0]["box_px"] == [1, 0, 2, 1]
