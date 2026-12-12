@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-11
 - Implemented: Partial
-- Commits: [73b8488](https://github.com/vanessadp17/blender-lab-mcp/commit/73b8488dfea2dfe0c706d3831080b5ca9690c904), [78765c3](https://github.com/vanessadp17/blender-lab-mcp/commit/78765c3b39aa884e7baae0facbb1e6509f3c1b88)
+- Commits: [73b8488](https://github.com/vanessadp17/blender-lab-mcp/commit/73b8488dfea2dfe0c706d3831080b5ca9690c904), [78765c3](https://github.com/vanessadp17/blender-lab-mcp/commit/78765c3b39aa884e7baae0facbb1e6509f3c1b88), [bf967bb](https://github.com/vanessadp17/blender-lab-mcp/commit/bf967bbe101cbf71000f240bf396530801fd893c), [83c703a](https://github.com/vanessadp17/blender-lab-mcp/commit/83c703ac6b1acf75cb0b2f3b6f95c691eb923cc0), [771e8ec](https://github.com/vanessadp17/blender-lab-mcp/commit/771e8ec091ec8c5a78c78f5cf08dddd88b2dc58a)
 
 ## Context
 
