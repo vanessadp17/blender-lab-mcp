@@ -99,6 +99,119 @@ def create_plane(
     return _link(name, vertices, [(0, 1, 2, 3)], location_mm, unit, parent_name, label)
 
 
+def import_model(
+    name: str,
+    path: str,
+    file_format: str,
+    unit_m: float,
+    location_mm: tuple[float, float, float],
+    label: str | None = None,
+    **_options: object,
+) -> dict[str, Any]:
+    scene, unit = bpy.context.scene, _unit()
+    before = set(bpy.data.objects)
+    try:
+        _run_importer(scene, path, file_format)
+        added = [obj for obj in bpy.data.objects if obj not in before]
+        factor = unit_m / scene.unit_settings.scale_length
+        parts = _bake_parts(added, factor)
+        parent = _gather(name, parts, tuple(value / unit for value in location_mm))
+    except Exception:
+        _remove([obj for obj in bpy.data.objects if obj not in before])
+        raise
+    if label is not None:
+        for obj in [parent, *parts]:
+            obj["label"] = label
+    low, high = _bounds(parts)
+    return {
+        "name": parent.name,
+        "label": label,
+        "dimensions_mm": [(h - lo) * unit for lo, h in zip(low, high, strict=True)],
+        "location_mm": [value * unit for value in parent.location],
+        "scale_factor": factor,
+        "parts": [
+            {"name": part.name, "dimensions_mm": [value * unit for value in part.dimensions]}
+            for part in sorted(parts, key=lambda part: part.name)
+        ],
+    }
+
+
+def _run_importer(scene: Any, path: str, file_format: str) -> None:
+    # the glTF importer divides by the unit scale and the OBJ one does not, so neither sees it
+    saved = scene.unit_settings.scale_length
+    scene.unit_settings.scale_length = 1.0
+    try:
+        if file_format == "obj":
+            bpy.ops.wm.obj_import(filepath=path)
+        else:
+            bpy.ops.import_scene.gltf(filepath=path)
+    finally:
+        scene.unit_settings.scale_length = saved
+
+
+def _bake_parts(added: list[Any], factor: float) -> list[Any]:
+    bpy.context.view_layer.update()
+    parts = [obj for obj in added if obj.type == "MESH"]
+    if not parts:
+        raise ValueError("the file holds no meshes")
+    worlds = [(part, part.matrix_world.copy()) for part in parts]
+    for part, world in worlds:
+        for row in range(3):
+            for col in range(4):
+                world[row][col] *= factor
+        if part.data.users > 1:
+            part.data = part.data.copy()
+        part.parent = None
+        part.rotation_mode = "XYZ"
+        part.location, part.rotation_euler, part.scale = (0, 0, 0), (0, 0, 0), (1, 1, 1)
+        part.data.transform(world)
+        _origin_to_base(part, world)
+    _remove([obj for obj in added if obj.type != "MESH"])
+    return parts
+
+
+def _origin_to_base(part: Any, scratch: Any) -> None:
+    coords = [v.co for v in part.data.vertices]
+    low = [min(c[i] for c in coords) for i in range(3)]
+    high = [max(c[i] for c in coords) for i in range(3)]
+    base = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
+    scratch.identity()
+    scratch.translation = tuple(-value for value in base)
+    part.data.transform(scratch)
+    part.location = base
+
+
+def _bounds(parts: list[Any]) -> tuple[list[float], list[float]]:
+    bpy.context.view_layer.update()
+    corners = [
+        [sum(m[i][j] * c[j] for j in range(3)) + m[i][3] for i in range(3)]
+        for part in parts
+        for m in (part.matrix_world,)
+        for c in part.bound_box
+    ]
+    return [min(c[i] for c in corners) for i in range(3)], [
+        max(c[i] for c in corners) for i in range(3)
+    ]
+
+
+def _gather(name: str, parts: list[Any], target: tuple[float, ...]) -> Any:
+    low, high = _bounds(parts)
+    base = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
+    for part in parts:
+        part.location = tuple(
+            p + t - b for p, t, b in zip(part.location, target, base, strict=True)
+        )
+    parent = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(parent)
+    parent.location = target
+    bpy.context.view_layer.update()
+    for part in parts:
+        part.parent = parent
+        part.matrix_parent_inverse = parent.matrix_world.inverted()
+    bpy.context.view_layer.update()
+    return parent
+
+
 def _link(
     name: str,
     vertices: Sequence[tuple[float, float, float]],
