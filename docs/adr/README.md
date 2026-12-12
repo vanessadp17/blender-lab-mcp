@@ -64,3 +64,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0058](0058-splits-within-a-dataset.md) | Splits within a dataset | Accepted | No | none |
 | [0059](0059-object-outlines-and-more-dataset-types.md) | Object outlines and more dataset types | Accepted | No | none |
 | [0060](0060-where-objects-and-surfaces-are.md) | Where objects and surfaces are | Accepted | No | none |
+| [0061](0061-syren-as-the-one-name.md) | Syren as the one name | Accepted | No | none |
