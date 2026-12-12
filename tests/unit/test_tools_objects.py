@@ -91,6 +91,79 @@ def test_create_object_rejects_arguments_that_do_not_match_the_shape(
     assert fake.requests == []
 
 
+def test_create_sphere_sends_its_diameter_in_millimetres(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([220.0, 220.0, 220.0], "ball"))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="ball",
+            shape="sphere",
+            diameter_mm=220,
+        )
+    assert not failed
+    assert data["dimensions_mm"] == [220.0, 220.0, 220.0]
+    assert "def create_sphere" in fake.requests[0]["code"]
+    assert "'diameter_mm': 220.0" in fake.requests[0]["code"]
+
+
+def test_create_plane_sends_two_sizes_and_expects_no_height(tmp_path: Path) -> None:
+    with FakeBlender(ok(created([4000.0, 3000.0, 0.0], "floor"))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "create_object",
+            name="floor",
+            shape="plane",
+            size_mm=[4000, 3000],
+        )
+    assert not failed
+    assert data["dimensions_mm"] == [4000.0, 3000.0, 0.0]
+    assert "def create_plane" in fake.requests[0]["code"]
+    assert "'size_mm': (4000.0, 3000.0)" in fake.requests[0]["code"]
+
+
+@pytest.mark.parametrize(
+    ("args", "reported"),
+    [
+        ({"shape": "sphere", "diameter_mm": 220}, [2200.0, 2200.0, 2200.0]),
+        ({"shape": "sphere", "diameter_mm": 220}, [220.0, 220.0, 110.0]),
+        ({"shape": "plane", "size_mm": [4000, 3000]}, [4.0, 3.0, 0.0]),
+        ({"shape": "plane", "size_mm": [4000, 3000]}, [4000.0, 3000.0, 10.0]),
+    ],
+)
+def test_new_shapes_fail_when_blender_reports_the_wrong_size(
+    args: dict[str, object], reported: list[float], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(created(reported))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_object", name="t", **args)
+    assert failed
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"shape": "sphere"},
+        {"shape": "sphere", "diameter_mm": 0},
+        {"shape": "sphere", "diameter_mm": 220, "height_mm": 220},
+        {"shape": "sphere", "diameter_mm": 220, "size_mm": TABLE_MM},
+        {"shape": "plane"},
+        {"shape": "plane", "size_mm": TABLE_MM},
+        {"shape": "plane", "size_mm": [4000, 0]},
+        {"shape": "plane", "size_mm": [4000, 3000], "diameter_mm": 80},
+        {"shape": "plane", "size_mm": [4000, 3000], "height_mm": 80},
+        {"shape": "box", "size_mm": [1200, 750]},
+        {"shape": "cylinder", "diameter_mm": 80, "height_mm": 300, "size_mm": [1200, 750]},
+        {"shape": "cone", "diameter_mm": 80},
+    ],
+)
+def test_new_shapes_reject_arguments_that_do_not_match_before_calling_blender(
+    args: dict[str, object], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(created(TABLE_MM))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_object", name="t", **args)
+    assert failed
+    assert fake.requests == []
+
+
 def test_create_object_sends_the_parent_name(tmp_path: Path) -> None:
     with FakeBlender(ok(created([50.0, 50.0, 700.0], "leg"))) as fake:
         failed, _ = call(

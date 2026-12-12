@@ -8,13 +8,13 @@ from blender_lab.bridge.snippets import build_call
 from blender_lab.tools import Mm, check_close
 
 INSTRUCTIONS = """\
-create_object builds a box or a cylinder at true size from millimetres, with its origin at the
-centre of its base, and returns the size read back from Blender. move_object sets an object's
-world position in millimetres and rotate_object its world rotation in degrees; children follow
-their parent and both return the pose read back from Blender. delete_object removes one object
-and keeps its children in place, or removes them too with with_children; it cannot be undone.
-clear_scene removes every object, cameras and lights included, and keeps the scene settings; it
-cannot be undone, so check list_objects first."""
+create_object builds a box, cylinder, sphere or plane at true size from millimetres, with its
+origin at the centre of its base, and returns the size read back from Blender. move_object sets
+an object's world position in millimetres and rotate_object its world rotation in degrees;
+children follow their parent and both return the pose read back from Blender. delete_object
+removes one object and keeps its children in place, or removes them too with with_children; it
+cannot be undone. clear_scene removes every object, cameras and lights included, and keeps the
+scene settings; it cannot be undone, so check list_objects first."""
 
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
@@ -31,77 +31,61 @@ def _same_angles(actual: list[float], expected: Point) -> bool:
     )
 
 
-def _box_call(
-    name: str,
-    size_mm: Point | None,
-    location_mm: Point,
-    diameter_mm: float | None,
-    height_mm: float | None,
-    extra: dict[str, Any],
-) -> tuple[str, list[float]]:
-    if size_mm is None or diameter_mm is not None or height_mm is not None:
-        raise ValueError("a box takes size_mm and nothing else")
-    code = build_call(
-        "blender_lab.blender_side.objects",
-        "create_box",
-        name=name,
-        size_mm=tuple(size_mm),
-        location_mm=tuple(location_mm),
-        **extra,
-    )
-    return code, list(size_mm)
+# blender-side builder, the size arguments it needs, and how many values size_mm holds
+SHAPES: dict[str, tuple[str, tuple[str, ...], int | None]] = {
+    "box": ("create_box", ("size_mm",), 3),
+    "cylinder": ("create_cylinder", ("diameter_mm", "height_mm"), None),
+    "sphere": ("create_sphere", ("diameter_mm",), None),
+    "plane": ("create_plane", ("size_mm",), 2),
+}
 
 
-def _cylinder_call(
-    name: str,
-    size_mm: Point | None,
-    location_mm: Point,
-    diameter_mm: float | None,
-    height_mm: float | None,
-    extra: dict[str, Any],
+def _expected_size(shape: str, sizes: dict[str, Any]) -> list[float]:
+    if shape in {"box", "plane"}:
+        return [*sizes["size_mm"], 0.0][:3]
+    diameter = sizes["diameter_mm"]
+    return [diameter, diameter, sizes.get("height_mm", diameter)]
+
+
+def _shape_call(
+    shape: str, name: str, location_mm: Point, sizes: dict[str, Any], extra: dict[str, Any]
 ) -> tuple[str, list[float]]:
-    if diameter_mm is None or height_mm is None or size_mm is not None:
-        raise ValueError("a cylinder takes diameter_mm and height_mm and nothing else")
-    code = build_call(
-        "blender_lab.blender_side.objects",
-        "create_cylinder",
-        name=name,
-        diameter_mm=diameter_mm,
-        height_mm=height_mm,
-        location_mm=tuple(location_mm),
-        **extra,
-    )
-    return code, [diameter_mm, diameter_mm, height_mm]
+    function, needed, count = SHAPES[shape]
+    given = {key: value for key, value in sizes.items() if value is not None}
+    if set(given) != set(needed) or (count is not None and len(given["size_mm"]) != count):
+        values = f" with {count} values" if count is not None else ""
+        raise ValueError(f"a {shape} takes {' and '.join(needed)}{values} and nothing else")
+    code = build_call(MODULE, function, name=name, location_mm=tuple(location_mm), **given, **extra)
+    return code, _expected_size(shape, given)
 
 
 def register(server: FastMCP, client: BlenderClient) -> None:
     @server.tool()
     def create_object(
         name: str,
-        size_mm: tuple[Mm, Mm, Mm] | None = None,
+        size_mm: tuple[Mm, Mm, Mm] | tuple[Mm, Mm] | None = None,
         location_mm: tuple[float, float, float] = (0, 0, 0),
-        shape: Literal["box", "cylinder"] = "box",
+        shape: Literal["box", "cylinder", "sphere", "plane"] = "box",
         diameter_mm: Mm | None = None,
         height_mm: Mm | None = None,
         parent_name: str | None = None,
         label: Annotated[str, Field(min_length=1)] | None = None,
     ) -> dict[str, Any]:
-        """Create a box (size_mm x, y, z) or a cylinder (diameter_mm, height_mm) in millimetres.
+        """Create a box, cylinder, sphere or plane at true size in millimetres.
 
-        The base centre sits at location_mm, in world space. With parent_name the new object is
-        parented to that existing object and does not move. label is stored as a custom property.
+        A box takes size_mm (x, y, z), a cylinder diameter_mm and height_mm, a sphere diameter_mm
+        and a plane size_mm (x, y). The base centre sits at location_mm, in world space: the
+        bottom of a sphere, and the middle of a plane, which lies flat. With parent_name the new
+        object is parented to that existing object and does not move. label is stored as a custom
+        property.
         """
         extra = {
             key: value
             for key, value in {"parent_name": parent_name, "label": label}.items()
             if value is not None
         }
-        if shape == "box":
-            code, expected = _box_call(name, size_mm, location_mm, diameter_mm, height_mm, extra)
-        else:
-            code, expected = _cylinder_call(
-                name, size_mm, location_mm, diameter_mm, height_mm, extra
-            )
+        sizes = {"size_mm": size_mm, "diameter_mm": diameter_mm, "height_mm": height_mm}
+        code, expected = _shape_call(shape, name, location_mm, sizes, extra)
         info = client.execute(code).result
         check_close(
             info["dimensions_mm"],
