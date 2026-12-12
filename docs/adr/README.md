@@ -53,3 +53,5 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0047](0047-name-templates.md) | Name templates | Accepted | No | none |
 | [0048](0048-built-in-layouts-by-name.md) | Built-in layouts by name | Accepted | No | none |
 | [0049](0049-depth-boxes-and-normals.md) | Depth, boxes and normals | Accepted | No | none |
+| [0052](0052-blender-add-on-in-the-package.md) | Blender add-on in the package | Accepted | No | none |
+| [0053](0053-commands-for-people-and-mcp-for-ai.md) | Commands for people and MCP for AI | Accepted | No | none |
