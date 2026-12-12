@@ -120,7 +120,7 @@ def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient)
 def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
     blender_client: BlenderClient, tmp_path: Path
 ) -> None:
-    server = create_server(Settings(root=tmp_path), blender_client)
+    server = create_server(Settings(), blender_client)
     _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     call(
         server,
@@ -149,7 +149,7 @@ def test_render_through_a_device_profile_records_it(
     blender_client: BlenderClient, tmp_path: Path
 ) -> None:
     write_phone(tmp_path)
-    server = create_server(Settings(root=tmp_path), blender_client)
+    server = create_server(Settings(), blender_client)
     _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     failed, cam = call(
         server,
@@ -216,7 +216,7 @@ def test_masks_match_the_labels_of_a_box_and_a_cylinder(
         "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
         "result = {}"
     )
-    server = create_server(Settings(root=tmp_path, out_dir=tmp_path / "out"), blender_client)
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
     call(server, "create_object", name="crate", size_mm=[600, 600, 600], label="box")
     call(
         server,
@@ -260,7 +260,7 @@ def test_depth_normals_and_boxes_match_a_crate_of_known_size(
         "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
         "result = {}"
     )
-    server = create_server(Settings(root=tmp_path, out_dir=tmp_path / "out"), blender_client)
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
     call(server, "create_object", name="crate", size_mm=[1000, 1000, 1000], label="box")
     call(
         server,
