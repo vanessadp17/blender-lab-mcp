@@ -113,3 +113,19 @@ def test_instructions_mention_render_camera(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
     assert "render_camera" in server.instructions
+
+
+@pytest.mark.parametrize("key", ["mask_path", "object_mask_path"])
+def test_render_camera_fails_when_a_mask_is_not_on_disk(tmp_path: Path, key: str) -> None:
+    info = render_info(tmp_path)
+    for name in ("mask_path", "object_mask_path"):
+        mask = tmp_path / f"{name}.png"
+        mask.write_bytes(b"image")
+        info[name] = str(mask)
+    with FakeBlender(ok(info)) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "render_camera")
+        assert not failed
+        assert data[key] == info[key]
+        Path(str(info[key])).write_bytes(b"")
+        failed, _ = call(server_for(fake.port, tmp_path), "render_camera")
+    assert failed
