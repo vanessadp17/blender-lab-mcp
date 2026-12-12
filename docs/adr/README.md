@@ -58,3 +58,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0052](0052-blender-add-on-in-the-package.md) | Blender add-on in the package | Accepted | No | none |
 | [0053](0053-commands-for-people-and-mcp-for-ai.md) | Commands for people and MCP for AI | Accepted | No | none |
 | [0054](0054-recognise-and-find-projects.md) | Recognise and find projects | Accepted | No | none |
+| [0055](0055-more-shapes-model-import-and-textures.md) | More shapes, model import and textures | Accepted | No | none |
