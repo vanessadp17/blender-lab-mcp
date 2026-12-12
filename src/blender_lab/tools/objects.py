@@ -9,9 +9,23 @@ from blender_lab.tools import Mm, check_close
 
 INSTRUCTIONS = """\
 create_object builds a box or a cylinder at true size from millimetres, with its origin at the
-centre of its base, and returns the size read back from Blender."""
+centre of its base, and returns the size read back from Blender. move_object sets an object's
+world position in millimetres and rotate_object its world rotation in degrees; children follow
+their parent and both return the pose read back from Blender."""
 
 Point = tuple[float, float, float]
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+Name = Annotated[str, Field(min_length=1)]
+MODULE = "blender_lab.blender_side.objects"
+FULL_TURN = 360.0
+ANGLE_TOL_DEG = 1e-3
+
+
+def _same_angles(actual: list[float], expected: Point) -> bool:
+    return all(
+        abs((a - r + FULL_TURN / 2) % FULL_TURN - FULL_TURN / 2) <= ANGLE_TOL_DEG
+        for a, r in zip(actual, expected, strict=True)
+    )
 
 
 def _box_call(
@@ -91,4 +105,35 @@ def register(server: FastMCP, client: BlenderClient) -> None:
             expected,
             f"blender reports {info['dimensions_mm']} mm but {expected} mm was requested",
         )
+        return info
+
+    @server.tool()
+    def move_object(name: Name, location_mm: tuple[Finite, Finite, Finite]) -> dict[str, Any]:
+        """Move an object so its origin sits at location_mm, in world space and millimetres.
+
+        Its rotation and size stay, and its children move with it. Returns the object read back.
+        """
+        code = build_call(MODULE, "move_object", name=name, location_mm=tuple(location_mm))
+        info = client.execute(code).result
+        check_close(
+            info["location_mm"],
+            location_mm,
+            f"blender reports {info['location_mm']} mm but {list(location_mm)} mm was requested",
+        )
+        return info
+
+    @server.tool()
+    def rotate_object(name: Name, rotation_deg: tuple[Finite, Finite, Finite]) -> dict[str, Any]:
+        """Set an object's world rotation to rotation_deg, XYZ Euler in degrees, about its origin.
+
+        The rotation is absolute, not added. Its position and size stay, and its children turn
+        with it. Returns the object read back.
+        """
+        code = build_call(MODULE, "rotate_object", name=name, rotation_deg=tuple(rotation_deg))
+        info = client.execute(code).result
+        if not _same_angles(info["rotation_deg"], rotation_deg):
+            raise ValueError(
+                f"blender reports {info['rotation_deg']} degrees but {list(rotation_deg)} was"
+                " requested"
+            )
         return info
