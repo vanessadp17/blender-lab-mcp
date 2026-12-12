@@ -18,20 +18,20 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `save_project` | save in place or under a new name, never over another project |
 | `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
-| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects |
+| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; with `dataset` it saves through the dataset layout |
 | `list_profiles` | built-in and custom device profiles with their lenses |
 | `profile_from_photo` | custom lens from a jpeg's EXIF |
 | `save_profile` | custom lens from typed values |
 
 **Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
 
-**CLI (`blab`):** `serve`, `version` and `config set`, `unset`, `show`. No command runs a render or a scene without an AI client.
+**CLI (`blab`):** `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
 
-**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
 **Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Blender Lab`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
 
-**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries) and `config`.
+**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries), `dataset` (index, layouts, export) and `config`.
 
 ## Done
 
@@ -53,6 +53,8 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 **Rendering (ADR 0026):** `out/<project>/NNNN.<ext>` plus `NNNN.json` with pose, optics, intrinsics and aim. PNG and JPEG, engine and device as arguments.
 
 **Masks (ADR 0044):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json.
+
+**Datasets (ADR 0046):** `render_camera(dataset=...)` or `blab dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
 **Device profiles (ADR 0027):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values.
 
@@ -80,7 +82,7 @@ Focus order:
 |---|---|---|---|---|
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
-| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 | In progress |
+| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0048 | In review, extra ground truth not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
@@ -111,7 +113,6 @@ Known overlaps: masks and [#60](https://github.com/vanessadp17/blender-lab-mcp/i
 
 Each needs an ADR before its code starts (label `needs-adr`):
 - Per-domain tool modules ([#19](https://github.com/vanessadp17/blender-lab-mcp/issues/19)).
-- Dataset export layout ([#41](https://github.com/vanessadp17/blender-lab-mcp/issues/41)).
 - Shot-list schema ([#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64)).
 - Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27)).
 - Config file format, HTTP transport, phone image look and Git LFS (P3, later).
