@@ -42,3 +42,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0036](0036-live-runs-with-a-shared-memory-data-plane.md) | Live runs with a shared-memory data plane | Accepted | No | none |
 | [0037](0037-frame-ring-with-single-writer-fields.md) | Frame ring with single-writer fields | Accepted | No | none |
 | [0038](0038-steering-from-the-newest-answer-with-a-lag-limit.md) | Steering from the newest answer with a lag limit | Accepted | No | none |
+| [0039](0039-read-tools-for-objects-and-cameras.md) | Read tools for objects and cameras | Accepted | No | none |

@@ -1,0 +1,22 @@
+# 0039. Read tools for objects and cameras
+
+- Status: Accepted
+- Date: 2026-12-11
+- Implemented: No
+- Commits: none
+
+## Context
+
+The server builds objects and cameras but cannot read a scene back except through execute_blender_code, which leaves units and coordinate frames to the caller. An AI needs to check what is in the scene, verify sizes after building, and know which cameras exist and how they are aimed before rendering.
+
+## Decision
+
+Three read-only tools live in one module pair, blender_side/inspect.py and tools/inspect.py. list_objects returns the name, type, parent and label of every object in the current scene. get_object returns one object's size, world position and world rotation with its parent and label. list_cameras returns every camera with its optics, world pose and aim.
+
+Lengths are millimetres at any scene unit scale, as in ADR 0020. Positions and rotations are read from the world matrix, so they match the world-space location_mm that create_object takes and stay right for parented objects. Rotations are XYZ Euler angles in degrees. Lists come from the scene's objects, sorted by name so results are deterministic, and are wrapped in a dict because the bridge returns a dict. Camera aim, profile, lens, f-number and resolution are read from the custom properties create_camera stores, and are null for a camera made another way. An unknown object name is an error, and an empty name is rejected before Blender is called.
+
+The blender-side module repeats the few lines that read a pose or a camera instead of importing render.py, because blender-side code is sent as one self-contained module.
+
+## Consequences
+
+Sizes can be verified against create_object at any time, not only in its own result. Objects outside the current scene are not listed. Cameras made by hand list their optics and pose but no aim or profile.
