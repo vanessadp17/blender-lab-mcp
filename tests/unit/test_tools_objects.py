@@ -136,3 +136,97 @@ def test_instructions_mention_create_object(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
     assert "create_object" in server.instructions
+
+
+def posed(location: list[float], rotation: list[float]) -> dict[str, object]:
+    return {
+        "name": "table",
+        "parent_name": None,
+        "label": "table",
+        "dimensions_mm": TABLE_MM,
+        "location_mm": location,
+        "rotation_deg": rotation,
+    }
+
+
+def test_move_object_sends_millimetres_and_returns_the_readback(tmp_path: Path) -> None:
+    readback = posed([500.0, -250.0, 100.0], [0.0, 0.0, 0.0])
+    with FakeBlender(ok(readback)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "move_object",
+            name="table",
+            location_mm=[500, -250, 100],
+        )
+    assert not failed
+    assert data == readback
+    assert "def move_object" in fake.requests[0]["code"]
+    assert "'location_mm': (500.0, -250.0, 100.0)" in fake.requests[0]["code"]
+
+
+def test_move_object_fails_when_blender_reports_another_position(tmp_path: Path) -> None:
+    with FakeBlender(ok(posed([5000.0, -2500.0, 1000.0], [0.0, 0.0, 0.0]))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "move_object",
+            name="table",
+            location_mm=[500, -250, 100],
+        )
+    assert failed
+
+
+def test_rotate_object_sends_degrees_and_returns_the_readback(tmp_path: Path) -> None:
+    readback = posed([0.0, 0.0, 0.0], [10.0, 20.0, 30.0])
+    with FakeBlender(ok(readback)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "rotate_object",
+            name="table",
+            rotation_deg=[10, 20, 30],
+        )
+    assert not failed
+    assert data == readback
+    assert "def rotate_object" in fake.requests[0]["code"]
+    assert "'rotation_deg': (10.0, 20.0, 30.0)" in fake.requests[0]["code"]
+
+
+def test_rotate_object_fails_when_blender_reports_another_rotation(tmp_path: Path) -> None:
+    with FakeBlender(ok(posed([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "rotate_object", name="table", rotation_deg=[0, 0, 30]
+        )
+    assert failed
+
+
+def test_rotate_object_accepts_the_same_angle_a_full_turn_away(tmp_path: Path) -> None:
+    with FakeBlender(ok(posed([0.0, 0.0, 0.0], [0.0, 0.0, -180.0]))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "rotate_object", name="table", rotation_deg=[0, 0, 180]
+        )
+    assert not failed
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("move_object", {"name": "", "location_mm": [0, 0, 0]}),
+        ("rotate_object", {"name": "", "rotation_deg": [0, 0, 0]}),
+        ("move_object", {"name": "t", "location_mm": [1e999, 0, 0]}),
+        ("rotate_object", {"name": "t", "rotation_deg": [0, 0, 1e999]}),
+        ("move_object", {"name": "t", "location_mm": [0, 0]}),
+    ],
+)
+def test_edits_reject_bad_arguments_before_calling_blender(
+    tool: str, args: dict[str, object], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(posed([0.0, 0.0, 0.0], [0.0, 0.0, 0.0]))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), tool, **args)
+    assert failed
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("tool", ["move_object", "rotate_object"])
+def test_instructions_mention_the_edit_tools(tool: str, tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.instructions is not None
+    assert tool in server.instructions

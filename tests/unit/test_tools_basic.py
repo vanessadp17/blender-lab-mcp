@@ -66,6 +66,8 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "list_objects",
         "get_object",
         "list_cameras",
+        "move_object",
+        "rotate_object",
     ],
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
