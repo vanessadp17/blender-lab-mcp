@@ -27,7 +27,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **CLI (`blab`):** `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
 
-**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `BLAB_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
 **Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Blender Lab`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
 
@@ -58,7 +58,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Datasets (ADR 0046):** `render_camera(dataset=...)` or `blab dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
-**Device profiles (ADR 0027):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values.
+**Device profiles (ADRs 0027, 0051):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values. The built-in ones ship in the package and custom ones are kept beside the config file.
 
 **Quality gates (ADRs 0028 to 0032):** merged coverage floor at 80 percent with diff coverage on pull requests into dev, extended ruff rules, lizard for length and duplication, strict typing for `src`.
 
@@ -90,7 +90,7 @@ Focus order:
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
-| Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016 | Not started |
+| Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/blender-lab-mcp/issues/84) | 0027 | Needs calibration photos |
 
 Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/blender-lab-mcp/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/blender-lab-mcp/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/blender-lab-mcp/issues/31) (P3).
