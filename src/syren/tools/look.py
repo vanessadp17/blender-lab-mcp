@@ -13,7 +13,7 @@ from syren.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 set_material colours a mesh object with one base colour given as sRGB hex, such as #C0392B, or
-with an image from assets/textures/ in the user's blender-lab folder: with texture_size_mm the
+with an image from assets/textures/ in the user's syren folder: with texture_size_mm the
 image repeats at that real size on any mesh, without it the mesh's UV map places it. It returns
 what Blender holds. add_light adds a point or area light with power_w in
 watts, or a sun with irradiance_w_m2 (about 1000 is bright daylight), in an optional hex colour.
@@ -151,7 +151,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
     ) -> dict[str, Any]:
         """Give a mesh object a base_color (sRGB hex such as #C0392B) or a texture image.
 
-        texture is a path relative to assets/textures/ in the user's blender-lab folder. With
+        texture is a path relative to assets/textures/ in the user's syren folder. With
         texture_size_mm the image repeats every that many millimetres on every side, so any
         mesh takes it, though on faces that look up or down the image's x runs along world y;
         without it the mesh's UV map places the image. The object gets one
