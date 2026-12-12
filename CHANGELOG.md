@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.5.0 - 2026-12-12
+
+### Other
+- adr: add dataset layout file and split decisions ([4e61389](https://github.com/vanessadp17/syren/commit/4e61389e87022cf0cd3720c3bf141d764ad459d7))
+- link dataset layout and live run issues in status ([3a0659c](https://github.com/vanessadp17/syren/commit/3a0659c1328212f4ca72440598313aca7da14c94))
+- assets: link to a folder so windows needs no rights ([049e9f6](https://github.com/vanessadp17/syren/commit/049e9f6f1e5496451caf438f06981a25f739fbcf))
+- adr: add outline and spatial field decisions ([1eb2039](https://github.com/vanessadp17/syren/commit/1eb2039b786bf72d9905515ed60c80b0058f9143))
+- link dataset format and spatial issues in status ([f4a3c66](https://github.com/vanessadp17/syren/commit/f4a3c665fb151a7b5c76801904cec37584cbb9c3))
+- adr: add syren name decision ([6f63b57](https://github.com/vanessadp17/syren/commit/6f63b574892f7036d7e6bf083bff22d28a63f3b4))
+- BREAKING rename the package and import to syren ([2ad8a91](https://github.com/vanessadp17/syren/commit/2ad8a9195f79f0b1b51f07b3a52e882617e2aba9))
+- BREAKING cli: rename the blab command to syren ([1a1d412](https://github.com/vanessadp17/syren/commit/1a1d412b61575a973de2eae84b9728a9e1eeed61))
+- BREAKING config: rename the settings prefix and folders to syren ([71ef9c2](https://github.com/vanessadp17/syren/commit/71ef9c2687ff8f32373abcb0c06ca968205d750b))
+- BREAKING mcp: rename the server to syren ([e2ff905](https://github.com/vanessadp17/syren/commit/e2ff9050a56e98011bfed5353502b3aa887e23fe))
+- use the syren name and repository links ([f79bc65](https://github.com/vanessadp17/syren/commit/f79bc658e59cc18dd3dc6d3e8667540e436cd7ba))
+- license the package under gpl-3.0-or-later ([fa26b59](https://github.com/vanessadp17/syren/commit/fa26b592c07c58d725dab82dac55c2eb2c3ccc75))
+- adr: add licence decision ([9238f31](https://github.com/vanessadp17/syren/commit/9238f314a2bf78f0acac2b0593d2e07c8eaab0dd))
+- support python 3.11 to 3.14 ([74d4c42](https://github.com/vanessadp17/syren/commit/74d4c42d06a57d017e525d09d7a219bddd28344b))
+- run unit tests on every supported python ([4c9c520](https://github.com/vanessadp17/syren/commit/4c9c5209d19d685033bdea399de140228774d50e))
+- adr: add python range decision ([3d0444a](https://github.com/vanessadp17/syren/commit/3d0444a4d58bc1f4251512397dde6649bd3f012a))
+- build the package and test it once installed ([ebb9d3a](https://github.com/vanessadp17/syren/commit/ebb9d3a5b80b9a38a584bf13dffb89a07c760465))
+- publish releases to pypi ([22fafae](https://github.com/vanessadp17/syren/commit/22fafae278535c3dc8cb76ee7c8a94522d1d68d8))
+- explain how to install from pypi ([216169d](https://github.com/vanessadp17/syren/commit/216169d6d6de93e150869f6a363b33cf39899124))
+- adr: add pypi publishing decision ([2eb4ac4](https://github.com/vanessadp17/syren/commit/2eb4ac43c1bafd85f62f39023d2c5dd6474aa65f))
+- clarify the python that uv installs ([147be1e](https://github.com/vanessadp17/syren/commit/147be1ef19602a92c984c487b3fd68686ebebd03))
+
 ## v0.4.0 - 2026-12-12
 
 ### Features
