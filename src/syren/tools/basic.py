@@ -2,10 +2,10 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from blender_lab import __version__
-from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
+from syren import __version__
+from syren.bridge.client import BlenderClient, BlenderUnavailable
+from syren.bridge.snippets import build_call
+from syren.config import Settings
 
 INSTRUCTIONS = """\
 Start with blender_status to confirm Blender is reachable.
@@ -34,7 +34,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
     def blender_status() -> dict[str, Any]:
         """Check the connection to Blender and report its version and scene units."""
         try:
-            code = build_call("blender_lab.blender_side.probe", "probe")
+            code = build_call("syren.blender_side.probe", "probe")
             return {"connected": True, **client.execute(code).result}
         except BlenderUnavailable as exc:
             return {"connected": False, "error": str(exc), "hint": HINT}

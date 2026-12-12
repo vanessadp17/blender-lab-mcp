@@ -5,8 +5,8 @@ import pytest
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-from blender_lab.blender_side.camera import create_camera
-from blender_lab.blender_side.objects import create_box
+from syren.blender_side.camera import create_camera
+from syren.blender_side.objects import create_box
 
 PHONE = {"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": (4000, 3000)}
 

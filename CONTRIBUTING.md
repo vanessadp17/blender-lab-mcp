@@ -9,7 +9,7 @@ The hooks format and lint on commit, check commit messages, and run lint, types 
 
 ## Picking up work
 
-Planned work is in [GitHub issues](https://github.com/vanessadp17/blender-lab-mcp/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
+Planned work is in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
 
 | Label | Meaning |
 |---|---|
@@ -39,8 +39,8 @@ Planned work is in [GitHub issues](https://github.com/vanessadp17/blender-lab-mc
 Each coding agent session works in its own worktree, never in the main checkout, which stays on `dev`:
 
     git fetch
-    git worktree add ../blender-lab-mcp.worktrees/feat-camera-profiles -b feat/camera-profiles origin/dev
-    cd ../blender-lab-mcp.worktrees/feat-camera-profiles && uv sync
+    git worktree add ../syren.worktrees/feat-camera-profiles -b feat/camera-profiles origin/dev
+    cd ../syren.worktrees/feat-camera-profiles && uv sync
 
 Remove it with `git worktree remove <path>` once the branch is merged. Only one session at a time runs `tests/live`, because it drives your running GUI Blender.
 
@@ -83,7 +83,8 @@ Every pull request from `dev` to `main` is a release.
 1. On `dev`: `uv run python -m scripts.release prepare` computes the next MAJOR.MINOR.PATCH from the commits since the last tag, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md`, and prints the pull request title and body. Use `--dry-run` to preview and `--major` to force a major bump.
 2. Commit the result directly to `dev` as `chore(release): vX.Y.Z`.
 3. Open the pull request from `dev` to `main` with that title and the printed changelog as the body.
-4. CI runs the full suite. Merge with a merge commit. The release workflow tags `vX.Y.Z` and publishes the GitHub release.
+4. CI runs the full suite. Merge with a merge commit. The release workflow builds the package, tests it once installed, tags `vX.Y.Z` and publishes the GitHub release.
+5. Approve the `pypi` deployment on the run in the Actions tab. The same package is then uploaded to PyPI, where a version can never be replaced.
 
 Bumps: `feat` raises MINOR, a breaking change raises MAJOR (MINOR while on 0.x), everything else, including dependency updates, raises PATCH.
 
@@ -96,4 +97,4 @@ Tests are written first. Write the failing test, run it and see it fail, then wr
 - `tests/integration`: a real headless Blender with the Blender Lab add-on.
 - `tests/live`: your running GUI Blender, local only.
 
-CI runs unit tests on every change, and all tiers on pull requests into `main`.
+CI runs unit tests on every change, on Python 3.11 to 3.14, and all tiers on pull requests into `main`.

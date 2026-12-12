@@ -6,14 +6,14 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.tools import Mm, asset_file, check_close
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 set_material colours a mesh object with one base colour given as sRGB hex, such as #C0392B, or
-with an image from assets/textures/ in the user's blender-lab folder: with texture_size_mm the
+with an image from assets/textures/ in the user's syren folder: with texture_size_mm the
 image repeats at that real size on any mesh, without it the mesh's UV map places it. It returns
 what Blender holds. add_light adds a point or area light with power_w in
 watts, or a sun with irradiance_w_m2 (about 1000 is bright daylight), in an optional hex colour.
@@ -26,7 +26,7 @@ Finite = Annotated[float, Field(allow_inf_nan=False)]
 Point = tuple[float, float, float]
 DOWN = (0.0, 0.0, -1.0)
 AREA_SIZE_MM = 1000.0
-MODULE = "blender_lab.blender_side.look"
+MODULE = "syren.blender_side.look"
 BYTE = 255
 SRGB_KNEE = 0.04045
 LINEAR_KNEE = 0.0031308
@@ -151,7 +151,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
     ) -> dict[str, Any]:
         """Give a mesh object a base_color (sRGB hex such as #C0392B) or a texture image.
 
-        texture is a path relative to assets/textures/ in the user's blender-lab folder. With
+        texture is a path relative to assets/textures/ in the user's syren folder. With
         texture_size_mm the image repeats every that many millimetres on every side, so any
         mesh takes it, though on faces that look up or down the image's x runs along world y;
         without it the mesh's UV map places the image. The object gets one

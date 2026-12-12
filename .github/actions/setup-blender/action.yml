@@ -33,4 +33,4 @@ runs:
         (cd vendor/blender-lab-mcp && sha256sum -c SHA256SUMS)
         "$HOME/blender/blender" --background --command extension install-file \
           -r user_default -e vendor/blender-lab-mcp/mcp-1.0.3.zip
-        echo "BLAB_BLENDER_BIN=$HOME/blender/blender" >> "$GITHUB_ENV"
+        echo "SYREN_BLENDER_BIN=$HOME/blender/blender" >> "$GITHUB_ENV"

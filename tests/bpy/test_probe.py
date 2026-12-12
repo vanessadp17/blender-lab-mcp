@@ -1,4 +1,4 @@
-from blender_lab.blender_side.probe import probe
+from syren.blender_side.probe import probe
 
 
 def test_probe_reports_blender_version_and_units() -> None:

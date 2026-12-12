@@ -1,11 +1,11 @@
 from mcp.server.fastmcp import FastMCP
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.config import Settings
-from blender_lab.tools import basic, camera, inspect, look, objects, profiles, project, render
+from syren.bridge.client import BlenderClient
+from syren.config import Settings
+from syren.tools import basic, camera, inspect, look, objects, profiles, project, render
 
 INTRO = """\
-Blender Lab builds true-scale scenes in a running Blender and renders them."""
+Syren builds true-scale scenes in a running Blender and renders them."""
 
 INSTRUCTIONS = (
     "\n\n".join(
@@ -28,7 +28,7 @@ INSTRUCTIONS = (
 def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
     settings = settings or Settings()
     client = client or BlenderClient.from_settings(settings)
-    server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
+    server = FastMCP("syren", instructions=INSTRUCTIONS)
     basic.register(server, client, settings)
     project.register(server, client, settings, settings.profiles_dir)
     objects.register(server, client, settings)

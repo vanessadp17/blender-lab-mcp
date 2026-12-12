@@ -5,7 +5,7 @@ from typing import Any
 import bpy
 import pytest
 
-from blender_lab.blender_side.objects import (
+from syren.blender_side.objects import (
     clear_scene,
     create_box,
     create_cylinder,

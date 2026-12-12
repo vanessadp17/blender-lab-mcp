@@ -6,10 +6,10 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ClientCapabilities, ElicitationCapability
 from pydantic import BaseModel, Field
 
-from blender_lab import profiles, projects
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
+from syren import profiles, projects
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
 
 INSTRUCTIONS = """\
 A project is a named .blend in its own folder. new_project starts an empty one in the projects
@@ -21,7 +21,7 @@ show that question the call fails, and you must ask the user yourself, then call
 answer in open_scene. Never choose for them. A project can remember a default_profile, which is
 in the manifest these tools return: use it for create_camera unless the user names another."""
 
-MODULE = "blender_lab.blender_side.project"
+MODULE = "syren.blender_side.project"
 
 OpenScene = Literal["save", "discard"]
 AnyContext = Context[Any, Any, Any]

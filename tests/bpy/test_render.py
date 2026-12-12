@@ -9,11 +9,11 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 from PIL import Image
 
-from blender_lab.blender_side import render as render_module
-from blender_lab.blender_side.camera import create_camera
-from blender_lab.blender_side.objects import create_box, create_cylinder
-from blender_lab.blender_side.render import render_image
-from blender_lab.dataset import add_visible_boxes, try_layout
+from syren.blender_side import render as render_module
+from syren.blender_side.camera import create_camera
+from syren.blender_side.objects import create_box, create_cylinder
+from syren.blender_side.render import render_image
+from syren.dataset import add_visible_boxes, try_layout
 
 SIZE = (64, 48)
 

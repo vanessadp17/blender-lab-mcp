@@ -27,8 +27,8 @@ jobs:
       matrix:
         shard: ${{ fromJSON(inputs.shards) }}
     env:
-      BLAB_REQUIRE_BPY: ${{ inputs.tier == 'bpy' && '1' || '' }}
-      BLAB_REQUIRE_BLENDER: ${{ inputs.tier == 'integration' && '1' || '' }}
+      SYREN_REQUIRE_BPY: ${{ inputs.tier == 'bpy' && '1' || '' }}
+      SYREN_REQUIRE_BLENDER: ${{ inputs.tier == 'integration' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-env

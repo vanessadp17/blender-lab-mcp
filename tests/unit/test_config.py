@@ -1,23 +1,24 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
 from platformdirs import user_documents_path
 
-from blender_lab.config import Settings, config_path, read_config, write_config
+from syren.config import Settings, config_path, read_config, write_config
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in (
-        "BLAB_ASSETS_DIR",
-        "BLAB_OUT_DIR",
-        "BLAB_BLENDER_HOST",
-        "BLAB_BLENDER_PORT",
-        "BLAB_RENDER_TIMEOUT",
-        "BLAB_PROFILES_DIR",
-        "BLAB_PROJECTS_DIR",
-        "BLAB_LAYOUT_SCRIPT",
+        "SYREN_ASSETS_DIR",
+        "SYREN_OUT_DIR",
+        "SYREN_BLENDER_HOST",
+        "SYREN_BLENDER_PORT",
+        "SYREN_RENDER_TIMEOUT",
+        "SYREN_PROFILES_DIR",
+        "SYREN_PROJECTS_DIR",
+        "SYREN_LAYOUT_SCRIPT",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -30,7 +31,7 @@ def test_defaults_match_the_lab_addon() -> None:
 
 def test_renders_get_a_longer_timeout_than_other_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings().render_timeout > Settings().blender_timeout
-    monkeypatch.setenv("BLAB_RENDER_TIMEOUT", "5")
+    monkeypatch.setenv("SYREN_RENDER_TIMEOUT", "5")
     assert Settings().render_timeout == 5
 
 
@@ -41,8 +42,8 @@ def test_the_users_assets_are_beside_the_config_file(config_file: Path) -> None:
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("BLAB_BLENDER_PORT", "1234")
-    monkeypatch.setenv("BLAB_OUT_DIR", str(tmp_path / "renders"))
+    monkeypatch.setenv("SYREN_BLENDER_PORT", "1234")
+    monkeypatch.setenv("SYREN_OUT_DIR", str(tmp_path / "renders"))
     settings = Settings()
     assert settings.blender_port == 1234
     assert settings.out_dir == tmp_path / "renders"
@@ -51,16 +52,17 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_profiles_follow_a_moved_assets_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("BLAB_ASSETS_DIR", str(tmp_path / "inputs"))
+    monkeypatch.setenv("SYREN_ASSETS_DIR", str(tmp_path / "inputs"))
     assert Settings().profiles_dir == tmp_path / "inputs" / "camera_profiles"
-    monkeypatch.setenv("BLAB_PROFILES_DIR", str(tmp_path / "phones"))
+    monkeypatch.setenv("SYREN_PROFILES_DIR", str(tmp_path / "phones"))
     assert Settings().profiles_dir == tmp_path / "phones"
 
 
 def test_the_config_file_is_in_the_users_config_folder() -> None:
     path = config_path()
     assert path.is_absolute()
-    assert path.parts[-2:] == ("blender-lab", "config.json")
+    assert path.parts[-2:] == ("syren", "config.json")
+    assert not path.is_relative_to(sys.prefix)
 
 
 def test_the_config_file_overrides_defaults(config_file: Path) -> None:
@@ -73,7 +75,7 @@ def test_environment_and_arguments_override_the_config_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     write_config({"blender_port": 4321})
-    monkeypatch.setenv("BLAB_BLENDER_PORT", "1234")
+    monkeypatch.setenv("SYREN_BLENDER_PORT", "1234")
     assert Settings().blender_port == 1234
     assert Settings(blender_port=99).blender_port == 99
 
@@ -104,7 +106,7 @@ def test_folders_are_expanded_and_absolute(monkeypatch: pytest.MonkeyPatch, tmp_
 
 
 def test_projects_default_to_the_documents_folder(tmp_path: Path) -> None:
-    assert Settings().projects_dir == user_documents_path() / "Blender Lab"
+    assert Settings().projects_dir == user_documents_path() / "Syren"
     assert Settings(projects_dir=tmp_path).projects_dir == tmp_path
 
 

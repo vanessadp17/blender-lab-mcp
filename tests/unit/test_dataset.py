@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from blender_lab.dataset import (
+from syren.dataset import (
     LayoutError,
     Render,
     add_render,

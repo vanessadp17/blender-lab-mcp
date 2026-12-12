@@ -3,10 +3,10 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.tools import Mm, asset_file, check_close
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 create_object builds a box, cylinder, sphere or plane at true size from millimetres, with its
@@ -16,14 +16,14 @@ children follow their parent and both return the pose read back from Blender. de
 removes one object and keeps its children in place, or removes them too with with_children; it
 cannot be undone. clear_scene removes every object, cameras and lights included, and keeps the
 scene settings; it cannot be undone, so check list_objects first. import_model reads an .obj,
-.gltf or .glb file from assets/models/ in the user's blender-lab folder at true size: an obj must
+.gltf or .glb file from assets/models/ in the user's syren folder at true size: an obj must
 give file_unit (m, cm or mm), glTF is always metres. Its parts stay separate under a new empty;
 pass expected_size_mm to fail when the size read back is more than 1 % off."""
 
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1)]
-MODULE = "blender_lab.blender_side.objects"
+MODULE = "syren.blender_side.objects"
 FULL_TURN = 360.0
 ANGLE_TOL_DEG = 1e-3
 
@@ -175,7 +175,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
     ) -> dict[str, Any]:
         """Import an .obj, .gltf or .glb model from assets/models/ at its true size.
 
-        path is relative to the models folder in the user's blender-lab folder. An obj has no
+        path is relative to the models folder in the user's syren folder. An obj has no
         unit of its own, so file_unit (m, cm or mm) is required; glTF is always metres. The
         parts stay separate objects with scale one, parented to a new empty named name whose
         location_mm is the base centre of the whole model. label goes on the empty and every

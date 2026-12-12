@@ -1,4 +1,5 @@
 import json
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
 
@@ -6,9 +7,9 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
-from blender_lab import __version__, cli
-from blender_lab.cli import app
-from blender_lab.config import Settings
+from syren import __version__, cli
+from syren.cli import app
+from syren.config import Settings
 from tests.unit.fake_blender import FakeBlender, ok
 
 runner = CliRunner()
@@ -28,7 +29,13 @@ def dummy_server(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def invoke_serve(port: int) -> Any:
-    return runner.invoke(app, ["serve"], env={"BLAB_BLENDER_PORT": str(port)})
+    return runner.invoke(app, ["serve"], env={"SYREN_BLENDER_PORT": str(port)})
+
+
+def test_the_package_installs_one_command_with_its_own_name() -> None:
+    (command,) = distribution("syren").entry_points
+    assert command.name == "syren"
+    assert command.load() is app
 
 
 def test_version_prints_package_version() -> None:
@@ -56,7 +63,7 @@ def test_serve_is_quiet_when_blender_is_reachable() -> None:
 def test_config_set_is_remembered(config_file: Path) -> None:
     result = runner.invoke(app, ["config", "set", "blender_port", "4321"])
     assert result.exit_code == 0
-    assert "restart" in result.stdout
+    assert "restart syren serve" in result.stdout
     assert json.loads(config_file.read_text()) == {"blender_port": 4321}
     assert Settings().blender_port == 4321
 
@@ -90,10 +97,10 @@ def test_config_set_refuses_unknown_keys_and_bad_values(
 
 def test_config_set_warns_when_the_environment_wins() -> None:
     result = runner.invoke(
-        app, ["config", "set", "blender_port", "4321"], env={"BLAB_BLENDER_PORT": "1234"}
+        app, ["config", "set", "blender_port", "4321"], env={"SYREN_BLENDER_PORT": "1234"}
     )
     assert result.exit_code == 0
-    assert "BLAB_BLENDER_PORT" in result.stderr
+    assert "SYREN_BLENDER_PORT" in result.stderr
 
 
 def test_config_set_can_replace_a_bad_stored_value(config_file: Path) -> None:
@@ -117,7 +124,7 @@ def test_config_unset_refuses_a_key_that_is_not_stored() -> None:
 
 
 def test_config_show_prints_the_file_and_the_values_in_use(config_file: Path) -> None:
-    result = runner.invoke(app, ["config", "show"], env={"BLAB_BLENDER_PORT": "1234"})
+    result = runner.invoke(app, ["config", "show"], env={"SYREN_BLENDER_PORT": "1234"})
     assert result.exit_code == 0
     lines = result.stdout.splitlines()
     assert lines[0] == f"# {config_file}"

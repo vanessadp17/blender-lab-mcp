@@ -1,9 +1,11 @@
 [project]
-name = "blender-lab"
-version = "0.4.0"
+name = "syren"
+version = "0.5.0"
 description = "MCP server for true-scale Blender scenes and real-device camera renders"
 readme = "README.md"
-requires-python = ">=3.13,<3.14"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.11,<3.15"
 dependencies = [
     "mcp>=1.2,<2",
     "pillow>=13.0.0",
@@ -14,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-blab = "blender_lab.cli:app"
+syren = "syren.cli:app"
 
 [dependency-groups]
 dev = [
@@ -29,7 +31,7 @@ dev = [
     "diff-cover>=12.0.0",
     "lizard>=1.26.1",
 ]
-bpy = ["bpy==5.3.*"]
+bpy = ["bpy==5.3.*; python_version == '3.13'"]
 
 [tool.uv]
 default-groups = ["dev"]
@@ -39,7 +41,7 @@ requires = ["uv_build>=0.8,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py311"
 line-length = 100
 src = ["src", "."]
 
@@ -57,17 +59,17 @@ max-statements = 50
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/**" = ["S603", "S607"]
-"src/blender_lab/bridge/client.py" = ["N818"]
+"src/syren/bridge/client.py" = ["N818"]
 "tests/**" = ["PLR2004", "S101", "S102", "S603", "S607"]
-"src/blender_lab/tools/**" = ["PLR0913", "PLR0917"]
-"src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
+"src/syren/tools/**" = ["PLR0913", "PLR0917"]
+"src/syren/blender_side/**" = ["PLR0913", "PLR0917"]
 
 [tool.basedpyright]
-pythonVersion = "3.13"
+pythonVersion = "3.11"
 typeCheckingMode = "standard"
 include = ["src", "tests", "scripts"]
 reportMissingTypeStubs = false
-strict = ["src/blender_lab"]
+strict = ["src/syren"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -81,7 +83,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src/blender_lab", "scripts"]
+source = ["src/syren", "scripts"]
 branch = true
 relative_files = true
 

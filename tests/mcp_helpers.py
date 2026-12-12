@@ -7,9 +7,9 @@ from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import CallToolResult, TextContent
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.config import Settings
-from blender_lab.mcp_server import create_server
+from syren.bridge.client import BlenderClient
+from syren.config import Settings
+from syren.mcp_server import create_server
 
 
 def call(server: FastMCP, tool: str, **arguments: Any) -> tuple[bool, dict[str, Any]]:

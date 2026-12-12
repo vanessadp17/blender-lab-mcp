@@ -11,14 +11,14 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-ENV_PREFIX = "BLAB_"
+ENV_PREFIX = "SYREN_"
 
 # Blender resolves paths from its own working directory, so relative ones would end up elsewhere
 LocalPath = Annotated[Path, AfterValidator(lambda path: path.expanduser().absolute())]
 
 
 def config_path() -> Path:
-    return user_config_path("blender-lab", appauthor=False) / "config.json"
+    return user_config_path("syren", appauthor=False) / "config.json"
 
 
 def read_config() -> dict[str, Any]:
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     profiles_dir: LocalPath = Field(
         default_factory=lambda values: values["assets_dir"] / "camera_profiles"
     )
-    projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
+    projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Syren")
     layout_script: LocalPath | None = None
     blender_host: str = "localhost"
     blender_port: int = 9876

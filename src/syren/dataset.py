@@ -15,7 +15,7 @@ from typing import Any
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
-from blender_lab.projects import check_name
+from syren.projects import check_name
 
 MAX_LABELS = 255
 SAMPLE_CAMERA: dict[str, Any] = {

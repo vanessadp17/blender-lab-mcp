@@ -31,7 +31,7 @@ MCP server that drives Blender to build true-scale scenes and render them throug
 ## Design constraints
 
 - Dimensions cross the API in millimetres. Blender works in metres by default, so convert at the boundary and read sizes back to verify scale.
-- Code that runs inside Blender lives in `src/blender_lab/blender_side/`. It may import only the standard library and `bpy`. It is sent to Blender as source with `bridge.snippets.build_call`, so it must be self-contained in one module.
+- Code that runs inside Blender lives in `src/syren/blender_side/`. It may import only the standard library and `bpy`. It is sent to Blender as source with `bridge.snippets.build_call`, so it must be self-contained in one module.
 - The same blender-side code is tested in process (`tests/bpy`) and through the socket (`tests/integration`).
 - The Blender Lab add-on in `vendor/` is pinned. Its protocol is internal to that project, so integration tests guard it.
-- Python 3.13 and Blender/bpy 5.3 are pinned together.
+- The package supports Python 3.11 to 3.14. Blender and bpy 5.3 run Python 3.13, so that is the development version and the only one for `tests/bpy`.

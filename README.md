@@ -1,4 +1,4 @@
-# blender-lab-mcp
+# Syren
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
@@ -6,13 +6,27 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
 ## How it fits together
 
-    AI client  <-- MCP over stdio -->  blab serve  <-- TCP socket -->  Blender (Blender Lab add-on)
+    AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
 The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
-## Setup
+## Install
 
-Requirements: [uv](https://docs.astral.sh/uv/), Blender 5.3.
+Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14. [uv](https://docs.astral.sh/uv/) downloads a suitable Python if you have none:
+
+    uv tool install syren
+
+`pip install syren` works too. Then download the [Blender Lab add-on](https://github.com/vanessadp17/syren/raw/main/vendor/blender-lab-mcp/mcp-1.0.3.zip) and install it into Blender from the folder you saved it in:
+
+    blender --background --command extension install-file -r user_default -e mcp-1.0.3.zip
+
+Enable online access in Blender, start it normally, and register `syren serve` with your AI client. For Claude Code:
+
+    claude mcp add syren -- syren serve
+
+The commands below start with `uv run` because they are for a checkout. Leave it out when syren is installed.
+
+## Setup from a checkout
 
     uv sync
     uv run pre-commit install
@@ -24,22 +38,22 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
 ## Use
 
-    uv run blab version
-    uv run blab serve
+    uv run syren version
+    uv run syren serve
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
-Settings are kept for you in a config file. `BLAB_` environment variables, for example `BLAB_OUT_DIR`, override it:
+Settings are kept for you in a config file. `SYREN_` environment variables, for example `SYREN_OUT_DIR`, override it:
 
-    uv run blab config show
-    uv run blab config set out_dir D:/Renders
-    uv run blab config unset out_dir
+    uv run syren config show
+    uv run syren config set out_dir D:/Renders
+    uv run syren config unset out_dir
 
-Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `blab config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\syren\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
 
-Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
+Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Syren/<name>/<name>.blend`. To keep them somewhere else:
 
-    uv run blab config set projects_dir D:/Scenes
+    uv run syren config set projects_dir D:/Scenes
 
 Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
 
@@ -57,9 +71,9 @@ Give objects a label, then ask the AI to render into a dataset by name. Each ima
 
 Renders made without a dataset name are numbered files in `<out_dir>/<project>/`. They can be listed, or saved as a dataset later. A name that is taken gets a number, as in `chairs_1`:
 
-    uv run blab dataset index shop
-    uv run blab dataset export shop
-    uv run blab dataset export shop --name chairs
+    uv run syren dataset index shop
+    uv run syren dataset export shop
+    uv run syren dataset export shop --name chairs
 
 ### Depth, normals and boxes
 
@@ -98,9 +112,9 @@ def save(render, out):
 
 Try it on three made-up images, then use it for every dataset or for one export:
 
-    uv run blab dataset test my_layout.py
-    uv run blab config set layout_script D:/my_layout.py
-    uv run blab dataset export shop --script my_layout.py
+    uv run syren dataset test my_layout.py
+    uv run syren config set layout_script D:/my_layout.py
+    uv run syren dataset export shop --script my_layout.py
 
 | Field of `render` | Holds |
 |---|---|
@@ -114,13 +128,13 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |
 
-`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `blender_lab.dataset` in your function.
+`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `syren.dataset` in your function.
 
 ## Directories
 
-- `src/blender_lab/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
+- `src/syren/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
 - `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
-- `src/blender_lab/` the package
+- `src/syren/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers
 
@@ -132,3 +146,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
     uv run pytest -m live              # needs a running GUI Blender
 
 Contributing rules are in CONTRIBUTING.md.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `vendor/` is by its own authors, under the same licence.
