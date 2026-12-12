@@ -193,3 +193,27 @@ def test_get_object_reads_back_what_create_object_built(blender_client: BlenderC
     assert read["dimensions_mm"] == pytest.approx(created["dimensions_mm"])
     assert read["location_mm"] == pytest.approx(created["location_mm"])
     assert read["rotation_deg"] == pytest.approx([0, 0, 0])
+
+
+def test_a_moved_and_turned_object_reads_back_through_blender(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(client=blender_client)
+    _, top = call(server, "create_object", name="bench", size_mm=[1500, 800, 30])
+    _, leg = call(
+        server,
+        "create_object",
+        name="bench_leg",
+        size_mm=[50, 50, 720],
+        location_mm=[500, 0, 0],
+        parent_name=top["name"],
+    )
+    failed, moved = call(server, "move_object", name=top["name"], location_mm=[1000, 0, 720])
+    assert not failed
+    failed, _ = call(server, "rotate_object", name=top["name"], rotation_deg=[0, 0, 90])
+    assert not failed
+    _, read = call(server, "get_object", name=top["name"])
+    assert read["location_mm"] == pytest.approx(moved["location_mm"])
+    assert read["rotation_deg"] == pytest.approx([0, 0, 90])
+    _, child = call(server, "get_object", name=leg["name"])
+    assert child["location_mm"] == pytest.approx([1000, 500, 720], abs=1e-3)
