@@ -6,7 +6,7 @@ from PIL import Image
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
+from blender_lab.config import PROJECT_ROOT, Settings
 from blender_lab.mcp_server import create_server
 from tests.mcp_helpers import call
 
@@ -278,3 +278,50 @@ def test_set_material_colours_an_object_through_blender(blender_client: BlenderC
     )
     colour = blender_client.execute(code).result["colour"]
     assert colour[:3] == pytest.approx(painted["base_color_linear"])
+
+
+def centre_pixel(image_path: str) -> tuple[int, ...]:
+    with Image.open(image_path) as image:
+        pixel = image.convert("RGB").getpixel((image.width // 2, image.height // 2))
+    assert isinstance(pixel, tuple)
+    return pixel
+
+
+def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderClient) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    out_dir = PROJECT_ROOT / "out" / "tests" / "look"
+    server = create_server(Settings(out_dir=out_dir), blender_client)
+    _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
+    call(server, "set_material", name=crate["name"], base_color="#C0392B")
+    failed, sun = call(
+        server,
+        "add_light",
+        name="sun",
+        kind="sun",
+        location_mm=[-2000, -3000, 4000],
+        irradiance_w_m2=3,
+        target_name=crate["name"],
+    )
+    assert not failed
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=50,
+        sensor_width_mm=36,
+        resolution_px=[32, 24],
+        location_mm=[0, -4000, 1500],
+        target_name=crate["name"],
+    )
+    _, lit = call(server, "render_camera", samples=8)
+    call(server, "delete_object", name=sun["name"])
+    _, dark = call(server, "render_camera", samples=8)
+    red, green, blue = centre_pixel(lit["image_path"])
+    assert Path(lit["image_path"]).is_relative_to(out_dir)
+    assert red > 60
+    assert red > 2 * max(green, blue)
+    assert centre_pixel(dark["image_path"])[0] < red / 4
