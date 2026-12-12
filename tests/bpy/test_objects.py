@@ -9,6 +9,8 @@ from blender_lab.blender_side.objects import (
     clear_scene,
     create_box,
     create_cylinder,
+    create_plane,
+    create_sphere,
     delete_object,
     move_object,
     rotate_object,
@@ -75,6 +77,68 @@ def test_cylinder_stands_on_its_location_with_the_origin_at_the_base_centre() ->
     assert max(c.z for c in corners) == pytest.approx(0.32)
     assert (min(c.x for c in corners) + max(c.x for c in corners)) / 2 == pytest.approx(0.1)
     assert info["location_mm"] == pytest.approx((100, -50, 20))
+
+
+def world_corners(name: str) -> list[Any]:
+    obj: Any = bpy.data.objects[name]
+    return [obj.matrix_world @ v.co for v in obj.data.vertices]
+
+
+def test_sphere_reads_back_its_diameter_on_every_axis() -> None:
+    info = create_sphere("ball", 220, (0, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx((220, 220, 220))
+    obj = bpy.data.objects[info["name"]]
+    assert tuple(obj.dimensions) == pytest.approx((0.22, 0.22, 0.22))
+    assert tuple(obj.scale) == (1, 1, 1)
+
+
+def test_sphere_rests_on_its_location_with_the_origin_at_its_bottom() -> None:
+    info = create_sphere("ball", 220, (300, -100, 50))
+    corners = world_corners(info["name"])
+    assert min(c.z for c in corners) == pytest.approx(0.05)
+    assert max(c.z for c in corners) == pytest.approx(0.27)
+    assert (min(c.x for c in corners) + max(c.x for c in corners)) / 2 == pytest.approx(0.3)
+    assert (min(c.y for c in corners) + max(c.y for c in corners)) / 2 == pytest.approx(-0.1)
+    assert info["location_mm"] == pytest.approx((300, -100, 50))
+
+
+def test_sphere_vertices_all_lie_on_its_surface() -> None:
+    info = create_sphere("ball", 220, (0, 0, 0))
+    centre_z = 0.11
+    for c in world_corners(info["name"]):
+        assert math.dist((c.x, c.y, c.z), (0, 0, centre_z)) == pytest.approx(0.11)
+
+
+def test_plane_reads_back_its_size_and_no_height() -> None:
+    info = create_plane("floor", (4000, 3000), (0, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx((4000, 3000, 0), abs=1e-3)
+    obj = bpy.data.objects[info["name"]]
+    assert len(obj.data.polygons) == 1
+    assert obj.data.polygons[0].normal.z == pytest.approx(1)
+
+
+def test_plane_lies_flat_at_its_location_with_the_origin_at_its_centre() -> None:
+    info = create_plane("floor", (4000, 3000), (500, 250, 10))
+    corners = world_corners(info["name"])
+    assert {round(c.z, 6) for c in corners} == {0.01}
+    assert (min(c.x for c in corners), max(c.x for c in corners)) == pytest.approx((-1.5, 2.5))
+    assert (min(c.y for c in corners), max(c.y for c in corners)) == pytest.approx((-1.25, 1.75))
+
+
+def test_new_shapes_keep_millimetres_in_a_millimetre_scene() -> None:
+    bpy.context.scene.unit_settings.scale_length = 0.001
+    ball = create_sphere("ball", 220, (0, 0, 0))
+    floor = create_plane("floor", (4000, 3000), (0, 0, 0))
+    assert ball["dimensions_mm"] == pytest.approx((220, 220, 220))
+    assert floor["dimensions_mm"] == pytest.approx((4000, 3000, 0), abs=1e-3)
+    assert bpy.data.objects[ball["name"]].dimensions.x == pytest.approx(220)
+
+
+def test_new_shapes_take_a_parent_and_a_label() -> None:
+    floor = create_plane("floor", (4000, 3000), (0, 0, 0))
+    ball = create_sphere("ball", 220, (0, 0, 0), parent_name=floor["name"], label="ball")
+    assert ball["parent_name"] == floor["name"]
+    assert bpy.data.objects[ball["name"]]["label"] == "ball"
 
 
 def test_a_child_is_parented_and_keeps_its_world_position() -> None:

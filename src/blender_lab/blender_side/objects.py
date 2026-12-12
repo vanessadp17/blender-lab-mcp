@@ -45,6 +45,60 @@ def create_cylinder(
     return _link(name, vertices, faces, location_mm, unit, parent_name, label)
 
 
+def create_sphere(
+    name: str,
+    diameter_mm: float,
+    location_mm: tuple[float, float, float],
+    parent_name: str | None = None,
+    label: str | None = None,
+    **_options: object,
+) -> dict[str, Any]:
+    unit = _unit()
+    radius = diameter_mm / unit / 2
+    # 64 segments and an even ring count put vertices on every axis, so the extents are exact
+    segments, rings = 64, 32
+    vertices = [(0.0, 0.0, 0.0)]
+    for ring in range(1, rings):
+        polar = math.pi * ring / rings
+        z, across = radius - radius * math.cos(polar), radius * math.sin(polar)
+        vertices += [
+            (
+                across * math.cos(2 * math.pi * i / segments),
+                across * math.sin(2 * math.pi * i / segments),
+                z,
+            )
+            for i in range(segments)
+        ]
+    vertices.append((0.0, 0.0, 2 * radius))
+    top = len(vertices) - 1
+
+    def at(ring: int, i: int) -> int:
+        return 1 + (ring - 1) * segments + i % segments
+
+    faces: list[tuple[int, ...]] = [(0, at(1, i + 1), at(1, i)) for i in range(segments)]
+    faces += [
+        (at(ring, i), at(ring, i + 1), at(ring + 1, i + 1), at(ring + 1, i))
+        for ring in range(1, rings - 1)
+        for i in range(segments)
+    ]
+    faces += [(at(rings - 1, i), at(rings - 1, i + 1), top) for i in range(segments)]
+    return _link(name, vertices, faces, location_mm, unit, parent_name, label)
+
+
+def create_plane(
+    name: str,
+    size_mm: tuple[float, float],
+    location_mm: tuple[float, float, float],
+    parent_name: str | None = None,
+    label: str | None = None,
+    **_options: object,
+) -> dict[str, Any]:
+    unit = _unit()
+    x, y = (value / unit / 2 for value in size_mm)
+    vertices = [(-x, -y, 0.0), (x, -y, 0.0), (x, y, 0.0), (-x, y, 0.0)]
+    return _link(name, vertices, [(0, 1, 2, 3)], location_mm, unit, parent_name, label)
+
+
 def _link(
     name: str,
     vertices: Sequence[tuple[float, float, float]],
