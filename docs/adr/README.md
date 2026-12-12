@@ -64,7 +64,7 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0058](0058-splits-within-a-dataset.md) | Splits within a dataset | Accepted | No | none |
 | [0059](0059-object-outlines-and-more-dataset-types.md) | Object outlines and more dataset types | Accepted | No | none |
 | [0060](0060-where-objects-and-surfaces-are.md) | Where objects and surfaces are | Accepted | No | none |
-| [0061](0061-syren-as-the-one-name.md) | Syren as the one name | Accepted | No | none |
-| [0062](0062-gpl-3-0-or-later.md) | GPL-3.0-or-later | Accepted | No | none |
-| [0063](0063-python-3-11-to-3-14.md) | Python 3.11 to 3.14 | Accepted | No | none |
+| [0061](0061-syren-as-the-one-name.md) | Syren as the one name | Accepted | Yes | [2ad8a91](https://github.com/vanessadp17/syren/commit/2ad8a9195f79f0b1b51f07b3a52e882617e2aba9), [1a1d412](https://github.com/vanessadp17/syren/commit/1a1d412b61575a973de2eae84b9728a9e1eeed61), [71ef9c2](https://github.com/vanessadp17/syren/commit/71ef9c2687ff8f32373abcb0c06ca968205d750b), [e2ff905](https://github.com/vanessadp17/syren/commit/e2ff9050a56e98011bfed5353502b3aa887e23fe), [f79bc65](https://github.com/vanessadp17/syren/commit/f79bc658e59cc18dd3dc6d3e8667540e436cd7ba) |
+| [0062](0062-gpl-3-0-or-later.md) | GPL-3.0-or-later | Accepted | Yes | [fa26b59](https://github.com/vanessadp17/syren/commit/fa26b592c07c58d725dab82dac55c2eb2c3ccc75) |
+| [0063](0063-python-3-11-to-3-14.md) | Python 3.11 to 3.14 | Accepted | Yes | [74d4c42](https://github.com/vanessadp17/syren/commit/74d4c42d06a57d017e525d09d7a219bddd28344b), [4c9c520](https://github.com/vanessadp17/syren/commit/4c9c5209d19d685033bdea399de140228774d50e) |
 | [0064](0064-publish-to-pypi-from-the-release-workflow.md) | Publish to PyPI from the release workflow | Accepted | No | none |
