@@ -1,8 +1,10 @@
 import math
+from pathlib import Path
 from typing import Any
 
 import bpy
 import pytest
+from PIL import Image
 
 from blender_lab.blender_side.look import add_light, set_material
 from blender_lab.blender_side.objects import create_box
@@ -29,6 +31,9 @@ def test_base_colour_lands_on_the_principled_node_and_the_viewport() -> None:
         "name": "table",
         "material": material.name,
         "base_color_linear": pytest.approx(RED),
+        "texture": None,
+        "texture_size_px": None,
+        "texture_size_mm": None,
     }
     assert tuple(principled(material).inputs["Base Color"].default_value) == pytest.approx(
         (*RED, 1)
@@ -163,3 +168,103 @@ def test_a_light_that_cannot_be_aimed_is_refused(
     with pytest.raises(ValueError, match=message):
         add_light("key", kind, (0, 0, 1000), 100, WHITE, **aim)
     assert "key" not in bpy.data.objects
+
+
+def checker(folder: Path, name: str = "checker.png", size: tuple[int, int] = (8, 4)) -> Path:
+    path = folder / name
+    image = Image.new("RGB", size, (255, 255, 255))
+    for x in range(0, size[0], 2):
+        image.putpixel((x, 0), (0, 0, 0))
+    image.save(path)
+    return path
+
+
+def base_color_source(material: Any) -> Any:
+    links = principled(material).inputs["Base Color"].links
+    return links[0].from_node if links else None
+
+
+def test_a_texture_repeats_at_its_real_size_without_uvs(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    path = checker(tmp_path)
+    info = set_material("crate", texture_path=str(path), texture_size_mm=500)
+    material: Any = bpy.data.objects["crate"].active_material
+    image_node = base_color_source(material)
+    assert image_node.bl_idname == "ShaderNodeTexImage"
+    assert image_node.projection == "BOX"
+    mapping = image_node.inputs["Vector"].links[0].from_node
+    assert mapping.bl_idname == "ShaderNodeMapping"
+    assert tuple(mapping.inputs["Scale"].default_value) == pytest.approx((2, 2, 2))
+    source = mapping.inputs["Vector"].links[0]
+    assert (source.from_node.bl_idname, source.from_socket.name) == ("ShaderNodeTexCoord", "Object")
+    assert info["texture"] == str(path)
+    assert info["texture_size_px"] == [8, 4]
+    assert info["texture_size_mm"] == pytest.approx(500)
+    assert info["base_color_linear"] is None
+
+
+def test_a_texture_size_holds_in_a_millimetre_scene(tmp_path: Path) -> None:
+    bpy.context.scene.unit_settings.scale_length = 0.001
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    info = set_material("crate", texture_path=str(checker(tmp_path)), texture_size_mm=500)
+    material: Any = bpy.data.objects["crate"].active_material
+    mapping = base_color_source(material).inputs["Vector"].links[0].from_node
+    assert tuple(mapping.inputs["Scale"].default_value) == pytest.approx((0.002,) * 3)
+    assert info["texture_size_mm"] == pytest.approx(500)
+
+
+def test_a_texture_without_a_size_follows_the_uv_map(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    mesh: Any = bpy.data.objects["crate"].data
+    mesh.uv_layers.new(name="UVMap")
+    info = set_material("crate", texture_path=str(checker(tmp_path)))
+    material: Any = bpy.data.objects["crate"].active_material
+    image_node = base_color_source(material)
+    assert image_node.projection == "FLAT"
+    source = image_node.inputs["Vector"].links[0]
+    assert (source.from_node.bl_idname, source.from_socket.name) == ("ShaderNodeTexCoord", "UV")
+    assert info["texture_size_mm"] is None
+
+
+def test_a_texture_without_a_size_needs_a_uv_map(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    with pytest.raises(ValueError, match="no UV map"):
+        set_material("crate", texture_path=str(checker(tmp_path)))
+
+
+def test_a_second_texture_reuses_the_nodes_and_the_image(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    path = checker(tmp_path)
+    set_material("crate", texture_path=str(path), texture_size_mm=500)
+    info = set_material("crate", texture_path=str(path), texture_size_mm=250)
+    material: Any = bpy.data.objects["crate"].active_material
+    kinds = [node.bl_idname for node in material.node_tree.nodes]
+    assert kinds.count("ShaderNodeTexImage") == 1
+    assert kinds.count("ShaderNodeMapping") == 1
+    assert len(bpy.data.images) == 1
+    assert info["texture_size_mm"] == pytest.approx(250)
+
+
+def test_a_colour_after_a_texture_replaces_it(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    set_material("crate", texture_path=str(checker(tmp_path)), texture_size_mm=500)
+    info = set_material("crate", RED)
+    material: Any = bpy.data.objects["crate"].active_material
+    assert base_color_source(material) is None
+    assert info["base_color_linear"] == pytest.approx(RED)
+    assert info["texture"] is None
+
+
+def test_an_unreadable_image_is_refused(tmp_path: Path) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"not an image")
+    with pytest.raises(ValueError, match="could not read"):
+        set_material("crate", texture_path=str(broken), texture_size_mm=500)
+
+
+@pytest.mark.parametrize("arguments", [{}, {"base_color_linear": RED, "texture_path": "x.png"}])
+def test_a_material_takes_exactly_one_of_colour_and_texture(arguments: dict[str, Any]) -> None:
+    create_box("crate", (600, 600, 600), (0, 0, 0))
+    with pytest.raises(ValueError, match="one of"):
+        set_material("crate", **arguments)
