@@ -62,3 +62,33 @@ def test_leaving_a_project_with_save_keeps_its_last_changes(server: FastMCP) -> 
     assert [o["name"] for o in call(server, "list_objects")[1]["objects"]] == ["table"]
     assert not call(server, "open_project", project="other", open_scene="discard")[0]
     assert call(server, "list_objects")[1] == {"objects": []}
+
+
+def test_renders_and_datasets_go_to_the_folder_of_the_project(
+    server: FastMCP, tmp_path: Path
+) -> None:
+    assert not call(server, "new_project", name="shop", open_scene="discard")[0]
+    call(server, "create_object", name="crate", size_mm=[600, 600, 600], label="box")
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -3000, 1000],
+        target_name="crate",
+    )
+    failed, plain = call(server, "render_camera", samples=1)
+    assert not failed
+    shop = tmp_path / "out" / "shop"
+    assert plain["image_path"] == str(shop / "0001.png")
+    for number in (1, 2):
+        failed, added = call(server, "render_camera", samples=1, dataset="crates")
+        assert not failed
+        assert (added["number"], added["labels"]) == (number, ["box"])
+    assert sorted(p.name for p in (shop / "crates" / "masks").iterdir()) == [
+        "shop_crates_img_1.png",
+        "shop_crates_img_2.png",
+    ]
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["shop"]
