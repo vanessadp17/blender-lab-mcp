@@ -11,9 +11,9 @@ from PIL import Image
 
 from blender_lab.blender_side import render as render_module
 from blender_lab.blender_side.camera import create_camera
-from blender_lab.blender_side.objects import create_box
+from blender_lab.blender_side.objects import create_box, create_cylinder
 from blender_lab.blender_side.render import render_image
-from blender_lab.dataset import try_layout
+from blender_lab.dataset import add_visible_boxes, try_layout
 
 SIZE = (64, 48)
 
@@ -471,3 +471,22 @@ def test_an_object_without_a_shape_or_partly_behind_the_camera_has_no_full_box(
 def test_boxes_are_left_out_unless_asked_for(tmp_path: Path) -> None:
     two_chairs_and_a_bin()
     assert all(o.keys().isdisjoint({"full_box_px"}) for o in metadata(render(tmp_path))["objects"])
+
+
+def both_boxes(info: dict[str, Any], name: str) -> tuple[list[float], list[float]]:
+    add_visible_boxes(Path(info["metadata_path"]))
+    entry = next(o for o in metadata(info)["objects"] if o["name"] == name)
+    return entry["box_px"], entry["full_box_px"]
+
+
+def test_both_boxes_agree_until_something_hides_the_object(tmp_path: Path) -> None:
+    look_along_y()
+    create_cylinder("drum", 900, 900, (200, 2500, 600), label="drum")
+    visible, full = both_boxes(render(tmp_path, boxes=True), "drum")
+    assert visible == pytest.approx(full, abs=1)
+    create_box("wall", (4000, 10, 1000), (0, 1500, 0))
+    hidden, still_full = both_boxes(render(tmp_path, boxes=True), "drum")
+    assert still_full == full
+    assert hidden[3] < visible[3] - 5
+    create_box("screen", (4000, 10, 4000), (0, 1400, 0))
+    assert both_boxes(render(tmp_path, boxes=True), "drum") == (None, full)
