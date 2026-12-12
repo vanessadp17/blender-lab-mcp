@@ -8,7 +8,7 @@ from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
-from tests.mcp_helpers import call
+from tests.mcp_helpers import call, write_phone
 
 
 def test_probe_runs_in_real_blender(blender_client: BlenderClient) -> None:
@@ -148,26 +148,14 @@ def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
 def test_render_through_a_device_profile_records_it(
     blender_client: BlenderClient, tmp_path: Path
 ) -> None:
-    folder = tmp_path / "assets" / "profiles"
-    folder.mkdir(parents=True)
-    lens = {
-        "focal_length_mm": 5.1,
-        "equivalent_focal_mm": 26,
-        "sensor_width_mm": 6.79,
-        "resolution_px": [4032, 3024],
-        "f_number": 1.6,
-        "sensor_width_from": "exif",
-        "source": "https://example.test/exif",
-    }
-    profile = {"name": "Phone", "maker": "Acme", "lenses": {"main": lens}}
-    (folder / "phone.json").write_text(json.dumps(profile))
+    write_phone(tmp_path)
     server = create_server(Settings(root=tmp_path), blender_client)
     _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     failed, cam = call(
         server,
         "create_camera",
         name="phone",
-        profile="phone",
+        profile="phone_one",
         resolution_px=[64, 48],
         location_mm=[0, -2500, 800],
         target_name=table["name"],
@@ -179,7 +167,7 @@ def test_render_through_a_device_profile_records_it(
     failed, render = call(server, "render_camera", samples=4)
     assert not failed
     meta = json.loads(Path(render["metadata_path"]).read_text())
-    assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone", "main")
+    assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone_one", "main")
     assert meta["camera"]["f_number"] == pytest.approx(1.6)
 
 
