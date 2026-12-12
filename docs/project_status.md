@@ -92,8 +92,9 @@ Focus order:
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
 | Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
-| COCO, Pascal VOC and YOLO segmentation layouts | P2 | [#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147) | 0057 | Needs an ADR for outlines |
-| Spatial fields in datasets | P2 | [#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148) | 0057 | Needs an ADR for how distances are measured |
+| COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/blender-lab-mcp/issues/152), [#153](https://github.com/vanessadp17/blender-lab-mcp/issues/153) | P2 | [#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147) | 0057, 0059 | Waits for [#145](https://github.com/vanessadp17/blender-lab-mcp/issues/145) |
+| Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/blender-lab-mcp/issues/149) | 0059 | Can start now |
+| Spatial fields in datasets: [#154](https://github.com/vanessadp17/blender-lab-mcp/issues/154) | P2 | [#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148) | 0057, 0060 | Waits for [#145](https://github.com/vanessadp17/blender-lab-mcp/issues/145) |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/blender-lab-mcp/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/blender-lab-mcp/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
@@ -120,8 +121,6 @@ Known overlaps: masks and [#60](https://github.com/vanessadp17/blender-lab-mcp/i
 Each needs an ADR before its code starts (label `needs-adr`):
 - Per-domain tool modules ([#19](https://github.com/vanessadp17/blender-lab-mcp/issues/19)).
 - Shot-list schema ([#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64)).
-- Outlines of objects for COCO and YOLO segmentation ([#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147)).
-- What distances in a dataset are measured from and to ([#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148)).
 - Planes, metadata and readers of the frame ring ([#150](https://github.com/vanessadp17/blender-lab-mcp/issues/150)).
 - MCP over the network: login, permissions and what stays off ([#83](https://github.com/vanessadp17/blender-lab-mcp/issues/83)).
 - Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27)).
