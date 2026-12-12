@@ -5,7 +5,7 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | # | Title | Status | Implemented | Commits |
 |---|---|---|---|---|
 | [0001](0001-record-decisions-as-adrs-and-changes-in-a-changelog.md) | Record decisions as ADRs and changes in a changelog | Accepted | Yes | [3bb8196](https://github.com/vanessadp17/blender-lab-mcp/commit/3bb8196cca866784bc660fd69216611bd7a97c2f), [2cac027](https://github.com/vanessadp17/blender-lab-mcp/commit/2cac027fbea50b603d9c3f884008c168609873ae), [5f7c1d6](https://github.com/vanessadp17/blender-lab-mcp/commit/5f7c1d6788a75eb6feaebc16b950543ac0ec68a9) |
-| [0002](0002-python-3-13.md) | Python 3.13 | Accepted | Yes | [4e319ba](https://github.com/vanessadp17/blender-lab-mcp/commit/4e319bac88546414bfad7f5b080723b8db574a48) |
+| [0002](0002-python-3-13.md) | Python 3.13 | Superseded by 0063 | Yes | [4e319ba](https://github.com/vanessadp17/blender-lab-mcp/commit/4e319bac88546414bfad7f5b080723b8db574a48) |
 | [0003](0003-uv-for-environments-and-the-lockfile.md) | uv for environments and the lockfile | Accepted | Yes | [4e319ba](https://github.com/vanessadp17/blender-lab-mcp/commit/4e319bac88546414bfad7f5b080723b8db574a48), [1b2ab79](https://github.com/vanessadp17/blender-lab-mcp/commit/1b2ab79e7d3588231fa9e9903e4e5502e112d900) |
 | [0004](0004-ruff-for-lint-and-format.md) | Ruff for lint and format | Superseded by 0029 | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503) |
 | [0005](0005-basedpyright-for-type-checking.md) | basedpyright for type checking | Accepted | Yes | [5a8825d](https://github.com/vanessadp17/blender-lab-mcp/commit/5a8825dd17f85c04d96e15159490dcd66e591503) |
@@ -66,3 +66,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0060](0060-where-objects-and-surfaces-are.md) | Where objects and surfaces are | Accepted | No | none |
 | [0061](0061-syren-as-the-one-name.md) | Syren as the one name | Accepted | No | none |
 | [0062](0062-gpl-3-0-or-later.md) | GPL-3.0-or-later | Accepted | No | none |
+| [0063](0063-python-3-11-to-3-14.md) | Python 3.11 to 3.14 | Accepted | No | none |
