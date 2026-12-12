@@ -7,7 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
-from tests.mcp_helpers import call
+from tests.mcp_helpers import call, write_phone
 
 FRESH_SCENE = "import bpy\nbpy.ops.wm.read_homefile(use_factory_startup=True)\nresult = {}"
 
@@ -25,7 +25,7 @@ def test_new_project_is_empty_and_blender_still_answers(server: FastMCP, tmp_pat
     failed, data = call(server, "new_project", name="shop", open_scene="discard")
     assert not failed
     path = tmp_path / "projects" / "shop" / "shop.blend"
-    assert data == {"name": "shop", "path": str(path)}
+    assert (data["name"], data["path"]) == ("shop", str(path))
     assert path.is_file()
     assert call(server, "list_objects")[1] == {"objects": []}
     failed, box = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
@@ -33,8 +33,12 @@ def test_new_project_is_empty_and_blender_still_answers(server: FastMCP, tmp_pat
     assert box["dimensions_mm"] == pytest.approx([1200, 750, 740])
 
 
-def test_a_project_survives_being_saved_left_and_reopened(server: FastMCP) -> None:
-    assert not call(server, "new_project", name="shop", open_scene="discard")[0]
+def test_a_project_survives_being_saved_left_and_reopened(server: FastMCP, tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    failed, _ = call(
+        server, "new_project", name="shop", open_scene="discard", default_profile="phone_one"
+    )
+    assert not failed
     _, box = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     failed, saved = call(server, "save_project")
     assert not failed
@@ -42,6 +46,8 @@ def test_a_project_survives_being_saved_left_and_reopened(server: FastMCP) -> No
     failed, opened = call(server, "open_project", project="shop")
     assert not failed
     assert opened == saved
+    assert opened["manifest"]["blender_version"].startswith("5.3")
+    assert opened["manifest"]["default_profile"] == "phone_one"
     failed, table = call(server, "get_object", name="table")
     assert not failed
     assert table["dimensions_mm"] == pytest.approx(box["dimensions_mm"])

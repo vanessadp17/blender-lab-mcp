@@ -1,5 +1,6 @@
 import ast
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,7 @@ from mcp.shared.context import RequestContext
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitRequestParams, ElicitResult, TextContent
 
-from tests.mcp_helpers import call, server_for
+from tests.mcp_helpers import call, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, error, ok
 
 Answer = dict[str, Any] | str
@@ -38,7 +39,8 @@ class Scene:
         assert self.path is not None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_bytes(b"blend")
-        return ok({"name": self.path.stem, "path": str(self.path)})(request)
+        info = {"name": self.path.stem, "path": str(self.path), "blender_version": "5.3.0"}
+        return ok(info)(request)
 
 
 def converse(
@@ -83,7 +85,7 @@ def test_new_project_gets_its_own_folder_under_the_projects_folder(
     with FakeBlender(scene) as fake:
         failed, data = call(server_for(fake.port, tmp_path), "new_project", name="shop")
     assert not failed
-    assert data == {"name": "shop", "path": str(shop)}
+    assert (data["name"], data["path"]) == ("shop", str(shop))
     assert scene.calls == ["current_project", "new_project"]
 
 
@@ -310,7 +312,7 @@ def test_open_project_finds_a_project_by_name(tmp_path: Path, shop: Path) -> Non
     with FakeBlender(scene) as fake:
         failed, data = call(server_for(fake.port, tmp_path), "open_project", project="shop")
     assert not failed
-    assert data == {"name": "shop", "path": str(shop)}
+    assert (data["name"], data["path"]) == ("shop", str(shop))
     assert scene.calls == ["current_project", "open_project"]
 
 
@@ -366,7 +368,7 @@ def test_save_project_saves_in_place(tmp_path: Path, shop: Path) -> None:
     with FakeBlender(scene) as fake:
         failed, data = call(server_for(fake.port, tmp_path), "save_project")
     assert not failed
-    assert data == {"name": "shop", "path": str(shop)}
+    assert (data["name"], data["path"]) == ("shop", str(shop))
     assert "result = save_project(**{})" in fake.requests[-1]["code"]
 
 
@@ -377,7 +379,7 @@ def test_save_project_names_a_scene_that_was_never_saved(tmp_path: Path, shop: P
         assert failed
         failed, data = call(server, "save_project", name="shop")
     assert not failed
-    assert data == {"name": "shop", "path": str(shop)}
+    assert (data["name"], data["path"]) == ("shop", str(shop))
 
 
 def test_save_project_accepts_the_name_it_already_has(tmp_path: Path, shop: Path) -> None:
@@ -408,6 +410,90 @@ def test_save_project_needs_a_name_to_use_another_folder(tmp_path: Path, shop: P
         )
     assert failed
     assert scene.calls == []
+
+
+def read_manifest(blend: Path) -> dict[str, Any]:
+    return json.loads((blend.parent / "manifest.json").read_text(encoding="utf-8"))
+
+
+def test_a_project_remembers_its_default_profile(tmp_path: Path, shop: Path) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(Scene()) as fake:
+        server = server_for(fake.port, tmp_path)
+        _, created = call(server, "new_project", name="shop", default_profile="phone_one")
+        call(server, "save_project")
+        failed, opened = call(server, "open_project", project="shop")
+    assert not failed
+    assert created["manifest"]["default_profile"] == "phone_one"
+    assert opened["manifest"] == created["manifest"] == read_manifest(shop)
+
+
+def test_save_project_can_set_the_default_profile(tmp_path: Path, shop: Path) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(Scene(shop)) as fake:
+        call(server_for(fake.port, tmp_path), "save_project", default_profile="phone_one")
+    assert read_manifest(shop)["default_profile"] == "phone_one"
+
+
+def test_saving_under_a_new_name_copies_the_default_profile(
+    tmp_path: Path, projects: Path, shop: Path
+) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(Scene(shop)) as fake:
+        server = server_for(fake.port, tmp_path)
+        call(server, "save_project", default_profile="phone_one")
+        failed, _ = call(server, "save_project", name="copy")
+    assert not failed
+    copy = read_manifest(projects / "copy" / "copy.blend")
+    assert (copy["name"], copy["default_profile"]) == ("copy", "phone_one")
+
+
+@pytest.mark.parametrize(("tool", "extra"), [("new_project", {"name": "x"}), ("save_project", {})])
+def test_an_unknown_default_profile_is_refused_before_calling_blender(
+    tmp_path: Path, tool: str, extra: dict[str, str]
+) -> None:
+    scene = Scene(object_count=1)
+    with FakeBlender(scene) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), tool, default_profile="ghost", **extra)
+    assert failed
+    assert scene.calls == []
+
+
+def test_saving_from_the_prompt_writes_a_manifest(tmp_path: Path, projects: Path) -> None:
+    with FakeBlender(Scene(object_count=1)) as fake:
+        converse(
+            server_for(fake.port, tmp_path),
+            {"choice": "save", "name": "draft"},
+            "new_project",
+            name="shop",
+        )
+    assert read_manifest(projects / "draft" / "draft.blend")["name"] == "draft"
+
+
+def test_a_broken_manifest_does_not_stop_opening_or_saving(tmp_path: Path, shop: Path) -> None:
+    write_blend(shop)
+    manifest = shop.parent / "manifest.json"
+    manifest.write_text("{broken")
+    with FakeBlender(Scene()) as fake:
+        server = server_for(fake.port, tmp_path)
+        for tool, arguments in (("open_project", {"project": "shop"}), ("save_project", {})):
+            failed, data = call(server, tool, **arguments)
+            assert not failed
+            assert data["manifest"] is None
+            assert "manifest.json" in data["manifest_error"]
+    assert manifest.read_text() == "{broken"
+
+
+def test_a_loose_file_has_no_manifest(tmp_path: Path) -> None:
+    path = write_blend(tmp_path / "office.blend")
+    with FakeBlender(Scene()) as fake:
+        server = server_for(fake.port, tmp_path)
+        _, opened = call(server, "open_project", project=str(path))
+        _, saved = call(server, "save_project")
+    assert opened["manifest"] is None
+    assert saved["manifest"] is None
+    assert "manifest_error" not in saved
+    assert not (tmp_path / "manifest.json").exists()
 
 
 @pytest.mark.parametrize("tool", ["new_project", "open_project", "save_project"])

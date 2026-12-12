@@ -30,4 +30,8 @@ def save_project(path: str | None = None, **_options: object) -> dict[str, Any]:
 
 def _identity() -> dict[str, Any]:
     path = bpy.data.filepath
-    return {"name": Path(path).stem or None, "path": path or None}
+    return {
+        "name": Path(path).stem or None,
+        "path": path or None,
+        "blender_version": bpy.app.version_string,
+    }
