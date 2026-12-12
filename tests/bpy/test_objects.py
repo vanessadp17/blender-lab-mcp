@@ -6,6 +6,7 @@ import bpy
 import pytest
 
 from blender_lab.blender_side.objects import (
+    clear_scene,
     create_box,
     create_cylinder,
     delete_object,
@@ -268,3 +269,49 @@ def test_deleting_a_camera_removes_its_camera_data() -> None:
 def test_deleting_an_unknown_object_is_an_error() -> None:
     with pytest.raises(ValueError, match="'ghost' does not exist"):
         delete_object("ghost")
+
+
+def _furnished_scene() -> None:
+    _table_with_leg()
+    scene = bpy.context.scene
+    camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    light = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    empty = bpy.data.objects.new("marker", None)
+    for obj in (camera, light, empty):
+        scene.collection.objects.link(obj)
+    scene.camera = camera
+
+
+def test_clearing_leaves_the_scene_empty() -> None:
+    _furnished_scene()
+    result = clear_scene()
+    assert result == {"removed": ["cam", "leg", "marker", "sun", "top"], "remaining": 0}
+    assert list(bpy.context.scene.objects) == []
+    assert bpy.context.scene.camera is None
+
+
+def test_clearing_removes_data_left_without_users() -> None:
+    _furnished_scene()
+    clear_scene()
+    assert list(bpy.data.meshes) == []
+    assert list(bpy.data.cameras) == []
+    assert list(bpy.data.lights) == []
+
+
+def test_clearing_keeps_the_scene_settings() -> None:
+    scene = bpy.context.scene
+    scene.unit_settings.scale_length = 0.001
+    scene.render.resolution_x, scene.render.resolution_y = 1234, 567
+    scene.render.engine = "CYCLES"
+    world = bpy.data.worlds.new("studio")
+    scene.world = world
+    _furnished_scene()
+    clear_scene()
+    assert scene.unit_settings.scale_length == pytest.approx(0.001)
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (1234, 567)
+    assert scene.render.engine == "CYCLES"
+    assert scene.world is world
+
+
+def test_clearing_an_empty_scene_is_fine() -> None:
+    assert clear_scene() == {"removed": [], "remaining": 0}

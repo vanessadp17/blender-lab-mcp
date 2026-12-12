@@ -127,6 +127,15 @@ def delete_object(name: str, with_children: bool = False, **_options: object) ->
     return {"deleted": names, "kept": sorted(child.name for child in kept)}
 
 
+def clear_scene(**_options: object) -> dict[str, Any]:
+    scene = bpy.context.scene
+    objects = list(scene.objects)
+    names = sorted(obj.name for obj in objects)
+    _remove(objects)
+    bpy.context.view_layer.update()
+    return {"removed": names, "remaining": len(scene.objects)}
+
+
 def _remove(objects: list[Any]) -> None:
     data_blocks = {"MESH": bpy.data.meshes, "CAMERA": bpy.data.cameras, "LIGHT": bpy.data.lights}
     for obj in objects:
