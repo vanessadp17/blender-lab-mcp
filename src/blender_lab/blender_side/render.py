@@ -6,6 +6,8 @@ from typing import Any
 import bpy
 
 GPU_TYPES = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
+MAX_LABELS = 255
+MAX_OBJECTS = 32767
 
 
 def render_image(
@@ -21,6 +23,7 @@ def render_image(
 ) -> dict[str, Any]:
     scene = bpy.context.scene
     camera = _find_camera(scene, camera_name)
+    labels, numbers = _label_ids(scene)
     project, image_path, number = _next_image(out_dir, extension)
     width_px, height_px = (int(v) for v in camera.get("resolution_px", _scene_size(scene)))
     saved = _snapshot(scene, settings)
@@ -43,6 +46,8 @@ def render_image(
         "blender_version": bpy.app.version_string,
         "camera": _describe(camera, width_px, height_px),
         "target": _target(camera),
+        "labels": labels,
+        "objects": _labelled_objects(numbers),
     }
     metadata_path.write_text(json.dumps(metadata, indent=2))
     return {
@@ -54,6 +59,38 @@ def render_image(
         "engine": engine,
         "resolution_px": [width_px, height_px],
     }
+
+
+def _label_ids(scene: Any) -> tuple[dict[str, int], dict[Any, int]]:
+    labelled = sorted((o for o in scene.objects if o.get("label")), key=lambda o: o.name_full)
+    names = sorted({str(o["label"]) for o in labelled})
+    if len(names) > MAX_LABELS or len(labelled) > MAX_OBJECTS:
+        raise ValueError(
+            f"masks hold at most {MAX_LABELS} labels and {MAX_OBJECTS} labelled objects, "
+            f"this scene has {len(names)} and {len(labelled)}"
+        )
+    return (
+        {name: number for number, name in enumerate(names, 1)},
+        {obj: number for number, obj in enumerate(labelled, 1)},
+    )
+
+
+def _owner(obj: Any, numbers: dict[Any, int]) -> Any:
+    while obj is not None and obj not in numbers:
+        obj = obj.parent
+    return obj
+
+
+def _labelled_objects(numbers: dict[Any, int]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": number,
+            "name": obj.name,
+            "label": str(obj["label"]),
+            "parent_id": numbers.get(_owner(obj.parent, numbers)),
+        }
+        for obj, number in numbers.items()
+    ]
 
 
 def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:

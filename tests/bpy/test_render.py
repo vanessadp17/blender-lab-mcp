@@ -5,6 +5,7 @@ from typing import Any
 import bpy
 import pytest
 
+from blender_lab.blender_side import render as render_module
 from blender_lab.blender_side.camera import create_camera
 from blender_lab.blender_side.objects import create_box
 from blender_lab.blender_side.render import render_image
@@ -201,3 +202,53 @@ def test_a_camera_without_a_profile_or_aperture_records_nulls(tmp_path: Path) ->
     assert camera["lens"] is None
     assert camera["f_number"] is None
     assert camera["focus_distance_mm"] is None
+
+
+def metadata(info: dict[str, Any]) -> dict[str, Any]:
+    return json.loads(Path(info["metadata_path"]).read_text())
+
+
+def test_equal_labels_share_an_id_and_objects_get_their_own(tmp_path: Path) -> None:
+    create_box("chair b", (400, 400, 800), (900, 0, 0), label="chair")
+    create_box("chair a", (400, 400, 800), (-900, 0, 0), label="chair")
+    create_box("bin", (200, 200, 300), (0, 900, 0), label="bin")
+    meta = metadata(render(tmp_path))
+    assert meta["labels"] == {"bin": 1, "chair": 2}
+    assert [(o["id"], o["name"], o["label"]) for o in meta["objects"]] == [
+        (1, "bin", "bin"),
+        (2, "chair a", "chair"),
+        (3, "chair b", "chair"),
+    ]
+
+
+def test_a_part_points_to_its_nearest_labelled_ancestor(tmp_path: Path) -> None:
+    create_box("desk", (1000, 500, 40), (0, 0, 700), label="desk")
+    create_box("frame", (900, 400, 20), (0, 0, 680), parent_name="desk")
+    create_box("leg", (50, 50, 680), (400, 200, 0), parent_name="frame", label="desk_leg")
+    objects = {o["name"]: o for o in metadata(render(tmp_path))["objects"]}
+    assert set(objects) == {"desk", "leg"}
+    assert objects["desk"]["parent_id"] is None
+    assert objects["leg"]["parent_id"] == objects["desk"]["id"]
+
+
+def test_a_scene_without_labels_lists_none(tmp_path: Path) -> None:
+    meta = metadata(render(tmp_path))
+    assert (meta["labels"], meta["objects"]) == ({}, [])
+
+
+def test_too_many_labels_is_an_error_and_writes_nothing(tmp_path: Path) -> None:
+    for number in range(256):
+        create_box(f"box {number}", (1, 1, 1), (0, 0, 0), label=f"label {number}")
+    with pytest.raises(ValueError, match="255 labels"):
+        render(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_too_many_labelled_objects_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(render_module, "MAX_OBJECTS", 1)
+    create_box("a", (1, 1, 1), (0, 0, 0), label="box")
+    create_box("b", (1, 1, 1), (0, 0, 0), label="box")
+    with pytest.raises(ValueError, match="1 labelled objects"):
+        render(tmp_path)
