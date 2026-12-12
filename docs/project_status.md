@@ -85,13 +85,17 @@ Focus order:
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0049 | Done |
+| Dataset layouts as files: [#144](https://github.com/vanessadp17/blender-lab-mcp/issues/144), [#145](https://github.com/vanessadp17/blender-lab-mcp/issues/145), [#146](https://github.com/vanessadp17/blender-lab-mcp/issues/146) | P1 | [#143](https://github.com/vanessadp17/blender-lab-mcp/issues/143) | 0056 to 0058 | Not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
 | Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
+| COCO, Pascal VOC and YOLO segmentation layouts | P2 | [#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147) | 0057 | Needs an ADR for outlines |
+| Spatial fields in datasets | P2 | [#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148) | 0057 | Needs an ADR for how distances are measured |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/blender-lab-mcp/issues/84) | 0027 | Needs calibration photos |
+| Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/blender-lab-mcp/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
 Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/blender-lab-mcp/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/blender-lab-mcp/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/blender-lab-mcp/issues/31) (P3).
 
@@ -116,8 +120,12 @@ Known overlaps: masks and [#60](https://github.com/vanessadp17/blender-lab-mcp/i
 Each needs an ADR before its code starts (label `needs-adr`):
 - Per-domain tool modules ([#19](https://github.com/vanessadp17/blender-lab-mcp/issues/19)).
 - Shot-list schema ([#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64)).
+- Outlines of objects for COCO and YOLO segmentation ([#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147)).
+- What distances in a dataset are measured from and to ([#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148)).
+- Planes, metadata and readers of the frame ring ([#150](https://github.com/vanessadp17/blender-lab-mcp/issues/150)).
+- MCP over the network: login, permissions and what stays off ([#83](https://github.com/vanessadp17/blender-lab-mcp/issues/83)).
 - Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27)).
-- Config file format, HTTP transport, phone image look and Git LFS (P3, later).
+- Config file format, phone image look and Git LFS (P3, later).
 
 ## Risks
 
