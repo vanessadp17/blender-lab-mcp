@@ -14,7 +14,7 @@ MAC_BINARY = Path("/Applications/Blender.app/Contents/MacOS/Blender")
 
 
 def find_blender() -> str | None:
-    configured = os.environ.get("BLAB_BLENDER_BIN")
+    configured = os.environ.get("SYREN_BLENDER_BIN")
     if configured:
         return configured
     found = shutil.which("blender")
@@ -33,7 +33,7 @@ def free_port() -> int:
 def blender_client() -> Iterator[BlenderClient]:
     binary = find_blender()
     if binary is None:
-        if os.environ.get("BLAB_REQUIRE_BLENDER") == "1":
+        if os.environ.get("SYREN_REQUIRE_BLENDER") == "1":
             pytest.fail("blender is required but was not found")
         pytest.skip("blender not found")
     port = free_port()

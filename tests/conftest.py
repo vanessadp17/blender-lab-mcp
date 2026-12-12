@@ -13,8 +13,8 @@ TIERS = ("unit", "bpy", "integration", "live")
 def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "user_config" / "config.json"
     monkeypatch.setattr(config, "config_path", lambda: path)
-    monkeypatch.setenv("BLAB_PROJECTS_DIR", str(tmp_path / "projects"))
-    monkeypatch.setenv("BLAB_OUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setenv("SYREN_PROJECTS_DIR", str(tmp_path / "projects"))
+    monkeypatch.setenv("SYREN_OUT_DIR", str(tmp_path / "out"))
     return path
 
 
@@ -29,7 +29,7 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
     in_bpy_tier = collection_path.is_relative_to(config.rootpath / "tests" / "bpy")
     if not in_bpy_tier or importlib.util.find_spec("bpy") is not None:
         return None
-    if os.environ.get("BLAB_REQUIRE_BPY") == "1":
+    if os.environ.get("SYREN_REQUIRE_BPY") == "1":
         return None
     return True
 

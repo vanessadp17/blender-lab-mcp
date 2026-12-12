@@ -29,15 +29,15 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
-Settings are kept for you in a config file. `BLAB_` environment variables, for example `BLAB_OUT_DIR`, override it:
+Settings are kept for you in a config file. `SYREN_` environment variables, for example `SYREN_OUT_DIR`, override it:
 
     uv run syren config show
     uv run syren config set out_dir D:/Renders
     uv run syren config unset out_dir
 
-Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\syren\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
 
-Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
+Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Syren/<name>/<name>.blend`. To keep them somewhere else:
 
     uv run syren config set projects_dir D:/Scenes
 
