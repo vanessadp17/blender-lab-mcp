@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 
+from blender_lab import config
+
 TIERS = ("unit", "bpy", "integration", "live")
+
+
+@pytest.fixture(autouse=True)
+def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "user_config" / "config.json"
+    monkeypatch.setattr(config, "config_path", lambda: path)
+    return path
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
