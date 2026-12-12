@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -6,6 +7,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ClientCapabilities, ElicitationCapability
 from pydantic import BaseModel, Field
 
+from blender_lab import profiles, projects
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
@@ -17,7 +19,8 @@ rendering. open_project goes back to one by name, or opens any .blend by its pat
 save_project saves the open scene, under a name if it has none yet. When a new or opened project
 would replace a scene that has objects, the user is asked to save it first. If your client cannot
 show that question the call fails, and you must ask the user yourself, then call again with their
-answer in open_scene. Never choose for them."""
+answer in open_scene. Never choose for them. A project can remember a default_profile, which is
+in the manifest these tools return: use it for create_camera unless the user names another."""
 
 MODULE = "blender_lab.blender_side.project"
 NAME = re.compile(r"[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*")
@@ -38,26 +41,32 @@ class NameAndKeepScene(KeepScene):
     name: str = Field(default="", title="Project name", description="Needed to save")
 
 
-def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
+def register(
+    server: FastMCP, client: BlenderClient, settings: Settings, profiles_dir: Path
+) -> None:
     @server.tool()
     async def new_project(
         name: str,
         ctx: AnyContext,
         folder: str | None = None,
+        default_profile: str | None = None,
         open_scene: OpenScene | None = None,
     ) -> dict[str, Any]:
         """Start an empty project saved as <name>/<name>.blend in the projects folder.
 
         folder is an absolute path that replaces the projects folder for this project. An existing
-        project is never replaced. The user is asked what to do with the scene that is open.
+        project is never replaced. default_profile is the device profile its cameras should use. The
+        user is asked what to do with the scene that is open.
         open_scene is the user's own answer, only for clients that cannot show the question: save
         keeps the open scene, discard loses its unsaved changes.
         """
         path = _refuse_existing(_project_path(name, folder, settings))
+        _check_profile(default_profile, profiles_dir)
         await _leave_open_scene(ctx, client, settings, open_scene)
         # the scene that was just saved may have taken the name
         _refuse_existing(path)
-        return _run(client, "new_project", path=str(path))
+        info = _run(client, "new_project", path=str(path))
+        return _record(info, default_profile)
 
     @server.tool()
     async def open_project(
@@ -71,26 +80,36 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         """
         path = _existing_path(project, settings)
         await _leave_open_scene(ctx, client, settings, open_scene)
-        return _run(client, "open_project", path=str(path))
+        info = _run(client, "open_project", path=str(path))
+        return _with_manifest(info, lambda: projects.load_manifest(Path(info["path"])))
 
     @server.tool()
-    def save_project(name: str | None = None, folder: str | None = None) -> dict[str, Any]:
+    def save_project(
+        name: str | None = None, folder: str | None = None, default_profile: str | None = None
+    ) -> dict[str, Any]:
         """Save the open scene in place, or as <name>/<name>.blend in the projects folder.
 
         A scene that was never saved needs a name. folder is an absolute path that replaces the
-        projects folder. Another existing project is never replaced.
+        projects folder. Another existing project is never replaced. default_profile changes the
+        device profile the project remembers; leave it out to keep the current one.
         """
-        if name is None:
-            if folder is not None:
-                raise ValueError("folder needs a name to save under")
-            if _open_scene(client)["path"] is None:
-                raise ValueError("the open scene was never saved, give it a name")
-            return _run(client, "save_project")
-        path = _project_path(name, folder, settings)
+        if name is None and folder is not None:
+            raise ValueError("folder needs a name to save under")
+        target = None if name is None else _project_path(name, folder, settings)
+        _check_profile(default_profile, profiles_dir)
         open_path = _open_scene(client)["path"]
-        if open_path is not None and Path(open_path) == path:
-            return _run(client, "save_project")
-        return _run(client, "save_project", path=str(_refuse_existing(path)))
+        if target is None and open_path is None:
+            raise ValueError("the open scene was never saved, give it a name")
+        source = None if open_path is None else Path(open_path)
+        if target is None or target == source:
+            return _record(_run(client, "save_project"), default_profile)
+        info = _run(client, "save_project", path=str(_refuse_existing(target)))
+        return _record(info, default_profile, copied_from=source)
+
+
+def _check_profile(slug: str | None, profiles_dir: Path) -> None:
+    if slug is not None:
+        profiles.load_profile(profiles_dir, slug)
 
 
 def _project_path(name: str, folder: str | None, settings: Settings) -> Path:
@@ -147,10 +166,10 @@ async def _leave_open_scene(
     if choice == "discard":
         return
     if scene["path"] is not None:
-        _run(client, "save_project")
+        _record(_run(client, "save_project"))
     elif name:
         path = _refuse_existing(_project_path(name, None, settings))
-        _run(client, "save_project", path=str(path))
+        _record(_run(client, "save_project", path=str(path)))
     else:
         raise ValueError(
             "the open scene needs a name, save it with save_project first, nothing was changed"
@@ -177,3 +196,24 @@ def _run(client: BlenderClient, function: str, **arguments: str) -> dict[str, An
     if not Path(info["path"]).is_file():
         raise ValueError(f"blender reported {info['path']} but it is missing")
     return info
+
+
+def _record(
+    info: dict[str, Any], default_profile: str | None = None, copied_from: Path | None = None
+) -> dict[str, Any]:
+    return _with_manifest(
+        info,
+        lambda: projects.record_save(
+            Path(info["path"]), info["blender_version"], default_profile, copied_from
+        ),
+    )
+
+
+def _with_manifest(
+    info: dict[str, Any], manifest: Callable[[], projects.Manifest | None]
+) -> dict[str, Any]:
+    try:
+        found = manifest()
+    except (OSError, ValueError) as exc:
+        return {**info, "manifest": None, "manifest_error": str(exc)}
+    return {**info, "manifest": found and found.model_dump(mode="json")}
