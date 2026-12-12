@@ -64,7 +64,7 @@ class Profile(BaseModel):
 
 def _files(profiles_dir: Path) -> dict[str, tuple[Path, bool]]:
     found: dict[str, tuple[Path, bool]] = {}
-    for folder, custom in ((profiles_dir / CUSTOM_DIR, True), (BUILTIN_DIR, False)):
+    for folder, custom in ((BUILTIN_DIR, False), (profiles_dir / CUSTOM_DIR, True)):
         if folder.is_dir():
             found.update({p.stem: (p, custom) for p in sorted(folder.glob("*.json"))})
     return found
@@ -141,9 +141,9 @@ def save_profile(
         raise ValueError(
             f"lens name {lens_name!r} must be lowercase letters, digits and underscores"
         )
-    if (BUILTIN_DIR / f"{slug}.json").exists():
-        raise ValueError(f"{slug!r} is a built in profile, pick another name")
     path = profiles_dir / CUSTOM_DIR / f"{slug}.json"
+    if (BUILTIN_DIR / f"{slug}.json").exists() and not path.exists():
+        raise ValueError(f"{slug!r} is a built in profile, pick another name")
     lenses: dict[str, Lens] = {}
     if path.exists():
         existing = Profile.model_validate_json(path.read_text(encoding="utf-8"))
