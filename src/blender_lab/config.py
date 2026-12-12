@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from platformdirs import user_config_path, user_documents_path
-from pydantic import AfterValidator, Field, TypeAdapter, model_validator
+from pydantic import AfterValidator, Field, TypeAdapter
 from pydantic_settings import (
     BaseSettings,
     InitSettingsSource,
@@ -11,7 +11,6 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_PREFIX = "BLAB_"
 
 # Blender resolves paths from its own working directory, so relative ones would end up elsewhere
@@ -42,10 +41,11 @@ def write_config(values: dict[str, Any]) -> Path:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX)
 
-    root: LocalPath = PROJECT_ROOT
-    assets_dir: LocalPath | None = None
+    assets_dir: LocalPath = Field(default_factory=lambda: config_path().parent / "assets")
     out_dir: LocalPath = Field(default_factory=lambda: config_path().parent / "out")
-    profiles_dir: LocalPath | None = None
+    profiles_dir: LocalPath = Field(
+        default_factory=lambda values: values["assets_dir"] / "camera_profiles"
+    )
     projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
     layout_script: LocalPath | None = None
     blender_host: str = "localhost"
@@ -63,11 +63,3 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return init_settings, env_settings, InitSettingsSource(settings_cls, read_config())
-
-    @model_validator(mode="after")
-    def _default_dirs_under_root(self) -> "Settings":
-        if self.assets_dir is None:
-            self.assets_dir = self.root / "assets"
-        if self.profiles_dir is None:
-            self.profiles_dir = self.assets_dir / "profiles"
-        return self

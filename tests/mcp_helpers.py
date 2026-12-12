@@ -31,7 +31,7 @@ def _call(server: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResu
 
 
 def server_for(port: int, tmp_path: Path) -> FastMCP:
-    settings = Settings(root=tmp_path)
+    settings = Settings(assets_dir=tmp_path / "assets")
     return create_server(settings, BlenderClient("127.0.0.1", port, 1.0))
 
 

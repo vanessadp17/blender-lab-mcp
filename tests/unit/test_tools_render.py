@@ -79,7 +79,7 @@ def test_render_camera_waits_longer_than_the_normal_timeout(tmp_path: Path) -> N
         time.sleep(0.6)
         return ok(render_info(tmp_path))(request)
 
-    settings = Settings(root=tmp_path, render_timeout=5)
+    settings = Settings(render_timeout=5)
     with FakeBlender(slow) as fake:
         server = create_server(settings, BlenderClient("127.0.0.1", fake.port, 0.2))
         failed, _ = call(server, "render_camera")
@@ -197,7 +197,7 @@ def test_render_camera_saves_into_a_dataset_and_keeps_no_second_copy(tmp_path: P
 def layout_server(port: int, tmp_path: Path, body: str) -> FastMCP:
     script = tmp_path / "my_layout.py"
     script.write_text(body)
-    settings = Settings(root=tmp_path, layout_script=script)
+    settings = Settings(layout_script=script)
     return create_server(settings, BlenderClient("127.0.0.1", port, 1.0))
 
 

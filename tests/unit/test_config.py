@@ -10,7 +10,6 @@ from blender_lab.config import Settings, config_path, read_config, write_config
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in (
-        "BLAB_ROOT",
         "BLAB_ASSETS_DIR",
         "BLAB_OUT_DIR",
         "BLAB_BLENDER_HOST",
@@ -35,11 +34,10 @@ def test_renders_get_a_longer_timeout_than_other_calls(monkeypatch: pytest.Monke
     assert Settings().render_timeout == 5
 
 
-def test_dirs_default_under_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("BLAB_ROOT", str(tmp_path))
+def test_the_users_assets_are_beside_the_config_file(config_file: Path) -> None:
     settings = Settings()
-    assert settings.assets_dir == tmp_path / "assets"
-    assert settings.profiles_dir == tmp_path / "assets" / "profiles"
+    assert settings.assets_dir == config_file.parent / "assets"
+    assert settings.profiles_dir == config_file.parent / "assets" / "camera_profiles"
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -54,7 +52,9 @@ def test_profiles_follow_a_moved_assets_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("BLAB_ASSETS_DIR", str(tmp_path / "inputs"))
-    assert Settings().profiles_dir == tmp_path / "inputs" / "profiles"
+    assert Settings().profiles_dir == tmp_path / "inputs" / "camera_profiles"
+    monkeypatch.setenv("BLAB_PROFILES_DIR", str(tmp_path / "phones"))
+    assert Settings().profiles_dir == tmp_path / "phones"
 
 
 def test_the_config_file_is_in_the_users_config_folder() -> None:
@@ -111,7 +111,6 @@ def test_projects_default_to_the_documents_folder(tmp_path: Path) -> None:
 def test_output_defaults_to_the_folder_of_the_config_file(
     monkeypatch: pytest.MonkeyPatch, config_file: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("BLAB_ROOT", str(tmp_path / "elsewhere"))
     assert Settings().out_dir == config_file.parent / "out"
     write_config({"out_dir": str(tmp_path / "renders")})
     assert Settings().out_dir == tmp_path / "renders"
