@@ -27,13 +27,12 @@ INSTRUCTIONS = (
 def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
     settings = settings or Settings()
     client = client or BlenderClient.from_settings(settings)
-    profiles_dir = settings.profiles_dir or settings.root / "assets" / "profiles"
     server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
     basic.register(server, client, settings)
-    project.register(server, client, settings, profiles_dir)
+    project.register(server, client, settings, settings.profiles_dir)
     objects.register(server, client)
     inspect.register(server, client)
-    camera.register(server, client, profiles_dir)
-    profiles.register(server, profiles_dir)
+    camera.register(server, client, settings.profiles_dir)
+    profiles.register(server, settings.profiles_dir)
     render.register(server, client, settings)
     return server

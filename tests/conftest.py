@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab import config
+from blender_lab import config, profiles
 
 TIERS = ("unit", "bpy", "integration", "live")
 
@@ -15,6 +15,13 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(config, "config_path", lambda: path)
     monkeypatch.setenv("BLAB_PROJECTS_DIR", str(tmp_path / "projects"))
     monkeypatch.setenv("BLAB_OUT_DIR", str(tmp_path / "out"))
+    return path
+
+
+@pytest.fixture(autouse=True)
+def builtin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "builtin_profiles"
+    monkeypatch.setattr(profiles, "BUILTIN_DIR", path)
     return path
 
 

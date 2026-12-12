@@ -31,7 +31,7 @@ def _call(server: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResu
 
 
 def server_for(port: int, tmp_path: Path) -> FastMCP:
-    settings = Settings(root=tmp_path)
+    settings = Settings(assets_dir=tmp_path / "assets")
     return create_server(settings, BlenderClient("127.0.0.1", port, 1.0))
 
 
@@ -47,7 +47,7 @@ PHONE_LENS: dict[str, object] = {
 
 
 def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
-    folder = tmp_path / "assets" / "profiles"
+    folder = tmp_path / "builtin_profiles"
     folder.mkdir(parents=True, exist_ok=True)
     data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}}
     (folder / "phone_one.json").write_text(json.dumps(data))
