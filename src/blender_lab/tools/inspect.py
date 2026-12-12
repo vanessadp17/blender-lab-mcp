@@ -9,7 +9,8 @@ from blender_lab.bridge.snippets import build_call
 INSTRUCTIONS = """\
 list_objects names every object in the scene with its type, parent and label. get_object reads
 one object's size, world position and rotation back in millimetres and degrees, to verify a build
-at any time."""
+at any time. list_cameras shows every camera with its optics, pose, profile and aim, and which one
+is the scene camera."""
 
 MODULE = "blender_lab.blender_side.inspect"
 
@@ -27,3 +28,12 @@ def register(server: FastMCP, client: BlenderClient) -> None:
         dimensions_mm and location_mm are millimetres, rotation_deg is XYZ Euler in degrees.
         """
         return client.execute(build_call(MODULE, "get_object", name=name)).result
+
+    @server.tool()
+    def list_cameras() -> dict[str, Any]:
+        """List every camera with its optics, world pose, profile, aperture and aim target.
+
+        Lengths are millimetres and angles degrees. Profile, lens, f_number, focus and target are
+        null for a camera not made by create_camera. is_scene_camera marks the one that renders.
+        """
+        return client.execute(build_call(MODULE, "list_cameras")).result
