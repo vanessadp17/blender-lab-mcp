@@ -21,6 +21,49 @@ def get_object(name: str, **_options: object) -> dict[str, Any]:
     }
 
 
+def list_cameras(**_options: object) -> dict[str, Any]:
+    scene = bpy.context.scene
+    unit = _unit()
+    cameras = sorted(
+        (obj for obj in scene.objects if obj.type == "CAMERA"), key=lambda obj: obj.name
+    )
+    return {"cameras": [_camera(scene, obj, unit) for obj in cameras]}
+
+
+def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
+    data = obj.data
+    resolution = obj.get("resolution_px")
+    return {
+        "name": obj.name,
+        **_pose(obj, unit),
+        "focal_length_mm": data.lens,
+        "sensor_width_mm": data.sensor_width,
+        "sensor_height_mm": data.sensor_height,
+        "resolution_px": (
+            list(resolution)
+            if resolution is not None
+            else [scene.render.resolution_x, scene.render.resolution_y]
+        ),
+        "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
+        "profile": obj.get("profile"),
+        "lens": obj.get("lens"),
+        "f_number": obj.get("f_number"),
+        "focus_distance_mm": obj.get("focus_distance_mm"),
+        "target": _target(obj),
+        "is_scene_camera": scene.camera == obj,
+    }
+
+
+def _target(obj: Any) -> dict[str, Any] | None:
+    if "target_mm" not in obj:
+        return None
+    return {
+        "name": obj.get("target_name"),
+        "point_mm": list(obj["target_mm"]),
+        "frame_offset_pct": list(obj["frame_offset_pct"]),
+    }
+
+
 def _unit() -> float:
     return 1000 * bpy.context.scene.unit_settings.scale_length
 
