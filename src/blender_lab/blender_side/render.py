@@ -33,6 +33,7 @@ def render_image(
         )
         _set_samples(scene, engine, samples, device)
         bpy.ops.render.render(write_still=True)
+        masks = _write_masks(scene, image_path, labels, numbers) if labels else (None, None)
     finally:
         _restore(scene, saved)
 
@@ -46,6 +47,8 @@ def render_image(
         "blender_version": bpy.app.version_string,
         "camera": _describe(camera, width_px, height_px),
         "target": _target(camera),
+        "mask": masks[0] and masks[0].name,
+        "object_mask": masks[1] and masks[1].name,
         "labels": labels,
         "objects": _labelled_objects(numbers),
     }
@@ -53,6 +56,8 @@ def render_image(
     return {
         "image_path": str(image_path),
         "metadata_path": str(metadata_path),
+        "mask_path": masks[0] and str(masks[0]),
+        "object_mask_path": masks[1] and str(masks[1]),
         "number": number,
         "project": project,
         "format": file_format,
@@ -93,12 +98,86 @@ def _labelled_objects(numbers: dict[Any, int]) -> list[dict[str, Any]]:
     ]
 
 
+def _write_masks(
+    scene: Any, image_path: Path, labels: dict[str, int], numbers: dict[Any, int]
+) -> tuple[Path, Path]:
+    owners = {obj: _owner(obj, numbers) for obj in scene.objects}
+    label_ids = {obj: labels[str(owner["label"])] for obj, owner in owners.items() if owner}
+    object_ids = {obj: numbers[owner] for obj, owner in owners.items() if owner}
+    paths = (
+        image_path.with_name(f"{image_path.stem}_mask.png"),
+        image_path.with_name(f"{image_path.stem}_objects.png"),
+    )
+    kept = {obj: obj.pass_index for obj in bpy.data.objects}
+    dof = scene.camera.data.dof
+    use_dof = dof.use_dof
+    mask_scene = scene.copy()
+    tree: Any = bpy.data.node_groups.new("mask", "CompositorNodeTree")
+    try:
+        dof.use_dof = False
+        _configure_mask(mask_scene)
+        divide = _connect_index_pass(mask_scene, tree)
+        for path, ids, depth in zip(paths, (label_ids, object_ids), (8, 16), strict=True):
+            for obj in kept:
+                obj.pass_index = ids.get(obj, 0)
+            divide.inputs[1].default_value = 2**depth - 1
+            mask_scene.render.image_settings.color_depth = str(depth)
+            mask_scene.render.filepath = str(path)
+            bpy.ops.render.render(write_still=True, scene=mask_scene.name)
+    finally:
+        dof.use_dof = use_dof
+        for obj, index in kept.items():
+            obj.pass_index = index
+        bpy.data.scenes.remove(mask_scene)
+        bpy.data.node_groups.remove(tree)
+    return paths
+
+
+def _configure_mask(scene: Any) -> None:
+    render, cycles, image = scene.render, scene.cycles, scene.render.image_settings
+    render.engine = "CYCLES"
+    cycles.device = "CPU"
+    cycles.samples = 1
+    cycles.use_layer_samples = "IGNORE"
+    cycles.use_denoising = False
+    # a narrow filter puts the only sample at the pixel centre
+    cycles.pixel_filter_type = "BOX"
+    cycles.filter_width = 0.01
+    render.use_motion_blur = False
+    render.use_sequencer = False
+    render.use_stamp = False
+    render.use_compositing = True
+    render.compositor_device = "CPU"
+    render.compositor_precision = "FULL"
+    render.dither_intensity = 0
+    image.file_format = "PNG"
+    image.color_mode = "BW"
+    image.color_management = "OVERRIDE"
+    image.view_settings.view_transform = "Raw"
+    image.view_settings.exposure = 0
+    image.view_settings.gamma = 1
+
+
+def _connect_index_pass(scene: Any, tree: Any) -> Any:
+    scene.view_layers[0].use_pass_object_index = True
+    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    layers = tree.nodes.new("CompositorNodeRLayers")
+    layers.scene = scene
+    divide = tree.nodes.new("ShaderNodeMath")
+    divide.operation = "DIVIDE"
+    output = tree.nodes.new("NodeGroupOutput")
+    tree.links.new(layers.outputs["Object Index"], divide.inputs[0])
+    tree.links.new(divide.outputs[0], output.inputs[0])
+    scene.compositing_node_group = tree
+    return divide
+
+
 def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
-    numbers = [int(p.stem) for p in folder.iterdir() if re.fullmatch(r"\d{4,}", p.stem)]
-    number = max(numbers, default=0) + 1
+    used = (re.fullmatch(r"(\d{4,})(?:_mask|_objects)?", p.stem) for p in folder.iterdir())
+    number = max((int(match[1]) for match in used if match), default=0) + 1
     return project, folder / f"{number:04d}{extension}", number
 
 

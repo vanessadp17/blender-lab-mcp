@@ -1,9 +1,13 @@
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import bpy
 import pytest
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
+from PIL import Image
 
 from blender_lab.blender_side import render as render_module
 from blender_lab.blender_side.camera import create_camera
@@ -252,3 +256,112 @@ def test_too_many_labelled_objects_is_an_error(
     create_box("b", (1, 1, 1), (0, 0, 0), label="box")
     with pytest.raises(ValueError, match="1 labelled objects"):
         render(tmp_path)
+
+
+def mask_ids(info: dict[str, Any], key: str) -> Counter[int]:
+    with Image.open(info[key]) as image:
+        assert image.size == SIZE
+        assert image.mode == ("L" if key == "mask_path" else "I;16")
+        return Counter(memoryview(image.tobytes()).cast("B" if image.mode == "L" else "H"))
+
+
+def mask_id_at(info: dict[str, Any], key: str, name: str) -> int:
+    scene, obj = bpy.context.scene, bpy.data.objects[name]
+    centre = obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+    x, y, _ = world_to_camera_view(scene, bpy.data.objects["cam"], centre)
+    with Image.open(info[key]) as image:
+        value: Any = image.getpixel((int(x * SIZE[0]), int((1 - y) * SIZE[1])))
+        return value
+
+
+def two_chairs_and_a_bin() -> None:
+    bpy.data.objects.remove(bpy.data.objects["table"])
+    create_box("chair a", (400, 400, 800), (-1500, 0, 0), label="chair")
+    create_box("chair b", (400, 400, 800), (-700, 0, 0), label="chair")
+    create_box("bin", (300, 300, 500), (0, 0, 0), label="bin")
+
+
+def test_the_masks_hold_the_label_and_the_object_of_every_pixel(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    info = render(tmp_path)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == ("0001_mask.png", "0001_objects.png")
+    assert Path(info["mask_path"]).parent == Path(info["image_path"]).parent
+    ids = {o["name"]: o["id"] for o in meta["objects"]}
+    for name, label in (("chair a", "chair"), ("chair b", "chair"), ("bin", "bin")):
+        assert mask_id_at(info, "mask_path", name) == meta["labels"][label]
+        assert mask_id_at(info, "object_mask_path", name) == ids[name]
+    assert set(mask_ids(info, "mask_path")) == {0, 1, 2}
+    assert set(mask_ids(info, "object_mask_path")) == {0, 1, 2, 3}
+
+
+def test_an_unlabelled_part_counts_as_its_labelled_parent(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    create_box("top", (1200, 750, 40), (0, 0, 740), parent_name="table")
+    with_part = mask_ids(render(tmp_path), "mask_path")
+    bpy.data.objects.remove(bpy.data.objects["top"])
+    without = mask_ids(render(tmp_path), "mask_path")
+    assert set(with_part) == {0, 1}
+    assert with_part[1] > without[1]
+
+
+def test_an_unlabelled_object_hides_what_is_behind_it(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    seen = mask_ids(render(tmp_path), "mask_path")
+    create_box("wall", (600, 20, 2000), (0, -1000, 0))
+    hidden = mask_ids(render(tmp_path), "mask_path")
+    assert 0 < hidden[1] < seen[1]
+
+
+def test_masks_stay_exact_out_of_focus_and_for_every_possible_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_chairs_and_a_bin()
+    camera: Any = bpy.data.objects["cam"].data
+    dof = camera.dof
+    dof.use_dof, dof.aperture_fstop, dof.focus_distance = True, 0.01, 0.5
+    sharp = mask_ids(render(tmp_path), "object_mask_path")
+    real = render_module._label_ids
+
+    def high_ids(scene: Any) -> Any:
+        labels, numbers = real(scene)
+        return (
+            {name: number + 253 for name, number in labels.items()},
+            {obj: number + 32764 for obj, number in numbers.items()},
+        )
+
+    monkeypatch.setattr(render_module, "_label_ids", high_ids)
+    info = render(tmp_path)
+    assert set(mask_ids(info, "mask_path")) == {0, 254, 255}
+    assert mask_ids(info, "object_mask_path") == {
+        (number + 32764 if number else 0): count for number, count in sharp.items()
+    }
+    assert dof.use_dof
+
+
+def test_rendering_masks_leaves_the_scene_as_it_was(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    bpy.data.objects["bin"].pass_index = 7
+    scene = bpy.context.scene
+    render(tmp_path)
+    assert bpy.data.objects["bin"].pass_index == 7
+    assert bpy.data.objects["chair a"].pass_index == 0
+    assert list(bpy.data.scenes) == [scene]
+    assert len(bpy.data.node_groups) == 0
+    assert not scene.view_layers[0].use_pass_object_index
+
+
+def test_a_scene_without_labels_writes_no_masks(tmp_path: Path) -> None:
+    info = render(tmp_path)
+    assert (info["mask_path"], info["object_mask_path"]) == (None, None)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
+
+
+@pytest.mark.parametrize("name", ["0007_mask.png", "0007_objects.png"])
+def test_a_mask_left_behind_is_never_overwritten(tmp_path: Path, name: str) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / name).write_bytes(b"x")
+    assert render(tmp_path)["number"] == 8
