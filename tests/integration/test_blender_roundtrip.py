@@ -415,3 +415,49 @@ def test_an_import_in_the_wrong_unit_fails(blender_client: BlenderClient, tmp_pa
         expected_size_mm=list(BOX_MM),
     )
     assert failed
+
+
+def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_path: Path) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    textures = tmp_path / "assets" / "textures"
+    textures.mkdir(parents=True)
+    image = Image.new("RGB", (2, 2), (220, 20, 20))
+    image.putpixel((1, 0), (20, 20, 220))
+    image.putpixel((1, 1), (20, 20, 220))
+    image.save(textures / "halves.png")
+    out_dir = Path(__file__).resolve().parents[2] / "out" / "tests" / "shapes"
+    server = create_server(
+        Settings(assets_dir=tmp_path / "assets", out_dir=out_dir), blender_client
+    )
+    _, floor = call(server, "create_object", name="floor", shape="plane", size_mm=[1000, 1000])
+    failed, painted = call(
+        server, "set_material", name=floor["name"], texture="halves.png", texture_size_mm=1000
+    )
+    assert not failed
+    assert painted["texture_size_px"] == [2, 2]
+    call(server, "add_light", name="sun", kind="sun", irradiance_w_m2=3)
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=50,
+        sensor_width_mm=36,
+        resolution_px=[64, 48],
+        location_mm=[0, -2000, 2000],
+        look_at_mm=[0, 0, 0],
+    )
+    failed, shot = call(server, "render_camera", samples=8)
+    assert not failed
+    # one 1000 mm repeat spans the plane, and box projection lays the image's x along world y on
+    # faces that look up, so the two halves meet across the middle, far and near
+    with Image.open(shot["image_path"]) as render:
+        far = render.convert("RGB").getpixel((32, 16))
+        near = render.convert("RGB").getpixel((32, 30))
+    assert isinstance(far, tuple)
+    assert isinstance(near, tuple)
+    assert far[2] > 2 * far[0]
+    assert near[0] > 2 * near[2]
