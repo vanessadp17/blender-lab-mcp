@@ -29,6 +29,12 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
+Settings are kept for you in a config file. `BLAB_` environment variables, for example `BLAB_OUT_DIR`, override it:
+
+    uv run blab config show
+    uv run blab config set out_dir D:/Renders
+    uv run blab config unset out_dir
+
 ## Directories
 
 - `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
