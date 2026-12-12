@@ -5,7 +5,12 @@ import bpy
 import pytest
 
 from blender_lab.blender_side.objects import create_box
-from blender_lab.blender_side.project import current_project, new_project, save_project
+from blender_lab.blender_side.project import (
+    current_project,
+    new_project,
+    open_project,
+    save_project,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -43,3 +48,25 @@ def test_saving_under_a_path_names_an_unsaved_scene(tmp_path: Path) -> None:
     path = tmp_path / "desk" / "desk.blend"
     assert save_project(str(path)) == {"name": "desk", "path": str(path)}
     assert current_project()["object_count"] == 1
+
+
+def test_opening_brings_back_the_saved_objects(tmp_path: Path) -> None:
+    path = tmp_path / "shop.blend"
+    new_project(str(path))
+    create_box("table", (1200, 750, 740), (0, 0, 0))
+    save_project()
+    new_project(str(tmp_path / "other.blend"))
+    assert open_project(str(path)) == {"name": "shop", "path": str(path)}
+    size: Any = bpy.data.objects["table"].dimensions
+    assert list(size) == pytest.approx([1.2, 0.75, 0.74])
+
+
+def test_scripts_inside_an_opened_file_do_not_run(tmp_path: Path) -> None:
+    path = tmp_path / "shop.blend"
+    new_project(str(path))
+    text = bpy.data.texts.new("startup.py")
+    text.write("import bpy\nbpy.app.driver_namespace['ran'] = True")
+    text.use_module = True
+    save_project()
+    open_project(str(path))
+    assert "ran" not in bpy.app.driver_namespace
