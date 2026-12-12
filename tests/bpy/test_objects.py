@@ -1,7 +1,16 @@
+import math
+from collections.abc import Callable
+from typing import Any
+
 import bpy
 import pytest
 
-from blender_lab.blender_side.objects import create_box, create_cylinder
+from blender_lab.blender_side.objects import (
+    create_box,
+    create_cylinder,
+    move_object,
+    rotate_object,
+)
 
 TABLE_MM = (1200, 750, 740)
 
@@ -110,3 +119,89 @@ def test_an_unlabelled_object_has_no_label_property() -> None:
     info = create_box("top", TABLE_MM, (0, 0, 0))
     assert info["label"] is None
     assert "label" not in bpy.data.objects[info["name"]]
+
+
+def _table_with_leg() -> None:
+    create_box("top", (1500, 800, 30), (0, 0, 720), label="table")
+    create_box("leg", (50, 50, 720), (700, 375, 0), parent_name="top", label="table_leg")
+
+
+def test_a_move_reads_back_the_new_world_position_in_millimetres() -> None:
+    create_box("table", TABLE_MM, (0, 0, 0), label="table")
+    info = move_object("table", (500, -250, 100))
+    assert info["location_mm"] == pytest.approx((500, -250, 100))
+    assert info["dimensions_mm"] == pytest.approx(TABLE_MM)
+    assert info["rotation_deg"] == pytest.approx((0, 0, 0))
+    assert info["name"] == "table"
+    assert info["parent_name"] is None
+    assert info["label"] == "table"
+    assert bpy.data.objects["table"].location.to_tuple() == pytest.approx((0.5, -0.25, 0.1))
+
+
+def test_children_follow_when_their_parent_moves() -> None:
+    _table_with_leg()
+    move_object("top", (1000, 0, 720))
+    leg = bpy.data.objects["leg"]
+    assert leg.matrix_world.translation.to_tuple() == pytest.approx((1.7, 0.375, 0))
+    assert leg.parent is bpy.data.objects["top"]
+
+
+def test_moving_a_child_sets_its_world_position_and_leaves_the_parent() -> None:
+    _table_with_leg()
+    info = move_object("leg", (-700, -375, 0))
+    assert info["location_mm"] == pytest.approx((-700, -375, 0), abs=1e-3)
+    assert info["parent_name"] == "top"
+    assert bpy.data.objects["top"].location.to_tuple() == pytest.approx((0, 0, 0.72))
+
+
+def test_a_rotation_reads_back_in_degrees_and_keeps_location_and_scale() -> None:
+    create_box("box", (100, 50, 10), (500, -250, 100))
+    bpy.data.objects["box"].scale = (2, 1, 1)
+    bpy.context.view_layer.update()
+    info = rotate_object("box", (10, 20, 45))
+    assert info["rotation_deg"] == pytest.approx((10, 20, 45))
+    assert info["location_mm"] == pytest.approx((500, -250, 100))
+    assert bpy.data.objects["box"].scale.to_tuple() == pytest.approx((2, 1, 1))
+
+
+def test_children_turn_with_their_parent() -> None:
+    _table_with_leg()
+    rotate_object("top", (0, 0, 90))
+    leg = bpy.data.objects["leg"]
+    assert leg.matrix_world.translation.to_tuple() == pytest.approx((-0.375, 0.7, 0), abs=1e-6)
+    assert math.degrees(leg.matrix_world.to_euler("XYZ").z) == pytest.approx(90)
+
+
+def test_a_rotation_is_absolute_not_added() -> None:
+    create_box("box", (100, 50, 10), (0, 0, 0))
+    rotate_object("box", (0, 0, 30))
+    assert rotate_object("box", (0, 0, 30))["rotation_deg"] == pytest.approx((0, 0, 30))
+
+
+def test_an_equivalent_rotation_reads_back_as_requested() -> None:
+    create_box("box", (100, 50, 10), (0, 0, 0))
+    assert rotate_object("box", (0, 120, 0))["rotation_deg"] == pytest.approx((0, 120, 0))
+
+
+def test_rotating_a_child_sets_its_world_rotation() -> None:
+    _table_with_leg()
+    rotate_object("top", (0, 0, 90))
+    info = rotate_object("leg", (0, 0, 0))
+    assert info["rotation_deg"] == pytest.approx((0, 0, 0), abs=1e-4)
+    assert info["location_mm"] == pytest.approx((-375, 700, 0), abs=1e-3)
+
+
+def test_edits_read_millimetres_at_millimetre_scene_units() -> None:
+    bpy.context.scene.unit_settings.scale_length = 0.001
+    create_box("table", TABLE_MM, (0, 0, 0))
+    assert move_object("table", (500, 0, 0))["location_mm"] == pytest.approx((500, 0, 0))
+    assert bpy.data.objects["table"].location.x == pytest.approx(500)
+    info = rotate_object("table", (0, 0, 90))
+    assert info["location_mm"] == pytest.approx((500, 0, 0))
+    assert info["dimensions_mm"] == pytest.approx(TABLE_MM)
+
+
+@pytest.mark.parametrize("edit", [move_object, rotate_object])
+def test_editing_an_unknown_object_is_an_error(edit: Callable[..., dict[str, Any]]) -> None:
+    with pytest.raises(ValueError, match="'ghost' does not exist"):
+        edit("ghost", (0, 0, 0))

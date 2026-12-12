@@ -79,3 +79,57 @@ def _link(
         "dimensions_mm": [value * unit for value in obj.dimensions],
         "location_mm": [value * unit for value in obj.location],
     }
+
+
+def move_object(
+    name: str, location_mm: tuple[float, float, float], **_options: object
+) -> dict[str, Any]:
+    obj, unit = _existing(name), _unit()
+    matrix = obj.matrix_world.copy()
+    matrix.translation = tuple(value / unit for value in location_mm)
+    obj.matrix_world = matrix
+    bpy.context.view_layer.update()
+    return _readback(obj, unit, None)
+
+
+def rotate_object(
+    name: str, rotation_deg: tuple[float, float, float], **_options: object
+) -> dict[str, Any]:
+    obj, unit = _existing(name), _unit()
+    location, rotation, scale = obj.matrix_world.decompose()
+    euler = rotation.to_euler("XYZ")
+    euler.x, euler.y, euler.z = (math.radians(angle) for angle in rotation_deg)
+    turn = euler.to_matrix()
+    matrix = obj.matrix_world.copy()
+    for row in range(3):
+        for col in range(3):
+            matrix[row][col] = turn[row][col] * scale[col]
+    matrix.translation = location
+    obj.matrix_world = matrix
+    bpy.context.view_layer.update()
+    return _readback(obj, unit, euler)
+
+
+def _unit() -> float:
+    return 1000 * bpy.context.scene.unit_settings.scale_length
+
+
+def _existing(name: str) -> Any:
+    obj = bpy.data.objects.get(name)
+    if obj is None:
+        raise ValueError(f"object {name!r} does not exist")
+    return obj
+
+
+def _readback(obj: Any, unit: float, near: Any) -> dict[str, Any]:
+    location, rotation, _scale = obj.matrix_world.decompose()
+    # reading back near the requested angles keeps an equivalent triple from flipping
+    euler = rotation.to_euler("XYZ", near) if near is not None else rotation.to_euler("XYZ")
+    return {
+        "name": obj.name,
+        "parent_name": obj.parent.name if obj.parent else None,
+        "label": obj.get("label"),
+        "dimensions_mm": [value * unit for value in obj.dimensions],
+        "location_mm": [value * unit for value in location],
+        "rotation_deg": [math.degrees(angle) for angle in euler],
+    }
