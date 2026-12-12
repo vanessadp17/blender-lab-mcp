@@ -19,6 +19,8 @@ Each mask is its own render of a copy of the scene, with the object index pass w
 
 There can be 255 labels and 32767 objects, the limits of an 8-bit image and of Blender's pass index. More is an error before anything is rendered. A scene without labels writes no masks, and the json says null.
 
+Changed by 0056: Blender renders only the object mask, the label mask is made from it, and both can be left out.
+
 ## Consequences
 
 Mask edges are hard and stay sharp where the image is out of focus. Two quick renders are added to each image of a labelled scene. Only the first view layer is masked, and objects that are only present through a collection instance count as background. The compositor property of the scene is marked for removal in Blender 6.0, so this has to be revisited when the pinned version moves.

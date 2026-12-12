@@ -25,6 +25,8 @@ A layout script is ordinary Python with the user's permissions. Its path comes f
 
 `blab dataset index` writes `index.json`, a list of the plain renders with what is visible in each. It is rebuilt every time.
 
+Changed by 0057 and 0058: a layout can also be a JSON file, which a tool may name and save. The state file then keeps the layout and the split counts too, and `Render` gains `split`.
+
 ## Consequences
 
 A layout cannot see all images at once, so a split is decided per image and a single annotation file is read and rewritten each time. If a layout fails while rendering, the staging folder is kept and named in the error; if it returns without saving the image, the image is lost. Images rendered into a dataset are not in the index and cannot be exported again. Two servers must not render into one dataset at the same time, because they would share its state file.

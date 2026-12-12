@@ -1,0 +1,53 @@
+# 0057. Dataset layouts as files
+
+- Status: Accepted
+- Date: 2026-12-12
+- Implemented: No
+- Commits: none
+
+## Context
+
+A dataset has the default layout or one written as a Python script (0046). A script can do anything, so its path may never come from an AI, which means an AI cannot adapt a dataset to what the user asks for. A user who only wants other names or folders has to write Python too. Name templates (0047) and built-in layouts by name (0048) would each solve a part of this, with a setting and a table of functions of their own.
+
+## Decision
+
+A layout can be a JSON file that lists the files of a dataset. It is data and never runs code, so MCP tools may read, try and save one. It replaces 0047 and 0048. Scripts stay for what a file cannot say, and the default layout does not change.
+
+```json
+{
+  "extends": "yolo_detect",
+  "name": "{project}_{#:05d}",
+  "split": {"train": 0.8, "val": 0.2},
+  "files": {
+    "image": {"path": "images/{split}/{name}.jpg", "source": "image", "quality": 95},
+    "labels": {
+      "path": "labels/{split}/{name}.txt",
+      "body": {"$each": "objects", "row": ["$object.class_index", "$object.box.cxcywh_norm"]}
+    }
+  }
+}
+```
+
+**Files.** Each entry has a path and either a `source`, which is the image, a mask, depth or normals, or a `body` with data. Only what is listed is saved, and only what the entries need is rendered (0056).
+
+**Paths.** The path decides how many files there are. With `{#}` or `{name}` there is one per image, with `{label}` one per visible label, and without them all images share one file. `{split}` (0058), `{project}` and `{dataset}` can be used too. `{#}` is the image number and takes a width, as in `{#:05d}`. `name` must contain it, or images would overwrite each other.
+
+**Extensions.** The extension picks the encoder: png and jpg for pixels, and json, jsonl, txt and yaml for data. Masks, depth and normals can only be png, because jpg changes their values. Yaml is written as json, which every yaml reader accepts, so no library is needed. A new file type is one encoder and one row in a table, as in `formats.py`.
+
+**Bodies.** `"$field"` puts in a value, and `$each` repeats a row for every image, object or label. There are no expressions and no conditions: once a layout needs logic, a script is easier to read and test. Fields are a table of a name, a function and the data it needs, so new measurements are added in one place.
+
+**Shared files.** A shared jsonl or txt file is added to. A shared json file is read, extended and replaced in one step: lists of images and objects grow, and everything else is written anew. An export does this once at the end and not for each image.
+
+**Extending.** `extends` starts from another layout. Objects are merged by key and null removes a key, as in a JSON merge patch, so a small change stays small.
+
+**Where they are.** Built-in layouts ship in `assets/dataset_layouts/` and the user's own are in `dataset_layouts/custom/` of their assets folder, with the rules device profiles have (0051). The first two are `hf_flat`, images beside a `metadata.jsonl` as Hugging Face reads them, and `yolo_detect`. Formats that have something to settle, such as the outlines of COCO, get their own ADR.
+
+**Choosing one.** A new dataset takes the layout named in the call, then the `layout` or `layout_script` setting, then the default. Having both settings is an error. The complete layout is kept in the state file of the dataset, which uses that copy from then on. Asking for another layout is an error before anything is rendered.
+
+**Checks.** A layout can come from an AI, so it is treated as untrusted. Paths must be relative and stay inside the dataset, placeholders cannot reach into Python objects, and characters that are unsafe in file names are replaced in labels and project names. Two entries that write one path, or two labels that become one folder name, are an error. A layout is tried on made-up images before it is saved.
+
+## Consequences
+
+Most datasets need no Python, and a new format is usually one JSON file. The format of layout files is a contract: later versions may add to it but not change what a file means. Editing a layout does not change datasets that already use it. A single render into a dataset with a shared json file rewrites that file, which gets slower as it grows; exporting plain renders avoids that. Before rendering into a dataset the server asks Blender which project is open, one more short call.
+
+The `yolo_detect` layout writes no `path` in `data.yaml`. Ultralytics then starts from the folder of that file, while `.` would mean the folder a training was started from.
