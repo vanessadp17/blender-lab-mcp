@@ -7,21 +7,80 @@ Colour = tuple[float, float, float]
 Point = tuple[float, float, float]
 
 
-def set_material(name: str, base_color_linear: Colour, **_options: object) -> dict[str, Any]:
+def set_material(
+    name: str,
+    base_color_linear: Colour | None = None,
+    texture_path: str | None = None,
+    texture_size_mm: float | None = None,
+    **_options: object,
+) -> dict[str, Any]:
+    if (base_color_linear is None) == (texture_path is None):
+        raise ValueError("give one of base_color_linear and texture_path")
     obj = _existing(name)
     if obj.type != "MESH":
         raise ValueError(f"object {name!r} is a {obj.type.lower()}, not a mesh")
     material: Any = bpy.data.materials.get(obj.name) or bpy.data.materials.new(obj.name)
-    colour = (*base_color_linear, 1.0)
-    _principled(material).inputs["Base Color"].default_value = colour
-    material.diffuse_color = colour
+    base = _principled(material).inputs["Base Color"]
+    for link in list(base.links):
+        material.node_tree.links.remove(link)
+    if base_color_linear is not None:
+        base.default_value = (*base_color_linear, 1.0)
+        material.diffuse_color = (*base_color_linear, 1.0)
+        texture = None
+    else:
+        texture = _texture(obj, material, str(texture_path), texture_size_mm)
+        material.diffuse_color = (1.0, 1.0, 1.0, 1.0)
     obj.data.materials.clear()
     obj.data.materials.append(material)
     return {
         "name": obj.name,
         "material": material.name,
-        "base_color_linear": list(_principled(material).inputs["Base Color"].default_value)[:3],
+        "base_color_linear": list(base.default_value)[:3] if texture is None else None,
+        "texture": None,
+        "texture_size_px": None,
+        "texture_size_mm": None,
+        **(texture or {}),
     }
+
+
+def _texture(obj: Any, material: Any, path: str, size_mm: float | None) -> dict[str, Any]:
+    if size_mm is None and not obj.data.uv_layers:
+        raise ValueError(
+            f"object {obj.name!r} has no UV map: give texture_size_mm to repeat the texture"
+        )
+    image: Any = bpy.data.images.load(path, check_existing=True)
+    if tuple(image.size) == (0, 0):
+        raise ValueError(f"blender could not read the image {path!r}")
+    tree = material.node_tree
+    image_node = _node(tree, "ShaderNodeTexImage", "blab texture")
+    image_node.image = image
+    tree.links.new(image_node.outputs["Color"], _principled(material).inputs["Base Color"])
+    coordinates = _node(tree, "ShaderNodeTexCoord", "blab coordinates")
+    if size_mm is None:
+        image_node.projection = "FLAT"
+        tree.links.new(coordinates.outputs["UV"], image_node.inputs["Vector"])
+        repeat = None
+    else:
+        unit = 1000 * bpy.context.scene.unit_settings.scale_length
+        mapping = _node(tree, "ShaderNodeMapping", "blab mapping")
+        mapping.inputs["Scale"].default_value = (unit / size_mm,) * 3
+        image_node.projection = "BOX"
+        tree.links.new(coordinates.outputs["Object"], mapping.inputs["Vector"])
+        tree.links.new(mapping.outputs["Vector"], image_node.inputs["Vector"])
+        repeat = unit / mapping.inputs["Scale"].default_value[0]
+    return {
+        "texture": bpy.path.abspath(image.filepath),
+        "texture_size_px": list(image.size),
+        "texture_size_mm": repeat,
+    }
+
+
+def _node(tree: Any, kind: str, name: str) -> Any:
+    found = tree.nodes.get(name)
+    if found is None:
+        found = tree.nodes.new(kind)
+        found.name = name
+    return found
 
 
 def add_light(
