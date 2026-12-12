@@ -31,3 +31,28 @@ def test_new_project_is_empty_and_blender_still_answers(server: FastMCP, tmp_pat
     failed, box = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     assert not failed
     assert box["dimensions_mm"] == pytest.approx([1200, 750, 740])
+
+
+def test_a_project_survives_being_saved_left_and_reopened(server: FastMCP) -> None:
+    assert not call(server, "new_project", name="shop", open_scene="discard")[0]
+    _, box = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    failed, saved = call(server, "save_project")
+    assert not failed
+    assert not call(server, "new_project", name="other", open_scene="save")[0]
+    failed, opened = call(server, "open_project", project="shop")
+    assert not failed
+    assert opened == saved
+    failed, table = call(server, "get_object", name="table")
+    assert not failed
+    assert table["dimensions_mm"] == pytest.approx(box["dimensions_mm"])
+
+
+def test_leaving_a_project_with_save_keeps_its_last_changes(server: FastMCP) -> None:
+    assert not call(server, "new_project", name="shop", open_scene="discard")[0]
+    call(server, "create_object", name="table", size_mm=[1200, 750, 740])
+    assert not call(server, "new_project", name="other", open_scene="save")[0]
+    call(server, "create_object", name="lost", size_mm=[10, 10, 10])
+    assert not call(server, "open_project", project="shop", open_scene="discard")[0]
+    assert [o["name"] for o in call(server, "list_objects")[1]["objects"]] == ["table"]
+    assert not call(server, "open_project", project="other", open_scene="discard")[0]
+    assert call(server, "list_objects")[1] == {"objects": []}

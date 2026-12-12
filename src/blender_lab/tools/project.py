@@ -13,9 +13,11 @@ from blender_lab.config import Settings
 INSTRUCTIONS = """\
 A project is a named .blend in its own folder. new_project starts an empty one in the projects
 folder, or in another folder you name. It has no objects, lights or world, so add light before
-rendering. When the open scene has objects the user is asked to save it first; if your client
-cannot show that question the call fails, and you must ask the user yourself, then call again with
-their answer in open_scene. Never choose for them."""
+rendering. open_project goes back to one by name, or opens any .blend by its path, and
+save_project saves the open scene, under a name if it has none yet. When a new or opened project
+would replace a scene that has objects, the user is asked to save it first. If your client cannot
+show that question the call fails, and you must ask the user yourself, then call again with their
+answer in open_scene. Never choose for them."""
 
 MODULE = "blender_lab.blender_side.project"
 NAME = re.compile(r"[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*")
@@ -51,14 +53,47 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         open_scene is the user's own answer, only for clients that cannot show the question: save
         keeps the open scene, discard loses its unsaved changes.
         """
-        path = _unused_path(name, folder, settings)
+        path = _refuse_existing(_project_path(name, folder, settings))
         await _leave_open_scene(ctx, client, settings, open_scene)
         # the scene that was just saved may have taken the name
-        _unused_path(name, folder, settings)
+        _refuse_existing(path)
         return _run(client, "new_project", path=str(path))
 
+    @server.tool()
+    async def open_project(
+        project: str, ctx: AnyContext, open_scene: OpenScene | None = None
+    ) -> dict[str, Any]:
+        """Open a project by its name, or any .blend file by its absolute path.
 
-def _unused_path(name: str, folder: str | None, settings: Settings) -> Path:
+        Scripts stored in the file do not run. The user is asked what to do with the scene that is
+        open. open_scene is the user's own answer, only for clients that cannot show the question:
+        save keeps the open scene, discard loses its unsaved changes.
+        """
+        path = _existing_path(project, settings)
+        await _leave_open_scene(ctx, client, settings, open_scene)
+        return _run(client, "open_project", path=str(path))
+
+    @server.tool()
+    def save_project(name: str | None = None, folder: str | None = None) -> dict[str, Any]:
+        """Save the open scene in place, or as <name>/<name>.blend in the projects folder.
+
+        A scene that was never saved needs a name. folder is an absolute path that replaces the
+        projects folder. Another existing project is never replaced.
+        """
+        if name is None:
+            if folder is not None:
+                raise ValueError("folder needs a name to save under")
+            if _open_scene(client)["path"] is None:
+                raise ValueError("the open scene was never saved, give it a name")
+            return _run(client, "save_project")
+        path = _project_path(name, folder, settings)
+        open_path = _open_scene(client)["path"]
+        if open_path is not None and Path(open_path) == path:
+            return _run(client, "save_project")
+        return _run(client, "save_project", path=str(_refuse_existing(path)))
+
+
+def _project_path(name: str, folder: str | None, settings: Settings) -> Path:
     if len(name) > MAX_NAME or not NAME.fullmatch(name) or name.lower() == "untitled":
         raise ValueError(
             f"project name {name!r} must be letters, digits, dashes, underscores and single "
@@ -67,16 +102,37 @@ def _unused_path(name: str, folder: str | None, settings: Settings) -> Path:
     parent = settings.projects_dir if folder is None else Path(folder).expanduser()
     if not parent.is_absolute():
         raise ValueError(f"folder {folder!r} must be an absolute path")
-    path = parent / name / f"{name}.blend"
+    return parent / name / f"{name}.blend"
+
+
+def _refuse_existing(path: Path) -> Path:
     if path.exists():
-        raise ValueError(f"project {name!r} already exists at {path}")
+        raise ValueError(f"project {path.stem!r} already exists at {path}")
     return path
+
+
+def _existing_path(project: str, settings: Settings) -> Path:
+    if project.lower().endswith(".blend"):
+        path = Path(project).expanduser()
+        if not path.is_absolute():
+            raise ValueError(f"{project!r} must be an absolute path, or a project name")
+    else:
+        path = _project_path(project, None, settings)
+    if not path.is_file():
+        found = settings.projects_dir.glob("*/*.blend")
+        names = sorted(p.stem for p in found if p.stem == p.parent.name)
+        raise ValueError(f"{path} does not exist, projects: {', '.join(names) or 'none yet'}")
+    return path
+
+
+def _open_scene(client: BlenderClient) -> dict[str, Any]:
+    return client.execute(build_call(MODULE, "current_project")).result
 
 
 async def _leave_open_scene(
     ctx: AnyContext, client: BlenderClient, settings: Settings, answer: OpenScene | None
 ) -> None:
-    scene = client.execute(build_call(MODULE, "current_project")).result
+    scene = _open_scene(client)
     if not scene["object_count"]:
         return
     name = ""
@@ -93,9 +149,12 @@ async def _leave_open_scene(
     if scene["path"] is not None:
         _run(client, "save_project")
     elif name:
-        _run(client, "save_project", path=str(_unused_path(name, None, settings)))
+        path = _refuse_existing(_project_path(name, None, settings))
+        _run(client, "save_project", path=str(path))
     else:
-        raise ValueError("the open scene needs a name before it can be saved, nothing was changed")
+        raise ValueError(
+            "the open scene needs a name, save it with save_project first, nothing was changed"
+        )
 
 
 async def _ask(ctx: AnyContext, open_name: str | None) -> tuple[str, str]:

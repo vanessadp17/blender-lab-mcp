@@ -298,7 +298,119 @@ def test_new_project_fails_when_the_file_is_not_on_disk(tmp_path: Path, shop: Pa
     assert failed
 
 
-@pytest.mark.parametrize("tool", ["new_project"])
+def write_blend(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"precious")
+    return path
+
+
+def test_open_project_finds_a_project_by_name(tmp_path: Path, shop: Path) -> None:
+    write_blend(shop)
+    scene = Scene()
+    with FakeBlender(scene) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "open_project", project="shop")
+    assert not failed
+    assert data == {"name": "shop", "path": str(shop)}
+    assert scene.calls == ["current_project", "open_project"]
+
+
+def test_open_project_takes_the_path_of_any_blend_file(tmp_path: Path) -> None:
+    path = write_blend(tmp_path / "v1.2 office.blend")
+    with FakeBlender(Scene()) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "open_project", project=str(path))
+    assert not failed
+    assert data["path"] == str(path)
+
+
+def test_open_project_asks_before_leaving_the_open_scene(tmp_path: Path, shop: Path) -> None:
+    write_blend(shop)
+    scene = Scene(tmp_path / "old.blend", object_count=2)
+    with FakeBlender(scene) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, *_ = converse(server, "cancel", "open_project", project="shop")
+        assert failed
+        assert scene.calls == ["current_project"]
+        failed, *_ = converse(server, {"choice": "save"}, "open_project", project="shop")
+    assert not failed
+    assert scene.calls[1:] == ["current_project", "save_project", "open_project"]
+
+
+def test_open_project_names_the_projects_there_are(
+    tmp_path: Path, projects: Path, shop: Path
+) -> None:
+    write_blend(shop)
+    write_blend(projects / "office" / "office.blend")
+    write_blend(projects / "office" / "office_old.blend")
+    scene = Scene(object_count=2)
+    with FakeBlender(scene) as fake:
+        failed, _, text, prompts = converse(
+            server_for(fake.port, tmp_path), "cancel", "open_project", project="ship"
+        )
+    assert failed
+    assert "office, shop" in text
+    assert prompts == []
+    assert scene.calls == []
+
+
+@pytest.mark.parametrize("project", ["../shop", "shop.blend", "", "/nowhere/shop.blend"])
+def test_open_project_refuses_what_is_not_a_project(tmp_path: Path, project: str) -> None:
+    scene = Scene()
+    with FakeBlender(scene) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "open_project", project=project)
+    assert failed
+    assert scene.calls == []
+
+
+def test_save_project_saves_in_place(tmp_path: Path, shop: Path) -> None:
+    scene = Scene(shop, object_count=1)
+    with FakeBlender(scene) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert not failed
+    assert data == {"name": "shop", "path": str(shop)}
+    assert "result = save_project(**{})" in fake.requests[-1]["code"]
+
+
+def test_save_project_names_a_scene_that_was_never_saved(tmp_path: Path, shop: Path) -> None:
+    with FakeBlender(Scene(object_count=1)) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, _ = call(server, "save_project")
+        assert failed
+        failed, data = call(server, "save_project", name="shop")
+    assert not failed
+    assert data == {"name": "shop", "path": str(shop)}
+
+
+def test_save_project_accepts_the_name_it_already_has(tmp_path: Path, shop: Path) -> None:
+    scene = Scene(write_blend(shop), object_count=1)
+    with FakeBlender(scene) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "save_project", name="shop")
+    assert not failed
+    assert "result = save_project(**{})" in fake.requests[-1]["code"]
+
+
+def test_save_project_never_replaces_another_project(
+    tmp_path: Path, projects: Path, shop: Path
+) -> None:
+    write_blend(shop)
+    scene = Scene(projects / "desk" / "desk.blend", object_count=1)
+    with FakeBlender(scene) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "save_project", name="shop")
+    assert failed
+    assert scene.calls == ["current_project"]
+    assert shop.read_bytes() == b"precious"
+
+
+def test_save_project_needs_a_name_to_use_another_folder(tmp_path: Path, shop: Path) -> None:
+    scene = Scene(shop, object_count=1)
+    with FakeBlender(scene) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "save_project", folder=str(tmp_path / "elsewhere")
+        )
+    assert failed
+    assert scene.calls == []
+
+
+@pytest.mark.parametrize("tool", ["new_project", "open_project", "save_project"])
 def test_project_tools_are_described_and_in_the_instructions(tool: str, tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     tools = {t.name: t.description for t in asyncio.run(server.list_tools())}
