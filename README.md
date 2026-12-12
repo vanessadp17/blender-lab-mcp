@@ -48,6 +48,8 @@ Give objects a label, then ask the AI to render into a dataset by name. Each ima
     images/shop_chairs_img_1.png
     masks/shop_chairs_img_1.png          the label id of each pixel, 0 is background
     object_masks/shop_chairs_img_1.png   the object id of each pixel, 16-bit
+    depth/shop_chairs_img_1.png          the distance of each pixel, if asked for
+    normals/shop_chairs_img_1.png        the direction of each surface, if asked for
     labels.json                          every label and its id
     metadata.jsonl                       one row per image: files, visible labels and objects, camera
 
@@ -56,6 +58,16 @@ Renders made without a dataset name are numbered files in `<out_dir>/<project>/`
     uv run blab dataset index shop
     uv run blab dataset export shop
     uv run blab dataset export shop --name chairs
+
+### Depth, normals and boxes
+
+Ask the AI for depth, normals or boxes with a render when you need them. They are off by default.
+
+- Depth is 16-bit grey in steps of 0.5 mm, measured along the viewing direction of the camera. Multiply a pixel by `depth_unit_mm` from the metadata to get millimetres. 0 means no surface, or one farther than 32.77 m.
+- Normals are 8-bit colour, relative to the camera: red is right, green is up, blue is towards the camera. `value / 127.5 - 1` gives the direction back. Mid grey means no surface.
+- Boxes are added to each labelled object as `[left, top, right, bottom]` in pixels. `box_px` is around the pixels you can see, and null when there are none. `full_box_px` is around the whole object, also where it is hidden or outside the image, and null when part of it is level with or behind the camera.
+
+A box goes around an object and its parts without a label. Parts with their own label have their own box; join them through `parent_id` to get the whole.
 
 ### Your own layout
 
@@ -94,16 +106,18 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `number`, `name` | 1, 2, 3 and the default file name, `shop_chairs_img_1` |
 | `image`, `mask`, `object_mask` | paths of the files to copy |
 | `labels` | labels visible in this image with their ids, `{"chair": 1}` |
-| `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id` |
+| `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id`, and `box_px` and `full_box_px` if asked for |
 | `camera`, `target` | pose, lens, resolution and intrinsics, and what the camera was aimed at |
 | `all_labels` | every label in the dataset so far with its id |
+| `depth`, `normals` | paths of the files to copy, `None` if not asked for |
+| `depth_unit_mm` | millimetres per step of depth, 0.5 |
 
 `mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `blender_lab.dataset` in your function.
 
 ## Directories
 
 - `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
-- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels; outside the repository by default
+- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers
