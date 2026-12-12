@@ -5,6 +5,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import CallToolResult, TextContent
 
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.config import Settings
@@ -12,10 +13,19 @@ from blender_lab.mcp_server import create_server
 
 
 def call(server: FastMCP, tool: str, **arguments: Any) -> tuple[bool, dict[str, Any]]:
-    async def run() -> tuple[bool, dict[str, Any]]:
+    outcome = _call(server, tool, arguments)
+    return outcome.isError, outcome.structuredContent or {}
+
+
+def call_text(server: FastMCP, tool: str, **arguments: Any) -> tuple[bool, str]:
+    outcome = _call(server, tool, arguments)
+    return outcome.isError, "".join(c.text for c in outcome.content if isinstance(c, TextContent))
+
+
+def _call(server: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+    async def run() -> CallToolResult:
         async with create_connected_server_and_client_session(server._mcp_server) as session:
-            outcome = await session.call_tool(tool, arguments)
-            return outcome.isError, outcome.structuredContent or {}
+            return await session.call_tool(tool, arguments)
 
     return asyncio.run(run())
 

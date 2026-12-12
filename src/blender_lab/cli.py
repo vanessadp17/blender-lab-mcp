@@ -106,9 +106,8 @@ def dataset_export(
 ) -> None:
     """Save the plain renders of a project as a new dataset."""
     settings = Settings()
-    script = script or settings.layout_script
     with _explained():
-        save = dataset.load_layout(script) if script else dataset.default_layout
+        save = dataset.load_layout(script or settings.layout_script)
         target, count, skipped = dataset.export(
             settings.out_dir / project, name or f"{project}_dataset", save
         )

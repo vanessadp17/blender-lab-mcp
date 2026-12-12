@@ -1,4 +1,8 @@
+import shutil
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -6,7 +10,9 @@ from mcp.server.fastmcp import FastMCP
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
+from blender_lab.dataset import Layout, add_render, load_layout
 from blender_lab.formats import FORMATS, ImageFormat, format_settings
+from blender_lab.projects import check_name
 from blender_lab.tools import Px
 
 INSTRUCTIONS = """\
@@ -14,7 +20,11 @@ render_camera renders through a camera and saves the image under out/<project>/ 
 file with a json of the camera pose, optics and aim beside it. Pick the image format, the engine
 and the device; cycles on the cpu is the default. When objects have labels it also saves two masks,
 NNNN_mask.png with the label of each pixel and NNNN_objects.png with the object, and the json maps
-their ids to names. Label the objects before rendering images meant for a dataset."""
+their ids to names.
+
+To build a training dataset, label the objects first, then pass the same dataset name to every
+render_camera call that belongs in it. Leave dataset out while you check framing and light, so
+test renders stay out of it."""
 
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
 
@@ -22,6 +32,35 @@ ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_W
 def _check_written(image: Path) -> None:
     if not image.is_file() or image.stat().st_size == 0:
         raise ValueError(f"blender reported {image} but it is missing or empty")
+
+
+def _render_into_dataset(
+    render: Callable[[Path], dict[str, Any]], out_dir: Path, dataset: str, save: Layout
+) -> dict[str, Any]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(mkdtemp(prefix="staging-", dir=out_dir))
+    try:
+        info = render(staging)
+    except Exception:
+        # blender may still be writing after a timeout, so only an unused folder goes
+        with suppress(OSError):
+            staging.rmdir()
+        raise
+    target = out_dir / info["project"] / dataset
+    try:
+        added = add_render(Path(info["metadata_path"]), target, save)
+    except Exception as exc:
+        raise ValueError(f"{exc}\nthe render was kept in {staging}") from exc
+    shutil.rmtree(staging, ignore_errors=True)
+    return {
+        "project": added.project,
+        "dataset": added.dataset,
+        "dataset_path": str(target),
+        "number": added.number,
+        "name": added.name,
+        "labels": None if added.labels is None else list(added.labels),
+        **{key: info[key] for key in ("format", "engine", "resolution_px")},
+    }
 
 
 def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
@@ -33,6 +72,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         samples: Px = 64,
         device: Literal["cpu", "gpu"] = "cpu",
         quality: int | None = None,
+        dataset: str | None = None,
     ) -> dict[str, Any]:
         """Render through a camera and save the image with its metadata under out/<project>/.
 
@@ -45,24 +85,37 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         mask_path is 8-bit grey with the label id of each pixel, object_mask_path is 16-bit grey
         with the object id, and 0 is background in both. The json holds labels as {label: id} and
         objects with their id, name, label and parent_id. Both paths are null without labels.
+
+        With dataset, the image is added to out/<project>/<dataset>/ instead and no numbered files
+        are written. The user's layout script decides the files there. Without one the image is
+        images/<name>.png or .jpg under dataset_path, with its masks in masks/ and object_masks/
+        and a row in metadata.jsonl. labels lists what is visible, or is null without labels.
         """
         options = format_settings(format, {"quality": quality})
         spec = FORMATS[format]
         extra = {} if camera_name is None else {"camera_name": camera_name}
-        code = build_call(
-            "blender_lab.blender_side.render",
-            "render_image",
-            out_dir=str(settings.out_dir),
-            file_format=spec.blender_format,
-            extension=spec.extension,
-            settings=options,
-            engine=ENGINES[engine],
-            samples=samples,
-            device=device.upper(),
-            **extra,
-        )
-        info = client.execute(code, timeout=settings.render_timeout).result
-        for key in ("image_path", "mask_path", "object_mask_path"):
-            if info.get(key) is not None:
-                _check_written(Path(info[key]))
-        return info
+
+        def render(out_dir: Path) -> dict[str, Any]:
+            code = build_call(
+                "blender_lab.blender_side.render",
+                "render_image",
+                out_dir=str(out_dir),
+                file_format=spec.blender_format,
+                extension=spec.extension,
+                settings=options,
+                engine=ENGINES[engine],
+                samples=samples,
+                device=device.upper(),
+                **extra,
+            )
+            info = client.execute(code, timeout=settings.render_timeout).result
+            for key in ("image_path", "mask_path", "object_mask_path"):
+                if info.get(key) is not None:
+                    _check_written(Path(info[key]))
+            return info
+
+        if dataset is None:
+            return render(settings.out_dir)
+        check_name("dataset", dataset)
+        save = load_layout(settings.layout_script)
+        return _render_into_dataset(render, settings.out_dir, dataset, save)
