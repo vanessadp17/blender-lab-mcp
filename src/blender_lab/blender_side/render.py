@@ -1,5 +1,7 @@
 import json
 import re
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -109,31 +111,43 @@ def _write_masks(
         image_path.with_name(f"{image_path.stem}_objects.png"),
     )
     kept = {obj: obj.pass_index for obj in bpy.data.objects}
-    dof = scene.camera.data.dof
-    use_dof = dof.use_dof
-    mask_scene = scene.copy()
-    tree: Any = bpy.data.node_groups.new("mask", "CompositorNodeTree")
     try:
-        dof.use_dof = False
-        _configure_mask(mask_scene)
-        divide = _connect_index_pass(mask_scene, tree)
-        for path, ids, depth in zip(paths, (label_ids, object_ids), (8, 16), strict=True):
-            for obj in kept:
-                obj.pass_index = ids.get(obj, 0)
-            divide.inputs[1].default_value = 2**depth - 1
-            mask_scene.render.image_settings.color_depth = str(depth)
-            mask_scene.render.filepath = str(path)
-            bpy.ops.render.render(write_still=True, scene=mask_scene.name)
+        with _exact_scene(scene) as (exact, tree, layers):
+            exact.view_layers[0].use_pass_object_index = True
+            divide = _maths(tree, "DIVIDE", layers.outputs["Object Index"], 1)
+            _connect_output(tree, divide.outputs[0])
+            for path, ids, depth in zip(paths, (label_ids, object_ids), (8, 16), strict=True):
+                for obj in kept:
+                    obj.pass_index = ids.get(obj, 0)
+                divide.inputs[1].default_value = 2**depth - 1
+                _render_png(exact, path, "BW", depth)
     finally:
-        dof.use_dof = use_dof
         for obj, index in kept.items():
             obj.pass_index = index
-        bpy.data.scenes.remove(mask_scene)
-        bpy.data.node_groups.remove(tree)
     return paths
 
 
-def _configure_mask(scene: Any) -> None:
+@contextmanager
+def _exact_scene(scene: Any) -> Generator[tuple[Any, Any, Any]]:
+    dof = scene.camera.data.dof
+    use_dof = dof.use_dof
+    exact = scene.copy()
+    tree: Any = bpy.data.node_groups.new("exact", "CompositorNodeTree")
+    try:
+        dof.use_dof = False
+        _configure_exact(exact)
+        tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        layers = tree.nodes.new("CompositorNodeRLayers")
+        layers.scene = exact
+        exact.compositing_node_group = tree
+        yield exact, tree, layers
+    finally:
+        dof.use_dof = use_dof
+        bpy.data.scenes.remove(exact)
+        bpy.data.node_groups.remove(tree)
+
+
+def _configure_exact(scene: Any) -> None:
     render, cycles, image = scene.render, scene.cycles, scene.render.image_settings
     render.engine = "CYCLES"
     cycles.device = "CPU"
@@ -151,25 +165,30 @@ def _configure_mask(scene: Any) -> None:
     render.compositor_precision = "FULL"
     render.dither_intensity = 0
     image.file_format = "PNG"
-    image.color_mode = "BW"
     image.color_management = "OVERRIDE"
     image.view_settings.view_transform = "Raw"
     image.view_settings.exposure = 0
     image.view_settings.gamma = 1
 
 
-def _connect_index_pass(scene: Any, tree: Any) -> Any:
-    scene.view_layers[0].use_pass_object_index = True
-    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    layers = tree.nodes.new("CompositorNodeRLayers")
-    layers.scene = scene
-    divide = tree.nodes.new("ShaderNodeMath")
-    divide.operation = "DIVIDE"
-    output = tree.nodes.new("NodeGroupOutput")
-    tree.links.new(layers.outputs["Object Index"], divide.inputs[0])
-    tree.links.new(divide.outputs[0], output.inputs[0])
-    scene.compositing_node_group = tree
-    return divide
+def _maths(tree: Any, operation: str, value: Any, other: float) -> Any:
+    node = tree.nodes.new("ShaderNodeMath")
+    node.operation = operation
+    tree.links.new(value, node.inputs[0])
+    node.inputs[1].default_value = other
+    return node
+
+
+def _connect_output(tree: Any, value: Any) -> None:
+    tree.links.new(value, tree.nodes.new("NodeGroupOutput").inputs[0])
+
+
+def _render_png(scene: Any, path: Path, color_mode: str, color_depth: int) -> None:
+    image = scene.render.image_settings
+    image.color_mode = color_mode
+    image.color_depth = str(color_depth)
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True, scene=scene.name)
 
 
 def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
