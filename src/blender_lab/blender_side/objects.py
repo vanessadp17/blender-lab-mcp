@@ -110,6 +110,32 @@ def rotate_object(
     return _readback(obj, unit, euler)
 
 
+def delete_object(name: str, with_children: bool = False, **_options: object) -> dict[str, Any]:
+    obj = _existing(name)
+    doomed = [obj, *obj.children_recursive] if with_children else [obj]
+    kept = [] if with_children else list(obj.children)
+    for child in kept:
+        world = child.matrix_world.copy()
+        child.parent = None
+        child.matrix_world = world
+    names = sorted(item.name for item in doomed)
+    _remove(doomed)
+    bpy.context.view_layer.update()
+    left = [n for n in names if n in bpy.data.objects]
+    if left:
+        raise ValueError(f"objects {left} are still in the scene after deleting")
+    return {"deleted": names, "kept": sorted(child.name for child in kept)}
+
+
+def _remove(objects: list[Any]) -> None:
+    data_blocks = {"MESH": bpy.data.meshes, "CAMERA": bpy.data.cameras, "LIGHT": bpy.data.lights}
+    for obj in objects:
+        data, blocks = obj.data, data_blocks.get(obj.type)
+        bpy.data.objects.remove(obj, do_unlink=True)
+        if blocks is not None and data is not None and data.users == 0:
+            blocks.remove(data)
+
+
 def _unit() -> float:
     return 1000 * bpy.context.scene.unit_settings.scale_length
 
