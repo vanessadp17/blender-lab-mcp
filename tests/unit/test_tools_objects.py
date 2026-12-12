@@ -256,8 +256,32 @@ def test_delete_object_rejects_an_empty_name_before_calling_blender(tmp_path: Pa
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("tool", ["move_object", "rotate_object", "delete_object"])
+def test_clear_scene_reports_what_it_removed(tmp_path: Path) -> None:
+    report = {"removed": ["cam", "table"], "remaining": 0}
+    with FakeBlender(ok(report)) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "clear_scene")
+    assert not failed
+    assert data == report
+    assert "def clear_scene" in fake.requests[0]["code"]
+    assert "result = clear_scene(**{})" in fake.requests[0]["code"]
+
+
+def test_clear_scene_fails_when_objects_remain(tmp_path: Path) -> None:
+    with FakeBlender(ok({"removed": ["table"], "remaining": 1})) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "clear_scene")
+    assert failed
+
+
+@pytest.mark.parametrize("tool", ["move_object", "rotate_object", "delete_object", "clear_scene"])
 def test_instructions_mention_the_edit_tools(tool: str, tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
     assert tool in server.instructions
+
+
+def test_instructions_warn_that_clearing_cannot_be_undone(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.instructions is not None
+    clearing = server.instructions[server.instructions.index("clear_scene") :]
+    assert "cannot be undone" in clearing
+    assert "list_objects" in clearing
