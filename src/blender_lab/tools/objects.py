@@ -12,7 +12,9 @@ create_object builds a box or a cylinder at true size from millimetres, with its
 centre of its base, and returns the size read back from Blender. move_object sets an object's
 world position in millimetres and rotate_object its world rotation in degrees; children follow
 their parent and both return the pose read back from Blender. delete_object removes one object
-and keeps its children in place, or removes them too with with_children; it cannot be undone."""
+and keeps its children in place, or removes them too with with_children; it cannot be undone.
+clear_scene removes every object, cameras and lights included, and keeps the scene settings; it
+cannot be undone, so check list_objects first."""
 
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
@@ -148,3 +150,15 @@ def register(server: FastMCP, client: BlenderClient) -> None:
         """
         code = build_call(MODULE, "delete_object", name=name, with_children=with_children)
         return client.execute(code).result
+
+    @server.tool()
+    def clear_scene() -> dict[str, Any]:
+        """Remove every object in the scene, cameras and lights included. This cannot be undone.
+
+        Scene settings such as unit scale, render resolution, engine and world stay. Check
+        list_objects first. Returns the removed names and how many objects remain, which is 0.
+        """
+        info = client.execute(build_call(MODULE, "clear_scene")).result
+        if info["remaining"]:
+            raise ValueError(f"{info['remaining']} objects are still in the scene after clearing")
+        return info
