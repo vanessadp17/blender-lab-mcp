@@ -11,7 +11,8 @@ INSTRUCTIONS = """\
 create_object builds a box or a cylinder at true size from millimetres, with its origin at the
 centre of its base, and returns the size read back from Blender. move_object sets an object's
 world position in millimetres and rotate_object its world rotation in degrees; children follow
-their parent and both return the pose read back from Blender."""
+their parent and both return the pose read back from Blender. delete_object removes one object
+and keeps its children in place, or removes them too with with_children; it cannot be undone."""
 
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
@@ -137,3 +138,13 @@ def register(server: FastMCP, client: BlenderClient) -> None:
                 " requested"
             )
         return info
+
+    @server.tool()
+    def delete_object(name: Name, with_children: bool = False) -> dict[str, Any]:
+        """Delete an object. This cannot be undone.
+
+        By default its direct children are unparented and stay where they are in the world. With
+        with_children every descendant is deleted too. Returns the deleted and kept names.
+        """
+        code = build_call(MODULE, "delete_object", name=name, with_children=with_children)
+        return client.execute(code).result

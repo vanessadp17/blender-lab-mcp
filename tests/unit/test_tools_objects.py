@@ -225,7 +225,38 @@ def test_edits_reject_bad_arguments_before_calling_blender(
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("tool", ["move_object", "rotate_object"])
+def test_delete_object_sends_the_name_and_reports_what_went(tmp_path: Path) -> None:
+    report = {"deleted": ["top"], "kept": ["leg"]}
+    with FakeBlender(ok(report)) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "delete_object", name="top")
+    assert not failed
+    assert data == report
+    assert "def delete_object" in fake.requests[0]["code"]
+    assert (
+        "result = delete_object(**{'name': 'top', 'with_children': False})"
+        in (fake.requests[0]["code"])
+    )
+
+
+def test_delete_object_can_take_the_children_too(tmp_path: Path) -> None:
+    report = {"deleted": ["leg", "top"], "kept": []}
+    with FakeBlender(ok(report)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "delete_object", name="top", with_children=True
+        )
+    assert not failed
+    assert data == report
+    assert "'with_children': True" in fake.requests[0]["code"]
+
+
+def test_delete_object_rejects_an_empty_name_before_calling_blender(tmp_path: Path) -> None:
+    with FakeBlender(ok({"deleted": [], "kept": []})) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "delete_object", name="")
+    assert failed
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("tool", ["move_object", "rotate_object", "delete_object"])
 def test_instructions_mention_the_edit_tools(tool: str, tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
