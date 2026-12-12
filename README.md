@@ -12,7 +12,7 @@ The AI talks to one MCP server. It reaches Blender through the Blender Lab add-o
 
 ## Setup
 
-Requirements: [uv](https://docs.astral.sh/uv/), Blender 5.3.
+Requirements: [uv](https://docs.astral.sh/uv/), Blender 5.3, Python 3.11 to 3.14.
 
     uv sync
     uv run pre-commit install
