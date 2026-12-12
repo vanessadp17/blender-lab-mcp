@@ -9,7 +9,7 @@ The hooks format and lint on commit, check commit messages, and run lint, types 
 
 ## Picking up work
 
-Planned work is in [GitHub issues](https://github.com/vanessadp17/blender-lab-mcp/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
+Planned work is in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
 
 | Label | Meaning |
 |---|---|
@@ -39,8 +39,8 @@ Planned work is in [GitHub issues](https://github.com/vanessadp17/blender-lab-mc
 Each coding agent session works in its own worktree, never in the main checkout, which stays on `dev`:
 
     git fetch
-    git worktree add ../blender-lab-mcp.worktrees/feat-camera-profiles -b feat/camera-profiles origin/dev
-    cd ../blender-lab-mcp.worktrees/feat-camera-profiles && uv sync
+    git worktree add ../syren.worktrees/feat-camera-profiles -b feat/camera-profiles origin/dev
+    cd ../syren.worktrees/feat-camera-profiles && uv sync
 
 Remove it with `git worktree remove <path>` once the branch is merged. Only one session at a time runs `tests/live`, because it drives your running GUI Blender.
 
