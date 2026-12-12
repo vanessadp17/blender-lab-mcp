@@ -12,7 +12,9 @@ from blender_lab.dataset import (
     add_render,
     build_index,
     default_layout,
+    export,
     load_layout,
+    try_layout,
 )
 
 SIZE = (4, 2)
@@ -250,3 +252,68 @@ def test_a_script_cannot_stop_the_server(shop: Path, tmp_path: Path) -> None:
     save = load_layout(script(tmp_path, "def save(render, out):\n    raise SystemExit\n"))
     with pytest.raises(LayoutError, match="SystemExit"):
         add_render(add_masked(shop, 1), shop / "chairs", save)
+
+
+def test_export_saves_every_plain_render_in_order(shop: Path) -> None:
+    add_masked(shop, 10)
+    add_masked(shop, 9)
+    add_plain(shop, 3)
+    (shop / "0003.png").unlink()
+    target, count, skipped = export(shop, "chairs", default_layout)
+    assert (target, count, skipped) == (shop / "chairs", 2, ["0003.json"])
+    assert [r["file_name"] for r in rows(target)] == [
+        "images/shop_chairs_img_1.png",
+        "images/shop_chairs_img_2.png",
+    ]
+    assert (target / "images" / "shop_chairs_img_1.png").read_bytes() == (
+        shop / "0009.png"
+    ).read_bytes()
+    assert (shop / "0009.png").is_file()
+
+
+def test_a_taken_dataset_name_gets_a_number(shop: Path) -> None:
+    add_plain(shop, 1)
+    names = [export(shop, "chairs", default_layout)[0].name for _ in range(3)]
+    assert names == ["chairs", "chairs_1", "chairs_2"]
+    assert rows(shop / "chairs_1")[0]["file_name"] == "images/shop_chairs_1_img_1.png"
+    assert [len(rows(shop / name)) for name in names] == [1, 1, 1]
+
+
+def test_a_failed_export_leaves_nothing_behind(shop: Path, tmp_path: Path) -> None:
+    add_plain(shop, 1)
+    add_plain(shop, 2)
+    body = "def save(r, out):\n    (out / str(r.number)).touch()\n    assert r.number < 2\n"
+    before = sorted(shop.iterdir())
+    with pytest.raises(LayoutError, match="AssertionError"):
+        export(shop, "chairs", load_layout(script(tmp_path, body)))
+    assert sorted(shop.iterdir()) == before
+
+
+def test_export_refuses_a_bad_name_or_an_empty_project(shop: Path) -> None:
+    with pytest.raises(ValueError, match="dataset name"):
+        export(shop, "../chairs", default_layout)
+    with pytest.raises(ValueError, match="no renders"):
+        export(shop, "chairs", default_layout)
+    assert not shop.exists()
+
+
+def test_trying_a_layout_shows_the_render_and_the_files(tmp_path: Path) -> None:
+    report = try_layout(default_layout)
+    assert report.sample.name == "sample_dataset_img_1"
+    assert report.sample.labels == {"chair": 1, "table": 2}
+    assert "images/sample_dataset_img_1.png" in report.files
+    assert "metadata.jsonl" in report.files
+    assert report.unsaved == []
+    assert not report.sample.image.exists()
+
+
+def test_trying_a_layout_names_the_images_it_did_not_save(tmp_path: Path) -> None:
+    body = (
+        "import shutil\n"
+        "def save(render, out):\n"
+        "    for label in render.labels or {}:\n"
+        "        shutil.copy(render.image, out / f'{label}_{render.number}.png')\n"
+    )
+    report = try_layout(load_layout(script(tmp_path, body)))
+    assert report.files == ["chair_1.png", "chair_2.png", "lamp_2.png", "table_1.png"]
+    assert report.unsaved == ["sample_dataset_img_3"]

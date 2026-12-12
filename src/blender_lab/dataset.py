@@ -6,6 +6,8 @@ import sys
 import traceback
 from collections.abc import Callable
 from contextlib import redirect_stdout
+from dataclasses import dataclass
+from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -13,7 +15,24 @@ from typing import Any
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from blender_lab.projects import check_name
+
 MAX_LABELS = 255
+SAMPLE_CAMERA: dict[str, Any] = {
+    "name": "phone",
+    "profile": None,
+    "lens": None,
+    "f_number": None,
+    "focus_distance_mm": None,
+    "matrix_world": [[1, 0, 0, 0], [0, 0, -1, -3000], [0, 1, 0, 1000], [0, 0, 0, 1]],
+    "location_mm": [0, -3000, 1000],
+    "focal_length_mm": 6.9,
+    "sensor_width_mm": 9.6,
+    "sensor_height_mm": 3.2,
+    "resolution_px": [3, 1],
+    "intrinsics_px": {"fx": 2.15625, "fy": 2.15625, "cx": 1.5, "cy": 0.5},
+}
+SAMPLE_TARGET = {"name": "table 1", "point_mm": [0, 0, 1000], "frame_offset_pct": [0, 0]}
 
 
 class LayoutError(ValueError):
@@ -116,8 +135,76 @@ def add_render(metadata: Path, target: Path, save: Layout) -> Render:
     return render
 
 
+def export(folder: Path, name: str, save: Layout) -> tuple[Path, int, list[str]]:
+    check_name("dataset", name)
+    renders, skipped = _plain_renders(folder)
+    names = (name if number == 0 else f"{name}_{number}" for number in count())
+    target = next(path for path in (folder / name for name in names) if not path.exists())
+    target.mkdir()
+    try:
+        for path, _ in renders:
+            add_render(path, target, save)
+    except BaseException:
+        shutil.rmtree(target)
+        _state_path(target).unlink(missing_ok=True)
+        raise
+    return target, len(renders), skipped
+
+
+@dataclass(frozen=True)
+class Trial:
+    sample: Render
+    files: list[str]
+    unsaved: list[str]
+
+
+def try_layout(save: Layout) -> Trial:
+    with TemporaryDirectory() as work:
+        folder = Path(work) / "sample"
+        target = folder / "sample_dataset"
+        samples = [add_render(path, target, save) for path in _write_samples(folder)]
+        files = sorted(path for path in target.rglob("*") if path.is_file())
+        saved = {path.read_bytes() for path in files}
+        return Trial(
+            sample=samples[0],
+            files=[path.relative_to(target).as_posix() for path in files],
+            unsaved=[s.name for s in samples if s.image.read_bytes() not in saved],
+        )
+
+
+def _write_samples(folder: Path) -> list[Path]:
+    folder.mkdir()
+    size = (3, 1)
+    paths: list[Path] = []
+    # the second adds a label and the third has no masks, the two cases scripts tend to miss
+    for number, labels in enumerate((["chair", "table"], ["chair", "lamp"], []), 1):
+        stem = f"{number:04d}"
+        Image.new("RGB", size, (80 * number, 120, 160)).save(folder / f"{stem}.png")
+        render = {"image": f"{stem}.png", "camera": SAMPLE_CAMERA, "target": SAMPLE_TARGET}
+        if labels:
+            render |= {
+                "mask": f"{stem}_mask.png",
+                "object_mask": f"{stem}_objects.png",
+                "labels": {label: i for i, label in enumerate(labels, 1)},
+                "objects": [
+                    {"id": i, "name": f"{label} 1", "label": label, "parent_id": None}
+                    for i, label in enumerate(labels, 1)
+                ],
+            }
+            Image.frombytes("L", size, bytes([0, 1, 2])).save(folder / f"{stem}_mask.png")
+            wide = bytes([0, 0, 1, 0, 2, 0])
+            Image.frombytes("I;16", size, wide).save(folder / f"{stem}_objects.png")
+        paths.append(folder / f"{stem}.json")
+        _write_json(paths[-1], render)
+    return paths
+
+
+def _state_path(target: Path) -> Path:
+    return target.with_name(f"{target.name}.state.json")
+
+
 def _take_number(target: Path, labels: dict[str, int]) -> State:
-    path = target.with_name(f"{target.name}.state.json")
+    path = _state_path(target)
     state = State()
     if target.is_dir() and path.is_file():
         state = State.model_validate_json(path.read_bytes())
