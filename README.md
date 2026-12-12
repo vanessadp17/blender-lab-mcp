@@ -12,7 +12,7 @@ The AI talks to one MCP server. It reaches Blender through the Blender Lab add-o
 
 ## Install
 
-Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14, which [uv](https://docs.astral.sh/uv/) downloads if you do not have it:
+Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14. [uv](https://docs.astral.sh/uv/) downloads a suitable Python if you have none:
 
     uv tool install syren
 
