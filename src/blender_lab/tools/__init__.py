@@ -1,5 +1,6 @@
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
@@ -21,3 +22,16 @@ def check_close(
         for a, r in zip(actual, expected, strict=True)
     ):
         raise ValueError(message)
+
+
+def asset_file(folder: Path, path: str, suffixes: Collection[str]) -> Path:
+    if Path(path).is_absolute():
+        raise ValueError(f"give the path relative to {folder}, not {path!r}")
+    resolved = (folder / path).resolve()
+    if not resolved.is_relative_to(folder.resolve()):
+        raise ValueError(f"{path!r} is outside {folder}")
+    if resolved.suffix.lower() not in suffixes:
+        raise ValueError(f"{path!r} is not one of {', '.join(suffixes)}")
+    if not resolved.is_file():
+        raise ValueError(f"there is no file {path!r} in {folder}")
+    return resolved

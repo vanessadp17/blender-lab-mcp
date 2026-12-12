@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -7,7 +6,7 @@ from pydantic import Field
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
-from blender_lab.tools import Mm, check_close
+from blender_lab.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 create_object builds a box, cylinder, sphere or plane at true size from millimetres, with its
@@ -67,19 +66,6 @@ def _shape_call(
 UNIT_M = {"m": 1.0, "cm": 0.01, "mm": 0.001}
 MODEL_FORMATS = {".obj": "obj", ".gltf": "gltf", ".glb": "gltf"}
 SIZE_TOLERANCE = 0.01
-
-
-def _model_path(models_dir: Path, path: str) -> Path:
-    if Path(path).is_absolute():
-        raise ValueError(f"give the path relative to {models_dir}, not {path!r}")
-    resolved = (models_dir / path).resolve()
-    if not resolved.is_relative_to(models_dir.resolve()):
-        raise ValueError(f"{path!r} is outside {models_dir}")
-    if resolved.suffix.lower() not in MODEL_FORMATS:
-        raise ValueError(f"{path!r} is not one of {', '.join(MODEL_FORMATS)}")
-    if not resolved.is_file():
-        raise ValueError(f"there is no file {path!r} in {models_dir}")
-    return resolved
 
 
 def _unit_m(file_format: str, file_unit: str | None) -> float:
@@ -196,7 +182,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         part. Returns the size read back, overall and per part; with expected_size_mm (x, y, z)
         the import fails when any axis is more than 1 % off, which catches a wrong unit.
         """
-        resolved = _model_path(settings.assets_dir / "models", path)
+        resolved = asset_file(settings.assets_dir / "models", path, MODEL_FORMATS)
         file_format = MODEL_FORMATS[resolved.suffix.lower()]
         extra = {"label": label} if label is not None else {}
         code = build_call(
