@@ -70,6 +70,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "rotate_object",
         "delete_object",
         "clear_scene",
+        "set_material",
     ],
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
