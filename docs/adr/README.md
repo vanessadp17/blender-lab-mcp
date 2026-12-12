@@ -50,3 +50,5 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0044](0044-label-and-object-masks.md) | Label and object masks | Accepted | No | none |
 | [0045](0045-output-beside-the-config-file.md) | Output beside the config file | Accepted | No | none |
 | [0046](0046-dataset-layouts-per-image.md) | Dataset layouts per image | Accepted | No | none |
+| [0047](0047-name-templates.md) | Name templates | Accepted | No | none |
+| [0048](0048-built-in-layouts-by-name.md) | Built-in layouts by name | Accepted | No | none |
