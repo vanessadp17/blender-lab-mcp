@@ -32,7 +32,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
     basic.register(server, client, settings)
     project.register(server, client, settings, settings.profiles_dir)
     objects.register(server, client, settings)
-    look.register(server, client)
+    look.register(server, client, settings)
     inspect.register(server, client)
     camera.register(server, client, settings.profiles_dir)
     profiles.register(server, settings.profiles_dir)

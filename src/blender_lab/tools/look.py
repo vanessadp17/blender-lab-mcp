@@ -1,5 +1,6 @@
 import math
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -7,11 +8,14 @@ from pydantic import Field
 
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
-from blender_lab.tools import Mm, check_close
+from blender_lab.config import Settings
+from blender_lab.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
-set_material colours a mesh object with one base colour given as sRGB hex, such as #C0392B, and
-returns the colour read back from Blender. add_light adds a point or area light with power_w in
+set_material colours a mesh object with one base colour given as sRGB hex, such as #C0392B, or
+with an image from assets/textures/ in the user's blender-lab folder: with texture_size_mm the
+image repeats at that real size on any mesh, without it the mesh's UV map places it. It returns
+what Blender holds. add_light adds a point or area light with power_w in
 watts, or a sun with irradiance_w_m2 (about 1000 is bright daylight), in an optional hex colour.
 An area light is a square of size_mm. Area and sun lights point straight down unless aimed at
 target_name or look_at_mm; a point light shines every way. It returns the light read back."""
@@ -107,22 +111,67 @@ def _verify_light(info: dict[str, Any], wanted: dict[str, Any], look_at_mm: Poin
     )
 
 
-def register(server: FastMCP, client: BlenderClient) -> None:
-    @server.tool()
-    def set_material(name: Name, base_color: Hex) -> dict[str, Any]:
-        """Colour a mesh object with base_color, an sRGB hex string such as #C0392B.
+TEXTURE_FORMATS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr")
 
-        The object gets one material named after it, which replaces any it had; calling again
-        updates that material. Returns the colour read back from Blender, as hex and linear RGB.
+
+def _material_call(
+    name: str, base_color: str | None, texture: Path | None, texture_size_mm: float | None
+) -> str:
+    if (base_color is None) == (texture is None):
+        raise ValueError("give one of base_color and texture")
+    if texture is None:
+        if texture_size_mm is not None:
+            raise ValueError("texture_size_mm goes with a texture")
+        return build_call(
+            MODULE, "set_material", name=name, base_color_linear=srgb_to_linear(str(base_color))
+        )
+    size = {"texture_size_mm": texture_size_mm} if texture_size_mm is not None else {}
+    return build_call(MODULE, "set_material", name=name, texture_path=str(texture), **size)
+
+
+def _verify_texture(info: dict[str, Any], texture: Path, texture_size_mm: float | None) -> None:
+    if Path(info["texture"]).resolve() != texture:
+        raise ValueError(f"blender loaded {info['texture']} but {texture} was requested")
+    held = info["texture_size_mm"]
+    if texture_size_mm is None:
+        matches = held is None
+    else:
+        matches = held is not None and math.isclose(held, texture_size_mm, rel_tol=1e-4)
+    if not matches:
+        raise ValueError(f"blender repeats the texture every {held} mm, not {texture_size_mm}")
+
+
+def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
+    @server.tool()
+    def set_material(
+        name: Name,
+        base_color: Hex | None = None,
+        texture: Name | None = None,
+        texture_size_mm: Mm | None = None,
+    ) -> dict[str, Any]:
+        """Give a mesh object a base_color (sRGB hex such as #C0392B) or a texture image.
+
+        texture is a path relative to assets/textures/ in the user's blender-lab folder. With
+        texture_size_mm the image repeats every that many millimetres on every side, so any
+        mesh takes it, though on faces that look up or down the image's x runs along world y;
+        without it the mesh's UV map places the image. The object gets one
+        material named after it, which replaces any it had; calling again updates it. Returns
+        what Blender holds: the colour as hex and linear RGB, or the image, its size in pixels
+        and its repeat size.
         """
-        linear = srgb_to_linear(base_color)
-        code = build_call(MODULE, "set_material", name=name, base_color_linear=linear)
+        resolved = None
+        if texture is not None:
+            resolved = asset_file(settings.assets_dir / "textures", texture, TEXTURE_FORMATS)
+        code = _material_call(name, base_color, resolved, texture_size_mm)
         info = client.execute(code).result
+        if resolved is not None:
+            _verify_texture(info, resolved, texture_size_mm)
+            return {**info, "base_color": None}
         check_close(
             info["base_color_linear"],
-            linear,
+            srgb_to_linear(str(base_color)),
             f"blender reports colour {linear_to_hex(info['base_color_linear'])} but"
-            f" {base_color.upper()} was requested",
+            f" {str(base_color).upper()} was requested",
         )
         return {**info, "base_color": linear_to_hex(info["base_color_linear"])}
 

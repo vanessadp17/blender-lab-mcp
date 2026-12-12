@@ -215,3 +215,100 @@ def test_instructions_describe_add_light(tmp_path: Path) -> None:
     instructions = server_for(1, tmp_path).instructions or ""
     assert "add_light" in instructions
     assert "irradiance_w_m2" in instructions
+
+
+def textures(tmp_path: Path) -> Path:
+    folder = tmp_path / "assets" / "textures"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "oak.jpg").write_bytes(b"jpeg")
+    return folder
+
+
+def textured(path: Path, size_mm: float | None = 500.0) -> dict[str, object]:
+    return {
+        "name": "table",
+        "material": "table",
+        "base_color_linear": None,
+        "texture": str(path),
+        "texture_size_px": [1024, 1024],
+        "texture_size_mm": size_mm,
+    }
+
+
+def test_set_material_sends_the_texture_and_its_real_size(tmp_path: Path) -> None:
+    oak = (textures(tmp_path) / "oak.jpg").resolve()
+    with FakeBlender(ok(textured(oak))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "set_material",
+            name="table",
+            texture="oak.jpg",
+            texture_size_mm=500,
+        )
+    assert not failed
+    assert data["texture_size_px"] == [1024, 1024]
+    assert data["base_color"] is None
+    code = fake.requests[0]["code"]
+    assert f"'texture_path': {str(oak)!r}" in code
+    assert "'texture_size_mm': 500.0" in code
+    assert "'base_color_linear'" not in code
+
+
+def test_set_material_sends_no_size_for_a_uv_texture(tmp_path: Path) -> None:
+    oak = (textures(tmp_path) / "oak.jpg").resolve()
+    with FakeBlender(ok(textured(oak, None))) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "set_material", name="table", texture="oak.jpg"
+        )
+    assert not failed
+    assert "'texture_size_mm'" not in fake.requests[0]["code"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"base_color": "#C0392B", "texture": "oak.jpg"},
+        {"base_color": "#C0392B", "texture_size_mm": 500},
+        {"texture": "oak.jpg", "texture_size_mm": 0},
+        {"texture": "../oak.jpg"},
+        {"texture": "missing.png"},
+        {"texture": "oak.gif"},
+    ],
+)
+def test_set_material_rejects_bad_texture_arguments_before_calling_blender(
+    arguments: dict[str, object], tmp_path: Path
+) -> None:
+    folder = textures(tmp_path)
+    (folder / "oak.gif").write_bytes(b"gif")
+    (folder.parent / "oak.jpg").write_bytes(b"jpeg")
+    with FakeBlender(ok(painted(RED_LINEAR))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "set_material", name="table", **arguments)
+    assert failed
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"texture": "/somewhere/else.jpg"}, {"texture_size_mm": 5.0}, {"texture_size_mm": None}],
+)
+def test_set_material_fails_when_blender_reports_another_texture(
+    changes: dict[str, object], tmp_path: Path
+) -> None:
+    oak = (textures(tmp_path) / "oak.jpg").resolve()
+    with FakeBlender(ok(textured(oak) | changes)) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "set_material",
+            name="table",
+            texture="oak.jpg",
+            texture_size_mm=500,
+        )
+    assert failed
+    assert len(fake.requests) == 1
+
+
+def test_instructions_describe_textures(tmp_path: Path) -> None:
+    instructions = server_for(1, tmp_path).instructions or ""
+    assert "assets/textures" in instructions
+    assert "texture_size_mm" in instructions
