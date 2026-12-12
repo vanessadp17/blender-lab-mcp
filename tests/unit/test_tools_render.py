@@ -1,13 +1,17 @@
+import ast
+import json
 import time
 from pathlib import Path
 
 import pytest
+from mcp.server.fastmcp import FastMCP
+from PIL import Image
 
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
-from tests.mcp_helpers import call, server_for
-from tests.unit.fake_blender import FakeBlender, ok
+from tests.mcp_helpers import call, call_text, server_for
+from tests.unit.fake_blender import FakeBlender, error, ok
 
 
 def render_info(tmp_path: Path, name: str = "0001.png") -> dict[str, object]:
@@ -129,3 +133,107 @@ def test_render_camera_fails_when_a_mask_is_not_on_disk(tmp_path: Path, key: str
         Path(str(info[key])).write_bytes(b"")
         failed, _ = call(server_for(fake.port, tmp_path), "render_camera")
     assert failed
+
+
+def renders_into_its_out_dir(request: dict[str, object]) -> list[bytes]:
+    code = str(request["code"])
+    out_dir = Path(ast.literal_eval(code[code.rindex("(**{") + 3 : code.rindex(")")])["out_dir"])
+    folder = out_dir / "shop"
+    folder.mkdir(parents=True)
+    Image.new("RGB", (2, 1)).save(folder / "0001.png")
+    Image.frombytes("L", (2, 1), bytes([0, 1])).save(folder / "0001_mask.png")
+    Image.frombytes("I;16", (2, 1), bytes([0, 0, 1, 0])).save(folder / "0001_objects.png")
+    render = {
+        "image": "0001.png",
+        "mask": "0001_mask.png",
+        "object_mask": "0001_objects.png",
+        "camera": {},
+        "labels": {"chair": 1},
+        "objects": [{"id": 1, "name": "chair", "label": "chair", "parent_id": None}],
+    }
+    (folder / "0001.json").write_text(json.dumps(render))
+    info = {
+        "image_path": str(folder / "0001.png"),
+        "mask_path": str(folder / "0001_mask.png"),
+        "object_mask_path": str(folder / "0001_objects.png"),
+        "metadata_path": str(folder / "0001.json"),
+        "number": 1,
+        "project": "shop",
+        "format": "PNG",
+        "engine": "CYCLES",
+        "resolution_px": [2, 1],
+    }
+    return ok(info)(request)
+
+
+def test_render_camera_saves_into_a_dataset_and_keeps_no_second_copy(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        server = server_for(fake.port, tmp_path)
+        call(server, "render_camera", dataset="chairs")
+        failed, data = call(server, "render_camera", dataset="chairs")
+    assert not failed
+    target = tmp_path / "out" / "shop" / "chairs"
+    assert data == {
+        "project": "shop",
+        "dataset": "chairs",
+        "dataset_path": str(target),
+        "number": 2,
+        "name": "shop_chairs_img_2",
+        "labels": ["chair"],
+        "format": "PNG",
+        "engine": "CYCLES",
+        "resolution_px": [2, 1],
+    }
+    assert len(list((target / "images").iterdir())) == 2
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["shop"]
+    assert sorted(p.name for p in target.parent.iterdir()) == ["chairs", "chairs.state.json"]
+
+
+def layout_server(port: int, tmp_path: Path, body: str) -> FastMCP:
+    script = tmp_path / "my_layout.py"
+    script.write_text(body)
+    settings = Settings(root=tmp_path, layout_script=script)
+    return create_server(settings, BlenderClient("127.0.0.1", port, 1.0))
+
+
+def test_render_camera_uses_the_layout_script_of_the_settings(tmp_path: Path) -> None:
+    body = "def save(render, out):\n    (out / render.name).touch()\n"
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        failed, _ = call(
+            layout_server(fake.port, tmp_path, body), "render_camera", dataset="chairs"
+        )
+    assert not failed
+    folder = tmp_path / "out" / "shop" / "chairs"
+    assert [p.name for p in folder.iterdir()] == ["shop_chairs_img_1"]
+
+
+def test_render_camera_keeps_the_render_when_the_layout_fails(tmp_path: Path) -> None:
+    body = "def save(render, out):\n    render.lables\n"
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        server = layout_server(fake.port, tmp_path, body)
+        failed, message = call_text(server, "render_camera", dataset="chairs")
+    assert failed
+    (staging,) = (tmp_path / "out").glob("staging-*")
+    assert (staging / "shop" / "0001.png").is_file()
+    assert str(staging) in message
+    assert "lables" in message
+
+
+@pytest.mark.parametrize(
+    ("dataset", "body"), [("../chairs", "def save(r, o): ..."), ("chairs", "def save(")]
+)
+def test_render_camera_checks_the_dataset_before_calling_blender(
+    tmp_path: Path, dataset: str, body: str
+) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        failed, _ = call(layout_server(fake.port, tmp_path, body), "render_camera", dataset=dataset)
+    assert failed
+    assert fake.requests == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_render_that_fails_in_blender_leaves_no_staging_folder(tmp_path: Path) -> None:
+    with FakeBlender(error("no camera")) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "render_camera", dataset="chairs")
+    assert failed
+    assert list((tmp_path / "out").iterdir()) == []

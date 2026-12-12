@@ -93,7 +93,9 @@ def default_layout(render: Render, out: Path) -> None:
         file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def load_layout(script: Path) -> Layout:
+def load_layout(script: Path | None) -> Layout:
+    if script is None:
+        return default_layout
     try:
         with redirect_stdout(sys.stderr):
             save = runpy.run_path(str(script)).get("save")
@@ -111,7 +113,7 @@ def add_render(metadata: Path, target: Path, save: Layout) -> Render:
     state = _take_number(target, plain.labels)
     number = state.next_number - 1
     prefix = dataset if f"{dataset}_".startswith(f"{project}_") else f"{project}_{dataset}"
-    with TemporaryDirectory() as work:
+    with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         render = Render(
             project=project,
             dataset=dataset,
@@ -159,7 +161,7 @@ class Trial:
 
 
 def try_layout(save: Layout) -> Trial:
-    with TemporaryDirectory() as work:
+    with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         folder = Path(work) / "sample"
         target = folder / "sample_dataset"
         samples = [add_render(path, target, save) for path in _write_samples(folder)]
