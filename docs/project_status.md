@@ -18,7 +18,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `save_project` | save in place or under a new name, never over another project |
 | `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
-| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; with `dataset` it saves through the dataset layout |
+| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
 | `list_profiles` | built-in and custom device profiles with their lenses |
 | `profile_from_photo` | custom lens from a jpeg's EXIF |
 | `save_profile` | custom lens from typed values |
@@ -54,6 +54,8 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Masks (ADR 0044):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json.
 
+**Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.
+
 **Datasets (ADR 0046):** `render_camera(dataset=...)` or `blab dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
 **Device profiles (ADR 0027):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values.
@@ -82,7 +84,7 @@ Focus order:
 |---|---|---|---|---|
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
-| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0048 | Masks, index and export done, extra ground truth not started |
+| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0049 | Done |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
