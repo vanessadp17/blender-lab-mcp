@@ -52,6 +52,9 @@ class Render(BaseModel):
     camera: dict[str, Any]
     target: dict[str, Any] | None
     all_labels: dict[str, int]
+    depth: Path | None = None
+    depth_unit_mm: float | None = None
+    normals: Path | None = None
 
 
 Layout = Callable[[Render, Path], object]
@@ -72,6 +75,9 @@ class PlainRender(BaseModel):
     objects: list[dict[str, Any]] = []
     camera: dict[str, Any]
     target: dict[str, Any] | None = None
+    depth: str | None = None
+    depth_unit_mm: float | None = None
+    normals: str | None = None
 
 
 def default_layout(render: Render, out: Path) -> None:
@@ -80,6 +86,8 @@ def default_layout(render: Render, out: Path) -> None:
         ("file_name", "images", render.image),
         ("mask_file_name", "masks", render.mask),
         ("object_mask_file_name", "object_masks", render.object_mask),
+        ("depth_file_name", "depth", render.depth),
+        ("normals_file_name", "normals", render.normals),
     ):
         row[key] = None
         if source is not None:
@@ -87,7 +95,7 @@ def default_layout(render: Render, out: Path) -> None:
             (out / folder).mkdir(exist_ok=True)
             shutil.copyfile(source, out / row[key])
     row["labels"] = None if render.labels is None else list(render.labels)
-    row |= render.model_dump(mode="json", include={"objects", "camera", "target"})
+    row |= render.model_dump(mode="json", include={"objects", "camera", "target", "depth_unit_mm"})
     _write_json(out / "labels.json", render.all_labels)
     with (out / "metadata.jsonl").open("a", encoding="utf-8") as file:
         file.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -127,6 +135,9 @@ def add_render(metadata: Path, target: Path, save: Layout) -> Render:
             camera=plain.camera,
             target=plain.target,
             all_labels=state.labels,
+            depth=metadata.with_name(plain.depth) if plain.depth else None,
+            depth_unit_mm=plain.depth_unit_mm,
+            normals=metadata.with_name(plain.normals) if plain.normals else None,
         )
         try:
             # stdout carries the mcp protocol
@@ -182,20 +193,39 @@ def _write_samples(folder: Path) -> list[Path]:
     for number, labels in enumerate((["chair", "table"], ["chair", "lamp"], []), 1):
         stem = f"{number:04d}"
         Image.new("RGB", size, (80 * number, 120, 160)).save(folder / f"{stem}.png")
-        render = {"image": f"{stem}.png", "camera": SAMPLE_CAMERA, "target": SAMPLE_TARGET}
+        render: dict[str, Any] = {
+            "image": f"{stem}.png",
+            "camera": SAMPLE_CAMERA,
+            "target": SAMPLE_TARGET,
+        }
         if labels:
             render |= {
                 "mask": f"{stem}_mask.png",
                 "object_mask": f"{stem}_objects.png",
                 "labels": {label: i for i, label in enumerate(labels, 1)},
                 "objects": [
-                    {"id": i, "name": f"{label} 1", "label": label, "parent_id": None}
+                    {
+                        "id": i,
+                        "name": f"{label} 1",
+                        "label": label,
+                        "parent_id": None,
+                        "full_box_px": [i, 0, i + 1, 1],
+                        "box_px": [i, 0, i + 1, 1],
+                    }
                     for i, label in enumerate(labels, 1)
                 ],
             }
             Image.frombytes("L", size, bytes([0, 1, 2])).save(folder / f"{stem}_mask.png")
             wide = bytes([0, 0, 1, 0, 2, 0])
             Image.frombytes("I;16", size, wide).save(folder / f"{stem}_objects.png")
+        if number == 1:
+            render |= {
+                "depth": f"{stem}_depth.png",
+                "depth_unit_mm": 0.5,
+                "normals": f"{stem}_normals.png",
+            }
+            Image.new("I;16", size, 6000).save(folder / render["depth"])
+            Image.new("RGB", size, (128, 128, 255)).save(folder / render["normals"])
         paths.append(folder / f"{stem}.json")
         _write_json(paths[-1], render)
     return paths
