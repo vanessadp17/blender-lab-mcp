@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_PREFIX = "BLAB_"
 
 # Blender resolves paths from its own working directory, so relative ones would end up elsewhere
-Folder = Annotated[Path, AfterValidator(lambda path: path.expanduser().absolute())]
+LocalPath = Annotated[Path, AfterValidator(lambda path: path.expanduser().absolute())]
 
 
 def config_path() -> Path:
@@ -42,11 +42,12 @@ def write_config(values: dict[str, Any]) -> Path:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX)
 
-    root: Folder = PROJECT_ROOT
-    assets_dir: Folder | None = None
-    out_dir: Folder = Field(default_factory=lambda: config_path().parent / "out")
-    profiles_dir: Folder | None = None
-    projects_dir: Folder = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
+    root: LocalPath = PROJECT_ROOT
+    assets_dir: LocalPath | None = None
+    out_dir: LocalPath = Field(default_factory=lambda: config_path().parent / "out")
+    profiles_dir: LocalPath | None = None
+    projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
+    layout_script: LocalPath | None = None
     blender_host: str = "localhost"
     blender_port: int = 9876
     blender_timeout: float = 30.0
