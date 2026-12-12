@@ -93,9 +93,9 @@ def test_the_index_is_rebuilt_and_skips_a_render_without_its_image(shop: Path) -
 
 
 def test_the_index_keeps_fields_it_does_not_know(shop: Path) -> None:
-    add_plain(shop, 1, engine="CYCLES", depth={"unit": "mm"})
+    add_plain(shop, 1, engine="CYCLES", weather={"sun": "low"})
     render = json.loads(build_index(shop)[0].read_text())["renders"][0]
-    assert (render["engine"], render["depth"]) == ("CYCLES", {"unit": "mm"})
+    assert (render["engine"], render["weather"]) == ("CYCLES", {"sun": "low"})
 
 
 @pytest.mark.parametrize("text", ["{broken", '{"camera": {}}'])
@@ -300,6 +300,11 @@ def test_export_refuses_a_bad_name_or_an_empty_project(shop: Path) -> None:
 
 def test_trying_a_layout_shows_the_render_and_the_files(tmp_path: Path) -> None:
     report = try_layout(default_layout)
+    assert report.sample.depth_unit_mm == 0.5
+    assert all("full_box_px" in o and "box_px" in o for o in report.sample.objects or [])
+    assert "depth/sample_dataset_img_1.png" in report.files
+    assert "normals/sample_dataset_img_1.png" in report.files
+    assert "depth/sample_dataset_img_2.png" not in report.files
     assert report.sample.name == "sample_dataset_img_1"
     assert report.sample.labels == {"chair": 1, "table": 2}
     assert "images/sample_dataset_img_1.png" in report.files
@@ -348,3 +353,31 @@ def test_a_render_without_masks_has_no_boxes_to_add(shop: Path) -> None:
     path = add_plain(shop, 1, object_mask=None, objects=[])
     add_visible_boxes(path)
     assert json.loads(path.read_text())["objects"] == []
+
+
+def add_with_depth(folder: Path, number: int) -> Path:
+    names = {kind: f"{number:04d}_{kind}.png" for kind in ("depth", "normals")}
+    path = add_plain(folder, number, depth_unit_mm=0.5, **names)
+    Image.new("I;16", SIZE).save(folder / names["depth"])
+    Image.new("RGB", SIZE).save(folder / names["normals"])
+    return path
+
+
+def test_depth_and_normals_reach_a_layout_without_masks(shop: Path) -> None:
+    render = add_render(add_with_depth(shop, 1), shop / "rooms", lambda _render, _out: None)
+    assert (render.depth, render.normals) == (shop / "0001_depth.png", shop / "0001_normals.png")
+    assert (render.depth_unit_mm, render.mask) == (0.5, None)
+
+
+def test_the_default_layout_saves_depth_and_normals(shop: Path) -> None:
+    target = shop / "rooms"
+    add_render(add_with_depth(shop, 1), target, default_layout)
+    add_render(add_plain(shop, 2), target, default_layout)
+    first, second = rows(target)
+    assert first["depth_file_name"] == "depth/shop_rooms_img_1.png"
+    assert first["normals_file_name"] == "normals/shop_rooms_img_1.png"
+    assert (target / first["depth_file_name"]).is_file()
+    assert (target / first["normals_file_name"]).is_file()
+    assert first["depth_unit_mm"] == 0.5
+    keys = ("depth_file_name", "normals_file_name", "depth_unit_mm")
+    assert [second[key] for key in keys] == [None] * 3
