@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 from typing import Annotated, Any
 
-from platformdirs import user_config_path
-from pydantic import AfterValidator, TypeAdapter, model_validator
+from platformdirs import user_config_path, user_documents_path
+from pydantic import AfterValidator, Field, TypeAdapter, model_validator
 from pydantic_settings import (
     BaseSettings,
     InitSettingsSource,
@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     assets_dir: Folder | None = None
     out_dir: Folder | None = None
     profiles_dir: Folder | None = None
+    projects_dir: Folder = Field(default_factory=lambda: user_documents_path() / "Blender Lab")
     blender_host: str = "localhost"
     blender_port: int = 9876
     blender_timeout: float = 30.0
