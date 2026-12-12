@@ -15,7 +15,7 @@ FRESH_SCENE = "import bpy\nbpy.ops.wm.read_homefile(use_factory_startup=True)\nr
 @pytest.fixture
 def server(blender_client: BlenderClient, tmp_path: Path) -> Iterator[FastMCP]:
     blender_client.execute(FRESH_SCENE)
-    yield create_server(Settings(root=tmp_path), blender_client)
+    yield create_server(Settings(), blender_client)
     blender_client.execute(FRESH_SCENE)
 
 

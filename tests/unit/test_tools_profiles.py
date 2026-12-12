@@ -39,7 +39,7 @@ def test_profile_from_photo_saves_a_custom_profile(tmp_path: Path) -> None:
         name="My phone",
     )
     assert not failed
-    saved = tmp_path / "assets" / "profiles" / "custom" / "my_phone.json"
+    saved = tmp_path / "assets" / "camera_profiles" / "custom" / "my_phone.json"
     assert data["path"] == str(saved)
     assert data["values"]["equivalent_focal_mm"] == 26
     assert json.loads(saved.read_text())["lenses"]["main"]["f_number"] == 1.6
@@ -50,7 +50,7 @@ def test_profile_from_photo_rejects_a_file_without_exif(tmp_path: Path) -> None:
     Image.new("RGB", (64, 48)).save(bare)
     failed, _ = call(server_for(1, tmp_path), "profile_from_photo", path=str(bare), profile="x")
     assert failed
-    assert not (tmp_path / "assets" / "profiles" / "custom").exists()
+    assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
 
 
 def test_save_profile_stores_typed_values(tmp_path: Path) -> None:
@@ -86,7 +86,7 @@ def test_save_profile_rejects_bad_values(args: dict[str, object], tmp_path: Path
     }
     failed, _ = call(server_for(1, tmp_path), "save_profile", **{**values, **args})
     assert failed
-    assert not (tmp_path / "assets" / "profiles" / "custom").exists()
+    assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
 
 
 def test_instructions_mention_profiles(tmp_path: Path) -> None:
