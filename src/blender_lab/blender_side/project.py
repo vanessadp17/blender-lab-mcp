@@ -14,6 +14,11 @@ def new_project(path: str, **_options: object) -> dict[str, Any]:
     return save_project(path)
 
 
+def open_project(path: str, **_options: object) -> dict[str, Any]:
+    bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+    return _identity()
+
+
 def save_project(path: str | None = None, **_options: object) -> dict[str, Any]:
     if path is None:
         bpy.ops.wm.save_mainfile()
