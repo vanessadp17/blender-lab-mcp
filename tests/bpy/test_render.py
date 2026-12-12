@@ -426,3 +426,48 @@ def test_normals_are_relative_to_a_turned_camera(tmp_path: Path) -> None:
     assert len(seen) == 3
     for face in expected:
         assert any(colour == pytest.approx(face, abs=1) for colour, _ in seen)
+
+
+def full_boxes(info: dict[str, Any]) -> dict[str, Any]:
+    return {entry["name"]: entry["full_box_px"] for entry in metadata(info)["objects"]}
+
+
+def test_a_full_box_also_covers_what_is_hidden_or_outside_the_image(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("crate", (1000, 1000, 1000), (0, 2500, 500), label="crate")
+    create_box("cut", (1000, 1000, 1000), (2000, 2500, 500), label="crate")
+    create_box("wall", (5000, 10, 1000), (0, 1000, 0))
+    # 46 px of focal length, so a metre is 23 px wide at 2 m and 15.3 px at 3 m
+    boxes = full_boxes(render(tmp_path, boxes=True))
+    assert boxes["crate"] == pytest.approx([20.5, 12.5, 43.5, 35.5], abs=0.02)
+    assert boxes["cut"] == pytest.approx([55, 12.5, 89.5, 35.5], abs=0.02)
+
+
+def test_a_full_box_covers_the_unlabelled_parts_only(tmp_path: Path) -> None:
+    look_along_y()
+    group: Any = bpy.data.objects.new("group", None)
+    group["label"] = "stand"
+    bpy.context.scene.collection.objects.link(group)
+    create_box("post", (1000, 1000, 1000), (0, 2500, 500), parent_name="group")
+    create_box("arm", (3000, 100, 100), (0, 2500, 900), parent_name="group", label="arm")
+    create_box("unused", (4000, 100, 100), (0, 2500, 900), parent_name="group")
+    bpy.data.objects["unused"].hide_render = True
+    boxes = full_boxes(render(tmp_path, boxes=True))
+    assert boxes["group"] == pytest.approx([20.5, 12.5, 43.5, 35.5], abs=0.02)
+    assert boxes["arm"][0] < 20
+
+
+def test_an_object_without_a_shape_or_partly_behind_the_camera_has_no_full_box(
+    tmp_path: Path,
+) -> None:
+    look_along_y()
+    empty: Any = bpy.data.objects.new("empty", None)
+    empty["label"] = "marker"
+    bpy.context.scene.collection.objects.link(empty)
+    create_box("floor", (4000, 4000, 10), (0, 1000, 0), label="floor")
+    assert full_boxes(render(tmp_path, boxes=True)) == {"empty": None, "floor": None}
+
+
+def test_boxes_are_left_out_unless_asked_for(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    assert all(o.keys().isdisjoint({"full_box_px"}) for o in metadata(render(tmp_path))["objects"])
