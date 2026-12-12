@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab.projects import load_manifest, record_save
+from syren.projects import load_manifest, record_save
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from blender_lab.profiles import lens_from_exif
+from syren.profiles import lens_from_exif
 
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386

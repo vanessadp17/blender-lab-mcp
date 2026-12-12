@@ -3,10 +3,10 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.tools import Mm, asset_file, check_close
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 create_object builds a box, cylinder, sphere or plane at true size from millimetres, with its
@@ -23,7 +23,7 @@ pass expected_size_mm to fail when the size read back is more than 1 % off."""
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1)]
-MODULE = "blender_lab.blender_side.objects"
+MODULE = "syren.blender_side.objects"
 FULL_TURN = 360.0
 ANGLE_TOL_DEG = 1e-3
 

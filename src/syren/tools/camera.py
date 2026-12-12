@@ -3,10 +3,10 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from blender_lab import profiles
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.tools import Mm, Pct, Px, check_close
+from syren import profiles
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.tools import Mm, Pct, Px, check_close
 
 INSTRUCTIONS = """\
 create_camera adds a camera with real optics (focal length and sensor width in millimetres) and
@@ -98,7 +98,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
             extra["focus_mm"] = focus_mm
         aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
         code = build_call(
-            "blender_lab.blender_side.camera",
+            "syren.blender_side.camera",
             "create_camera",
             name=name,
             location_mm=tuple(location_mm),

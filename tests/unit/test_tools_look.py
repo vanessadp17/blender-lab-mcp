@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab.tools.look import linear_to_hex, srgb_to_linear
+from syren.tools.look import linear_to_hex, srgb_to_linear
 from tests.mcp_helpers import call, server_for
 from tests.unit.fake_blender import FakeBlender, ok
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab import config, profiles
+from syren import config, profiles
 
 TIERS = ("unit", "bpy", "integration", "live")
 

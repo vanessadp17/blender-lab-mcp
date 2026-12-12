@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab import __version__
+from syren import __version__
 from tests.mcp_helpers import call, server_for
 from tests.unit.fake_blender import FakeBlender, error, ok
 

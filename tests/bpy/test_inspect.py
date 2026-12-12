@@ -3,9 +3,9 @@ import math
 import bpy
 import pytest
 
-from blender_lab.blender_side.camera import create_camera
-from blender_lab.blender_side.inspect import get_object, list_cameras, list_objects
-from blender_lab.blender_side.objects import create_box, create_cylinder
+from syren.blender_side.camera import create_camera
+from syren.blender_side.inspect import get_object, list_cameras, list_objects
+from syren.blender_side.objects import create_box, create_cylinder
 
 TABLE_MM = (1500, 800, 750)
 PHONE = {"focal_length_mm": 5.96, "sensor_width_mm": 7.935, "resolution_px": (5712, 4284)}

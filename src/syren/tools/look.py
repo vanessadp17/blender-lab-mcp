@@ -6,10 +6,10 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.tools import Mm, asset_file, check_close
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.tools import Mm, asset_file, check_close
 
 INSTRUCTIONS = """\
 set_material colours a mesh object with one base colour given as sRGB hex, such as #C0392B, or
@@ -26,7 +26,7 @@ Finite = Annotated[float, Field(allow_inf_nan=False)]
 Point = tuple[float, float, float]
 DOWN = (0.0, 0.0, -1.0)
 AREA_SIZE_MM = 1000.0
-MODULE = "blender_lab.blender_side.look"
+MODULE = "syren.blender_side.look"
 BYTE = 255
 SRGB_KNEE = 0.04045
 LINEAR_KNEE = 0.0031308

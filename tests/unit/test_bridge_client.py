@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from blender_lab.bridge.client import BlenderClient, BlenderError, BlenderUnavailable
+from syren.bridge.client import BlenderClient, BlenderError, BlenderUnavailable
 from tests.unit.fake_blender import FakeBlender, error, ok
 
 

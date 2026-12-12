@@ -7,13 +7,13 @@ from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.dataset import Layout, add_render, add_visible_boxes, load_layout
-from blender_lab.formats import FORMATS, ImageFormat, format_settings
-from blender_lab.projects import check_name
-from blender_lab.tools import Px
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.dataset import Layout, add_render, add_visible_boxes, load_layout
+from syren.formats import FORMATS, ImageFormat, format_settings
+from syren.projects import check_name
+from syren.tools import Px
 
 INSTRUCTIONS = """\
 render_camera renders through a camera and saves the image under out/<project>/ as a numbered
@@ -113,7 +113,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
 
         def render(out_dir: Path) -> dict[str, Any]:
             code = build_call(
-                "blender_lab.blender_side.render",
+                "syren.blender_side.render",
                 "render_image",
                 out_dir=str(out_dir),
                 file_format=spec.blender_format,

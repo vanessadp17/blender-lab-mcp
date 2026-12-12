@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from platformdirs import user_documents_path
 
-from blender_lab.config import Settings, config_path, read_config, write_config
+from syren.config import Settings, config_path, read_config, write_config
 
 
 @pytest.fixture(autouse=True)

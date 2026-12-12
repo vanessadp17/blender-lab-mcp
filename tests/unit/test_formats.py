@@ -1,6 +1,6 @@
 import pytest
 
-from blender_lab.formats import FORMATS, ImageFormat, format_settings
+from syren.formats import FORMATS, ImageFormat, format_settings
 
 
 def test_every_format_has_a_table_row() -> None:

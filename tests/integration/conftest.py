@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab.bridge.client import BlenderClient, BlenderUnavailable
+from syren.bridge.client import BlenderClient, BlenderUnavailable
 
 MAC_BINARY = Path("/Applications/Blender.app/Contents/MacOS/Blender")
 

@@ -6,8 +6,8 @@ import bpy
 import pytest
 from PIL import Image
 
-from blender_lab.blender_side.look import add_light, set_material
-from blender_lab.blender_side.objects import create_box
+from syren.blender_side.look import add_light, set_material
+from syren.blender_side.objects import create_box
 
 RED = (0.8, 0.05, 0.02)
 

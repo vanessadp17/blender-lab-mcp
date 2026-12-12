@@ -3,7 +3,7 @@ import socket
 from dataclasses import dataclass
 from typing import Any, Self
 
-from blender_lab.config import Settings
+from syren.config import Settings
 
 
 class BridgeError(Exception):

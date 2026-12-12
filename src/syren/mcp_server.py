@@ -1,8 +1,8 @@
 from mcp.server.fastmcp import FastMCP
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.config import Settings
-from blender_lab.tools import basic, camera, inspect, look, objects, profiles, project, render
+from syren.bridge.client import BlenderClient
+from syren.config import Settings
+from syren.tools import basic, camera, inspect, look, objects, profiles, project, render
 
 INTRO = """\
 Blender Lab builds true-scale scenes in a running Blender and renders them."""
