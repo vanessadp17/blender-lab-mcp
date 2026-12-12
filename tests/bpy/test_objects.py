@@ -8,6 +8,7 @@ import pytest
 from blender_lab.blender_side.objects import (
     create_box,
     create_cylinder,
+    delete_object,
     move_object,
     rotate_object,
 )
@@ -205,3 +206,65 @@ def test_edits_read_millimetres_at_millimetre_scene_units() -> None:
 def test_editing_an_unknown_object_is_an_error(edit: Callable[..., dict[str, Any]]) -> None:
     with pytest.raises(ValueError, match="'ghost' does not exist"):
         edit("ghost", (0, 0, 0))
+
+
+def _world(name: str) -> tuple[float, ...]:
+    return bpy.data.objects[name].matrix_world.translation.to_tuple()
+
+
+def test_deleting_a_parent_keeps_its_children_where_they_are() -> None:
+    _table_with_leg()
+    create_box("leg2", (50, 50, 720), (-700, 375, 0), parent_name="top")
+    rotate_object("top", (0, 0, 30))
+    before = {name: _world(name) for name in ("leg", "leg2")}
+    result = delete_object("top")
+    assert result == {"deleted": ["top"], "kept": ["leg", "leg2"]}
+    assert "top" not in bpy.data.objects
+    for name, location in before.items():
+        assert bpy.data.objects[name].parent is None
+        assert _world(name) == pytest.approx(location, abs=1e-6)
+    assert math.degrees(bpy.data.objects["leg"].matrix_world.to_euler("XYZ").z) == pytest.approx(30)
+
+
+def test_deleting_with_children_removes_every_descendant() -> None:
+    _table_with_leg()
+    create_box("foot", (60, 60, 10), (700, 375, 0), parent_name="leg")
+    create_box("chair", (450, 500, 450), (0, -800, 0))
+    result = delete_object("top", with_children=True)
+    assert result == {"deleted": ["foot", "leg", "top"], "kept": []}
+    assert [obj.name for obj in bpy.context.scene.objects] == ["chair"]
+
+
+def test_deleting_a_middle_object_keeps_only_its_own_children() -> None:
+    _table_with_leg()
+    create_box("foot", (60, 60, 10), (700, 375, 0), parent_name="leg")
+    assert delete_object("leg") == {"deleted": ["leg"], "kept": ["foot"]}
+    assert bpy.data.objects["foot"].parent is None
+    assert "top" in bpy.data.objects
+
+
+def test_deleting_removes_mesh_data_left_without_users() -> None:
+    create_box("table", TABLE_MM, (0, 0, 0))
+    delete_object("table")
+    assert "table" not in bpy.data.meshes
+
+
+def test_deleting_keeps_mesh_data_another_object_still_uses() -> None:
+    create_box("table", TABLE_MM, (0, 0, 0))
+    copy = bpy.data.objects.new("copy", bpy.data.objects["table"].data)
+    bpy.context.scene.collection.objects.link(copy)
+    delete_object("table")
+    assert "table" in bpy.data.meshes
+    assert copy.data is bpy.data.meshes["table"]
+
+
+def test_deleting_a_camera_removes_its_camera_data() -> None:
+    camera = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    bpy.context.scene.collection.objects.link(camera)
+    assert delete_object("cam") == {"deleted": ["cam"], "kept": []}
+    assert "cam" not in bpy.data.cameras
+
+
+def test_deleting_an_unknown_object_is_an_error() -> None:
+    with pytest.raises(ValueError, match="'ghost' does not exist"):
+        delete_object("ghost")
