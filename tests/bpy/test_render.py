@@ -13,6 +13,7 @@ from blender_lab.blender_side import render as render_module
 from blender_lab.blender_side.camera import create_camera
 from blender_lab.blender_side.objects import create_box
 from blender_lab.blender_side.render import render_image
+from blender_lab.dataset import try_layout
 
 SIZE = (64, 48)
 
@@ -365,3 +366,12 @@ def test_a_mask_left_behind_is_never_overwritten(tmp_path: Path, name: str) -> N
     folder.mkdir()
     (folder / name).write_bytes(b"x")
     assert render(tmp_path)["number"] == 8
+
+
+def test_the_samples_for_layout_scripts_look_like_real_renders(tmp_path: Path) -> None:
+    meta = metadata(render(tmp_path))
+    sample = try_layout(lambda _render, _out: None).sample
+    assert sample.camera.keys() == meta["camera"].keys()
+    assert sample.camera["intrinsics_px"].keys() == meta["camera"]["intrinsics_px"].keys()
+    assert sample.target is not None
+    assert sample.target.keys() == meta["target"].keys()
