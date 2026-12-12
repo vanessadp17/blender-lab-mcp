@@ -41,6 +41,8 @@ Projects are kept apart from renders, each in its own folder with a small manife
 
     uv run blab config set projects_dir D:/Scenes
 
+Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
+
 ## Datasets
 
 Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:
@@ -116,7 +118,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 
 ## Directories
 
-- `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
+- `src/blender_lab/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
 - `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
