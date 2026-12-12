@@ -23,6 +23,7 @@ def render_image(
     device: str,
     camera_name: str | None = None,
     depth: bool = False,
+    normals: bool = False,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -40,6 +41,7 @@ def render_image(
         files = {
             **_write_masks(scene, image_path, labels, numbers),
             "depth": _write_depth(scene, image_path) if depth else None,
+            "normals": _write_normals(scene, image_path) if normals else None,
         }
     finally:
         _restore(scene, saved)
@@ -144,6 +146,27 @@ def _write_depth(scene: Any, image_path: Path) -> Path:
     return path
 
 
+def _write_normals(scene: Any, image_path: Path) -> Path:
+    path = _beside(image_path, "normals")
+    axes = scene.camera.matrix_world.normalized().col
+    with _exact_scene(scene) as (exact, tree, layers):
+        exact.view_layers[0].use_pass_normal = True
+        turned = tree.nodes.new("ShaderNodeCombineXYZ")
+        for index in range(3):
+            along = tree.nodes.new("ShaderNodeVectorMath")
+            along.operation = "DOT_PRODUCT"
+            tree.links.new(layers.outputs["Normal"], along.inputs[0])
+            along.inputs[1].default_value = axes[index][:3]
+            tree.links.new(along.outputs["Value"], turned.inputs[index])
+        colour = tree.nodes.new("ShaderNodeVectorMath")
+        colour.operation = "MULTIPLY_ADD"
+        tree.links.new(turned.outputs[0], colour.inputs[0])
+        colour.inputs[1].default_value = colour.inputs[2].default_value = (0.5, 0.5, 0.5)
+        _connect_output(tree, colour.outputs[0])
+        _render_png(exact, path, "RGB", 8)
+    return path
+
+
 def _beside(image_path: Path, kind: str) -> Path:
     return image_path.with_name(f"{image_path.stem}_{kind}.png")
 
@@ -216,7 +239,7 @@ def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
-    used = (re.fullmatch(r"(\d{4,})(?:_mask|_objects|_depth)?", p.stem) for p in folder.iterdir())
+    used = (re.fullmatch(r"(\d{4,})(?:_[a-z]+)?", p.stem) for p in folder.iterdir())
     number = max((int(match[1]) for match in used if match), default=0) + 1
     return project, folder / f"{number:04d}{extension}", number
 

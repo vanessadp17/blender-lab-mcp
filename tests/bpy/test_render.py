@@ -344,13 +344,14 @@ def test_rendering_ground_truth_leaves_the_scene_as_it_was(tmp_path: Path) -> No
     two_chairs_and_a_bin()
     bpy.data.objects["bin"].pass_index = 7
     scene = bpy.context.scene
-    render(tmp_path, depth=True)
+    render(tmp_path, depth=True, normals=True)
     assert bpy.data.objects["bin"].pass_index == 7
     assert bpy.data.objects["chair a"].pass_index == 0
     assert list(bpy.data.scenes) == [scene]
     assert len(bpy.data.node_groups) == 0
     assert not scene.view_layers[0].use_pass_object_index
     assert not scene.view_layers[0].use_pass_z
+    assert not scene.view_layers[0].use_pass_normal
 
 
 def test_a_scene_without_labels_writes_only_the_image_and_its_json(tmp_path: Path) -> None:
@@ -359,14 +360,15 @@ def test_a_scene_without_labels_writes_only_the_image_and_its_json(tmp_path: Pat
     meta = metadata(info)
     assert (meta["mask"], meta["object_mask"]) == (None, None)
     assert (info["depth_path"], meta["depth"], meta["depth_unit_mm"]) == (None, None, None)
+    assert (info["normals_path"], meta["normals"]) == (None, None)
     assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
 
 
-@pytest.mark.parametrize("name", ["0007_mask.png", "0007_objects.png", "0007_depth.png"])
-def test_a_file_left_behind_is_never_overwritten(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize("kind", ["mask", "objects", "depth", "normals"])
+def test_a_file_left_behind_is_never_overwritten(tmp_path: Path, kind: str) -> None:
     folder = tmp_path / "untitled"
     folder.mkdir()
-    (folder / name).write_bytes(b"x")
+    (folder / f"0007_{kind}.png").write_bytes(b"x")
     assert render(tmp_path)["number"] == 8
 
 
@@ -406,3 +408,21 @@ def test_depth_is_zero_without_a_surface_or_beyond_the_limit(tmp_path: Path) -> 
     create_box("last", (8000, 100, 60000), (-5000, 32767.4 + 50, -30000))
     create_box("too far", (8000, 100, 60000), (5000, 32768.1 + 50, -30000))
     assert set(depth_values(render(tmp_path, depth=True))) == {0, 65535}
+
+
+def test_normals_are_relative_to_a_turned_camera(tmp_path: Path) -> None:
+    create_camera("corner", (2500, -3500, 2600), 6.9, 9.6, SIZE, target_name="table")
+    info = render(tmp_path, normals=True)
+    assert Path(info["normals_path"]).name == metadata(info)["normals"] == "0001_normals.png"
+    matrix: Any = bpy.data.objects["corner"].matrix_world
+    axes = [Vector(column[:3]) for column in matrix.col[:3]]
+    faces = [Vector(face) for face in ((0, -1, 0), (1, 0, 0), (0, 0, 1))]
+    expected = [tuple(127.5 * (face.dot(axis) + 1) for axis in axes) for face in faces]
+    with Image.open(info["normals_path"]) as image:
+        assert (image.size, image.mode) == (SIZE, "RGB")
+        data = image.tobytes()
+    (background, _), *seen = Counter(zip(*[iter(data)] * 3, strict=True)).most_common()
+    assert background == (128, 128, 128)
+    assert len(seen) == 3
+    for face in expected:
+        assert any(colour == pytest.approx(face, abs=1) for colour, _ in seen)
