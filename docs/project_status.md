@@ -27,7 +27,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **CLI (`blab`):** `serve`, `version` and `config set`, `unset`, `show`. No command runs a render or a scene without an AI client.
 
-**Configuration:** a user config file (ADR 0041), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
 **Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Blender Lab`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
 
