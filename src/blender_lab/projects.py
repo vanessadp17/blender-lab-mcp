@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -5,6 +6,8 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 MANIFEST = "manifest.json"
+NAME = re.compile(r"[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*")
+MAX_NAME = 64
 
 
 class Manifest(BaseModel):
@@ -16,6 +19,14 @@ class Manifest(BaseModel):
     units: Literal["mm"] = "mm"
     blender_version: str
     default_profile: str | None = None
+
+
+def check_name(kind: str, name: str) -> None:
+    if len(name) > MAX_NAME or not NAME.fullmatch(name):
+        raise ValueError(
+            f"{kind} name {name!r} must be letters, digits, dashes, underscores and single "
+            f"spaces, at most {MAX_NAME} characters"
+        )
 
 
 def load_manifest(blend: Path) -> Manifest | None:
