@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 
 import pytest
 
-from blender_lab.config import Settings
+from blender_lab.config import Settings, config_path, read_config, write_config
 
 
 @pytest.fixture(autouse=True)
@@ -52,3 +53,49 @@ def test_profiles_follow_a_moved_assets_dir(
 ) -> None:
     monkeypatch.setenv("BLAB_ASSETS_DIR", str(tmp_path / "inputs"))
     assert Settings().profiles_dir == tmp_path / "inputs" / "profiles"
+
+
+def test_the_config_file_is_in_the_users_config_folder() -> None:
+    path = config_path()
+    assert path.is_absolute()
+    assert path.parts[-2:] == ("blender-lab", "config.json")
+
+
+def test_the_config_file_overrides_defaults(config_file: Path) -> None:
+    write_config({"blender_port": 4321})
+    assert config_file.is_file()
+    assert Settings().blender_port == 4321
+
+
+def test_environment_and_arguments_override_the_config_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_config({"blender_port": 4321})
+    monkeypatch.setenv("BLAB_BLENDER_PORT", "1234")
+    assert Settings().blender_port == 1234
+    assert Settings(blender_port=99).blender_port == 99
+
+
+def test_a_missing_config_file_is_empty() -> None:
+    assert read_config() == {}
+
+
+@pytest.mark.parametrize("text", ["{broken", "[]"])
+def test_an_unreadable_config_file_is_named_in_the_error(config_file: Path, text: str) -> None:
+    config_file.parent.mkdir()
+    config_file.write_text(text)
+    with pytest.raises(ValueError, match=r"config\.json"):
+        Settings()
+
+
+def test_the_config_file_keeps_non_ascii_paths(config_file: Path) -> None:
+    write_config({"out_dir": "/sc\U000000e8nes"})
+    assert json.loads(config_file.read_text(encoding="utf-8")) == {"out_dir": "/sc\U000000e8nes"}
+    assert Settings().out_dir == Path("/sc\U000000e8nes").absolute()
+
+
+def test_folders_are_expanded_and_absolute(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(out_dir=Path("renders"), assets_dir=Path("~/inputs"))
+    assert settings.out_dir == tmp_path / "renders"
+    assert settings.assets_dir == Path.home() / "inputs"
