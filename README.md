@@ -132,3 +132,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
     uv run pytest -m live              # needs a running GUI Blender
 
 Contributing rules are in CONTRIBUTING.md.
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `vendor/` is by its own authors, under the same licence.
