@@ -1,5 +1,5 @@
 name: setup-env
-description: Install uv, Python 3.13 and the locked project environment
+description: Install uv, Python (3.13 unless UV_PYTHON is set) and the locked project environment
 inputs:
   groups:
     description: Extra dependency groups as uv flags, for example "--group bpy"

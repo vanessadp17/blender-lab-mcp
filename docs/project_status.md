@@ -38,7 +38,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 **Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates). `main` is at v0.3.0; `dev` has only documentation and CI changes since.
 
 **Project foundation (ADRs 0001 to 0019)**
-- uv environment on Python 3.13, ruff, basedpyright, four pytest tiers (unit, bpy, integration, live), pre-commit and pre-push hooks.
+- uv environment on Python 3.13, unit tests on 3.11 to 3.14, ruff, basedpyright, four pytest tiers (unit, bpy, integration, live), pre-commit and pre-push hooks.
 - Git workflow: Angular commits, dev to main releases with semver and a generated changelog, worktrees for parallel work, ADR tracking with `scripts.adr`.
 - Repository checks: `scripts.check_conventions`, `scripts.check_text`, `scripts.release`.
 - Reusable CI workflows, Dependabot through dev, branch rulesets for dev and main.

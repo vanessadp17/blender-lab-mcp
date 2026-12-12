@@ -20,6 +20,8 @@ jobs:
     with:
       tier: unit
       parallel: true
+  python:
+    uses: ./.github/workflows/_python.yml
   bpy:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     uses: ./.github/workflows/_test.yml

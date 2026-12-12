@@ -1,0 +1,16 @@
+name: python
+on: workflow_call
+jobs:
+  unit:
+    name: unit ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-env
+      - run: uv run pytest -m unit -n auto
