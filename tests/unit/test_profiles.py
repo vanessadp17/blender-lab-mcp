@@ -5,7 +5,7 @@ from typing import Any
 import pydantic
 import pytest
 
-from blender_lab.profiles import (
+from syren.profiles import (
     Lens,
     Profile,
     equivalent_focal_mm,

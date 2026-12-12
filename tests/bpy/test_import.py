@@ -4,7 +4,7 @@ from typing import Any
 import bpy
 import pytest
 
-from blender_lab.blender_side.objects import import_model
+from syren.blender_side.objects import import_model
 from tests.model_files import (
     BOX_MM,
     write_box_glb,

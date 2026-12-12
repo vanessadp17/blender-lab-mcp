@@ -4,16 +4,16 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from blender_lab.bridge.client import BlenderClient, BlenderError
-from blender_lab.bridge.snippets import build_call
-from blender_lab.config import Settings
-from blender_lab.mcp_server import create_server
+from syren.bridge.client import BlenderClient, BlenderError
+from syren.bridge.snippets import build_call
+from syren.config import Settings
+from syren.mcp_server import create_server
 from tests.mcp_helpers import call, write_phone
 from tests.model_files import BOX_MM, write_box_glb, write_box_gltf, write_box_obj
 
 
 def test_probe_runs_in_real_blender(blender_client: BlenderClient) -> None:
-    outcome = blender_client.execute(build_call("blender_lab.blender_side.probe", "probe"))
+    outcome = blender_client.execute(build_call("syren.blender_side.probe", "probe"))
     assert outcome.result["blender_version"].startswith("5.3")
 
 

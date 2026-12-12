@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
-from blender_lab import __version__, cli
-from blender_lab.cli import app
-from blender_lab.config import Settings
+from syren import __version__, cli
+from syren.cli import app
+from syren.config import Settings
 from tests.unit.fake_blender import FakeBlender, ok
 
 runner = CliRunner()

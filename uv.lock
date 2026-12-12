@@ -55,61 +55,6 @@ wheels = [
 ]
 
 [[package]]
-name = "blender-lab"
-version = "0.4.0"
-source = { editable = "." }
-dependencies = [
-    { name = "mcp" },
-    { name = "pillow" },
-    { name = "platformdirs" },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "typer" },
-]
-
-[package.dev-dependencies]
-bpy = [
-    { name = "bpy" },
-]
-dev = [
-    { name = "basedpyright" },
-    { name = "diff-cover" },
-    { name = "fake-bpy-module" },
-    { name = "lizard" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-split" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "mcp", specifier = ">=1.2,<2" },
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "platformdirs", specifier = ">=4" },
-    { name = "pydantic", specifier = ">=2.10,<3" },
-    { name = "pydantic-settings", specifier = ">=2.6,<3" },
-    { name = "typer", specifier = ">=0.15" },
-]
-
-[package.metadata.requires-dev]
-bpy = [{ name = "bpy", specifier = "==5.3.*" }]
-dev = [
-    { name = "basedpyright" },
-    { name = "diff-cover", specifier = ">=12.0.0" },
-    { name = "fake-bpy-module" },
-    { name = "lizard", specifier = ">=1.26.1" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-split" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[[package]]
 name = "bpy"
 version = "5.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1055,6 +1000,61 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
+]
+
+[[package]]
+name = "syren"
+version = "0.4.0"
+source = { editable = "." }
+dependencies = [
+    { name = "mcp" },
+    { name = "pillow" },
+    { name = "platformdirs" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "typer" },
+]
+
+[package.dev-dependencies]
+bpy = [
+    { name = "bpy" },
+]
+dev = [
+    { name = "basedpyright" },
+    { name = "diff-cover" },
+    { name = "fake-bpy-module" },
+    { name = "lizard" },
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-split" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mcp", specifier = ">=1.2,<2" },
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "platformdirs", specifier = ">=4" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
+    { name = "pydantic-settings", specifier = ">=2.6,<3" },
+    { name = "typer", specifier = ">=0.15" },
+]
+
+[package.metadata.requires-dev]
+bpy = [{ name = "bpy", specifier = "==5.3.*" }]
+dev = [
+    { name = "basedpyright" },
+    { name = "diff-cover", specifier = ">=12.0.0" },
+    { name = "fake-bpy-module" },
+    { name = "lizard", specifier = ">=1.26.1" },
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-split" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
 ]
 
 [[package]]

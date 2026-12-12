@@ -114,13 +114,13 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |
 
-`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `blender_lab.dataset` in your function.
+`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `syren.dataset` in your function.
 
 ## Directories
 
-- `src/blender_lab/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
+- `src/syren/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
 - `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
-- `src/blender_lab/` the package
+- `src/syren/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers
 

@@ -1,3 +1,3 @@
 from importlib.metadata import version
 
-__version__ = version("blender-lab")
+__version__ = version("syren")

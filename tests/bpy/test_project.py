@@ -4,8 +4,8 @@ from typing import Any
 import bpy
 import pytest
 
-from blender_lab.blender_side.objects import create_box
-from blender_lab.blender_side.project import (
+from syren.blender_side.objects import create_box
+from syren.blender_side.project import (
     current_project,
     new_project,
     open_project,

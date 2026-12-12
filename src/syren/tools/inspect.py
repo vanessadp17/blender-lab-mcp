@@ -3,8 +3,8 @@ from typing import Annotated, Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from blender_lab.bridge.client import BlenderClient
-from blender_lab.bridge.snippets import build_call
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
 
 INSTRUCTIONS = """\
 list_objects names every object in the scene with its type, parent and label. get_object reads
@@ -12,7 +12,7 @@ one object's size, world position and rotation back in millimetres and degrees, 
 at any time. list_cameras shows every camera with its optics, pose, profile and aim, and which one
 is the scene camera."""
 
-MODULE = "blender_lab.blender_side.inspect"
+MODULE = "syren.blender_side.inspect"
 
 
 def register(server: FastMCP, client: BlenderClient) -> None:
