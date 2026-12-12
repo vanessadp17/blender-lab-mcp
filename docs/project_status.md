@@ -80,7 +80,7 @@ Focus order:
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026 | Not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
-| Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0042, 0043 | In review |
+| Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
