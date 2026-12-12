@@ -6,13 +6,16 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 ## Current surface
 
-**MCP tools (9, official `mcp` SDK, stdio)**
+**MCP tools (official `mcp` SDK, stdio)**
 
 | Tool | Purpose |
 |---|---|
 | `ping` | server version and the assets and output directories |
 | `blender_status` | connection check, Blender version, scene units |
 | `execute_blender_code` | run arbitrary Python in Blender, returns `result`, stdout, stderr |
+| `new_project` | empty project in its own folder, asks before leaving the open scene |
+| `open_project` | project by name or any `.blend` by path, scripts in the file do not run |
+| `save_project` | save in place or under a new name, never over another project |
 | `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
 | `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json |
@@ -22,11 +25,11 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
 
-**CLI (`blab`):** `serve` and `version` only. No command runs a render or a scene without an AI client.
+**CLI (`blab`):** `serve`, `version` and `config set`, `unset`, `show`. No command runs a render or a scene without an AI client.
 
-**Configuration:** environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+**Configuration:** a user config file (ADR 0041), overridden by environment variables with the `BLAB_` prefix: `ROOT`, `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
-**Projects:** a project is the name of the open `.blend` file (or `untitled`). Renders go to `out/<project>/NNNN.<ext>` with a json beside each. Nothing else in the server knows about projects.
+**Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Blender Lab`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
 
 **Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries) and `config`.
 
@@ -77,7 +80,7 @@ Focus order:
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026 | Not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
-| Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026 | Not started |
+| Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0042, 0043 | In review |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
