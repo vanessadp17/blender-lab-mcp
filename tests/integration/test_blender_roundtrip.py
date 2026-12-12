@@ -180,3 +180,16 @@ def test_render_through_a_device_profile_records_it(
     meta = json.loads(Path(render["metadata_path"]).read_text())
     assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone", "main")
     assert meta["camera"]["f_number"] == pytest.approx(1.6)
+
+
+def test_get_object_reads_back_what_create_object_built(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, created = call(
+        server, "create_object", name="desk", size_mm=[1500, 800, 750], location_mm=[200, -100, 0]
+    )
+    assert not failed
+    failed, read = call(server, "get_object", name=created["name"])
+    assert not failed
+    assert read["dimensions_mm"] == pytest.approx(created["dimensions_mm"])
+    assert read["location_mm"] == pytest.approx(created["location_mm"])
+    assert read["rotation_deg"] == pytest.approx([0, 0, 0])
