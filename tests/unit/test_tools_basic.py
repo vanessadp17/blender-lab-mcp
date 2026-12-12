@@ -71,6 +71,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "delete_object",
         "clear_scene",
         "set_material",
+        "add_light",
     ],
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:

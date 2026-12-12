@@ -77,3 +77,141 @@ def test_set_material_rejects_an_empty_name(tmp_path: Path) -> None:
 def test_instructions_describe_set_material(tmp_path: Path) -> None:
     instructions = server_for(1, tmp_path).instructions or ""
     assert "set_material" in instructions
+
+
+WARM_LINEAR = list(srgb_to_linear("#FFD8A8"))
+
+
+def lit(**changes: object) -> dict[str, object]:
+    reply: dict[str, object] = {
+        "name": "key",
+        "kind": "area",
+        "energy": 200.0,
+        "color_linear": [1.0, 1.0, 1.0],
+        "location_mm": [0.0, 0.0, 2500.0],
+        "size_mm": 1000.0,
+        "direction": [0.0, 0.0, -1.0],
+        "target_mm": None,
+    }
+    return reply | changes
+
+
+AREA: dict[str, object] = {
+    "name": "key",
+    "kind": "area",
+    "location_mm": [0, 0, 2500],
+    "power_w": 200,
+}
+
+
+def test_add_light_sends_power_and_the_default_area_size(tmp_path: Path) -> None:
+    with FakeBlender(ok(lit())) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "add_light", **AREA)
+    assert not failed
+    assert data["color"] == "#FFFFFF"
+    code = fake.requests[0]["code"]
+    assert "def add_light" in code
+    assert "'energy': 200.0" in code
+    assert "'size_mm': 1000.0" in code
+    assert "'kind': 'area'" in code
+
+
+def test_add_light_sends_a_sun_irradiance_as_energy(tmp_path: Path) -> None:
+    reply = lit(kind="sun", energy=1000.0, size_mm=None, location_mm=[0.0, 0.0, 0.0])
+    with FakeBlender(ok(reply)) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path),
+            "add_light",
+            name="sun",
+            kind="sun",
+            irradiance_w_m2=1000,
+        )
+    assert not failed
+    code = fake.requests[0]["code"]
+    assert "'energy': 1000.0" in code
+    assert "'size_mm':" not in code
+
+
+def test_add_light_sends_a_colour_as_linear(tmp_path: Path) -> None:
+    with FakeBlender(ok(lit(color_linear=WARM_LINEAR))) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "add_light", **AREA, color="#ffd8a8")
+    assert not failed
+    assert data["color"] == "#FFD8A8"
+    assert f"'color_linear': ({WARM_LINEAR[0]!r}," in fake.requests[0]["code"]
+
+
+def test_add_light_aims_at_a_point_and_checks_the_direction(tmp_path: Path) -> None:
+    reply = lit(direction=[0.6, 0.0, -0.8], target_mm=[1500.0, 0.0, 500.0])
+    with FakeBlender(ok(reply)) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "add_light", **AREA, look_at_mm=[1500, 0, 500]
+        )
+    assert not failed
+    assert "'look_at_mm': (1500.0, 0.0, 500.0)" in fake.requests[0]["code"]
+
+
+def test_add_light_aims_at_an_object_and_checks_the_direction(tmp_path: Path) -> None:
+    reply = lit(direction=[0.0, -0.6, -0.8], target_mm=[0.0, -1500.0, 500.0])
+    with FakeBlender(ok(reply)) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "add_light", **AREA, target_name="crate")
+    assert not failed
+    assert "'target_name': 'crate'" in fake.requests[0]["code"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"kind": "sun", "power_w": 200},
+        {"kind": "sun", "power_w": None},
+        {"kind": "point", "irradiance_w_m2": 5},
+        {"kind": "area", "power_w": None},
+        {"power_w": 0},
+        {"kind": "point", "size_mm": 300},
+        {"kind": "sun", "power_w": None, "irradiance_w_m2": 5, "size_mm": 300},
+        {"kind": "point", "look_at_mm": [0, 0, 0]},
+        {"kind": "point", "target_name": "crate"},
+        {"look_at_mm": [0, 0, 0], "target_name": "crate"},
+        {"look_at_mm": [0, 0, 2500]},
+        {"kind": "spot"},
+        {"color": "warm"},
+        {"name": ""},
+    ],
+)
+def test_add_light_rejects_bad_arguments_before_calling_blender(
+    changes: dict[str, object], tmp_path: Path
+) -> None:
+    arguments = {key: value for key, value in (AREA | changes).items() if value is not None}
+    with FakeBlender(ok(lit())) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "add_light", **arguments)
+    assert failed
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "aim"),
+    [
+        (lit(energy=2.0), {}),
+        (lit(location_mm=[0.0, 0.0, 2.5]), {}),
+        (lit(size_mm=1.0), {}),
+        (lit(color_linear=[1.0, 0.0, 0.0]), {}),
+        (lit(direction=[0.0, 0.0, 1.0]), {}),
+        (lit(direction=[0.0, 0.0, -1.0], target_mm=[1500.0, 0.0, 500.0]), {"target_name": "crate"}),
+        (
+            lit(direction=[0.0, 0.0, -1.0], target_mm=[0.0, 0.0, 0.0]),
+            {"look_at_mm": [1500, 0, 500]},
+        ),
+    ],
+)
+def test_add_light_fails_when_blender_reports_something_else(
+    reply: dict[str, object], aim: dict[str, object], tmp_path: Path
+) -> None:
+    with FakeBlender(ok(reply)) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "add_light", **AREA, **aim)
+    assert failed
+    assert len(fake.requests) == 1
+
+
+def test_instructions_describe_add_light(tmp_path: Path) -> None:
+    instructions = server_for(1, tmp_path).instructions or ""
+    assert "add_light" in instructions
+    assert "irradiance_w_m2" in instructions
