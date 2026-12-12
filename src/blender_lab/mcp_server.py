@@ -2,7 +2,7 @@ from mcp.server.fastmcp import FastMCP
 
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.config import Settings
-from blender_lab.tools import basic, camera, inspect, objects, profiles, project, render
+from blender_lab.tools import basic, camera, inspect, look, objects, profiles, project, render
 
 INTRO = """\
 Blender Lab builds true-scale scenes in a running Blender and renders them."""
@@ -14,6 +14,7 @@ INSTRUCTIONS = (
             basic.INSTRUCTIONS,
             project.INSTRUCTIONS,
             objects.INSTRUCTIONS,
+            look.INSTRUCTIONS,
             inspect.INSTRUCTIONS,
             camera.INSTRUCTIONS,
             render.INSTRUCTIONS,
@@ -32,6 +33,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
     basic.register(server, client, settings)
     project.register(server, client, settings, profiles_dir)
     objects.register(server, client)
+    look.register(server, client)
     inspect.register(server, client)
     camera.register(server, client, profiles_dir)
     profiles.register(server, profiles_dir)
