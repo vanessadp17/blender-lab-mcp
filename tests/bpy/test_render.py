@@ -340,28 +340,30 @@ def test_masks_stay_exact_out_of_focus_and_for_every_possible_id(
     assert dof.use_dof
 
 
-def test_rendering_masks_leaves_the_scene_as_it_was(tmp_path: Path) -> None:
+def test_rendering_ground_truth_leaves_the_scene_as_it_was(tmp_path: Path) -> None:
     two_chairs_and_a_bin()
     bpy.data.objects["bin"].pass_index = 7
     scene = bpy.context.scene
-    render(tmp_path)
+    render(tmp_path, depth=True)
     assert bpy.data.objects["bin"].pass_index == 7
     assert bpy.data.objects["chair a"].pass_index == 0
     assert list(bpy.data.scenes) == [scene]
     assert len(bpy.data.node_groups) == 0
     assert not scene.view_layers[0].use_pass_object_index
+    assert not scene.view_layers[0].use_pass_z
 
 
-def test_a_scene_without_labels_writes_no_masks(tmp_path: Path) -> None:
+def test_a_scene_without_labels_writes_only_the_image_and_its_json(tmp_path: Path) -> None:
     info = render(tmp_path)
     assert (info["mask_path"], info["object_mask_path"]) == (None, None)
     meta = metadata(info)
     assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert (info["depth_path"], meta["depth"], meta["depth_unit_mm"]) == (None, None, None)
     assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
 
 
-@pytest.mark.parametrize("name", ["0007_mask.png", "0007_objects.png"])
-def test_a_mask_left_behind_is_never_overwritten(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize("name", ["0007_mask.png", "0007_objects.png", "0007_depth.png"])
+def test_a_file_left_behind_is_never_overwritten(tmp_path: Path, name: str) -> None:
     folder = tmp_path / "untitled"
     folder.mkdir()
     (folder / name).write_bytes(b"x")
@@ -375,3 +377,32 @@ def test_the_samples_for_layout_scripts_look_like_real_renders(tmp_path: Path) -
     assert sample.camera["intrinsics_px"].keys() == meta["camera"]["intrinsics_px"].keys()
     assert sample.target is not None
     assert sample.target.keys() == meta["target"].keys()
+
+
+def look_along_y() -> None:
+    bpy.data.objects.remove(bpy.data.objects["table"])
+    create_camera("level", (0, 0, 1000), 6.9, 9.6, SIZE, look_at_mm=(0, 1000, 1000))
+
+
+def depth_values(info: dict[str, Any]) -> list[int]:
+    with Image.open(info["depth_path"]) as image:
+        assert (image.size, image.mode) == (SIZE, "I;16")
+        return list(memoryview(image.tobytes()).cast("H"))
+
+
+def test_depth_is_the_distance_along_the_view_in_half_millimetres(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("wall", (20000, 100, 20000), (0, 3000.6 + 50, -9000))
+    info = render(tmp_path, depth=True)
+    # the same in the corners, where the ray is a third longer
+    assert set(depth_values(info)) == {6001}
+    assert Path(info["depth_path"]).name == "0001_depth.png"
+    meta = metadata(info)
+    assert (meta["depth"], meta["depth_unit_mm"]) == ("0001_depth.png", 0.5)
+
+
+def test_depth_is_zero_without_a_surface_or_beyond_the_limit(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("last", (8000, 100, 60000), (-5000, 32767.4 + 50, -30000))
+    create_box("too far", (8000, 100, 60000), (5000, 32768.1 + 50, -30000))
+    assert set(depth_values(render(tmp_path, depth=True))) == {0, 65535}
