@@ -9,6 +9,7 @@ from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
 from tests.mcp_helpers import call, write_phone
+from tests.model_files import BOX_MM, write_box_glb, write_box_gltf, write_box_obj
 
 
 def test_probe_runs_in_real_blender(blender_client: BlenderClient) -> None:
@@ -366,3 +367,51 @@ def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderCli
     assert red > 60
     assert red > 2 * max(green, blue)
     assert centre_pixel(dark["image_path"])[0] < red / 4
+
+
+@pytest.mark.parametrize("scene_scale", [1.0, 0.001])
+def test_imported_models_match_a_known_size_in_every_unit(
+    blender_client: BlenderClient, tmp_path: Path, scene_scale: float
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        f"bpy.context.scene.unit_settings.scale_length = {scene_scale}\n"
+        "result = {}"
+    )
+    models = tmp_path / "assets" / "models"
+    files = [(write_box_obj(models, unit).name, unit) for unit in ("mm", "cm", "m")]
+    files += [(write_box_gltf(models).name, None), (write_box_glb(models).name, None)]
+    server = create_server(Settings(assets_dir=tmp_path / "assets"), blender_client)
+    for path, unit in files:
+        arguments = {"file_unit": unit} if unit else {}
+        failed, model = call(
+            server, "import_model", name=path, path=path, expected_size_mm=list(BOX_MM), **arguments
+        )
+        assert not failed, path
+        code = (
+            "import bpy\n"
+            f"parts = bpy.data.objects[{model['name']!r}].children\n"
+            "result = {'size': [list(p.dimensions) for p in parts],"
+            " 'scale': [list(p.matrix_world.to_scale()) for p in parts]}"
+        )
+        held = blender_client.execute(code).result
+        unit_mm = 1000 * scene_scale
+        assert [[v * unit_mm for v in size] for size in held["size"]] == [
+            pytest.approx(BOX_MM, abs=1e-3)
+        ], path
+        assert held["scale"] == [pytest.approx([1, 1, 1])], path
+
+
+def test_an_import_in_the_wrong_unit_fails(blender_client: BlenderClient, tmp_path: Path) -> None:
+    write_box_obj(tmp_path / "assets" / "models", "mm")
+    server = create_server(Settings(assets_dir=tmp_path / "assets"), blender_client)
+    failed, _ = call(
+        server,
+        "import_model",
+        name="box",
+        path="box_mm.obj",
+        file_unit="m",
+        expected_size_mm=list(BOX_MM),
+    )
+    assert failed
