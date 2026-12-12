@@ -31,7 +31,7 @@ def create_server(settings: Settings | None = None, client: BlenderClient | None
     server = FastMCP("blender-lab", instructions=INSTRUCTIONS)
     basic.register(server, client, settings)
     project.register(server, client, settings, settings.profiles_dir)
-    objects.register(server, client)
+    objects.register(server, client, settings)
     look.register(server, client)
     inspect.register(server, client)
     camera.register(server, client, settings.profiles_dir)

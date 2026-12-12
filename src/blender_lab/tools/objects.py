@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -5,6 +6,7 @@ from pydantic import Field
 
 from blender_lab.bridge.client import BlenderClient
 from blender_lab.bridge.snippets import build_call
+from blender_lab.config import Settings
 from blender_lab.tools import Mm, check_close
 
 INSTRUCTIONS = """\
@@ -14,7 +16,10 @@ an object's world position in millimetres and rotate_object its world rotation i
 children follow their parent and both return the pose read back from Blender. delete_object
 removes one object and keeps its children in place, or removes them too with with_children; it
 cannot be undone. clear_scene removes every object, cameras and lights included, and keeps the
-scene settings; it cannot be undone, so check list_objects first."""
+scene settings; it cannot be undone, so check list_objects first. import_model reads an .obj,
+.gltf or .glb file from assets/models/ in the user's blender-lab folder at true size: an obj must
+give file_unit (m, cm or mm), glTF is always metres. Its parts stay separate under a new empty;
+pass expected_size_mm to fail when the size read back is more than 1 % off."""
 
 Point = tuple[float, float, float]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
@@ -59,7 +64,33 @@ def _shape_call(
     return code, _expected_size(shape, given)
 
 
-def register(server: FastMCP, client: BlenderClient) -> None:
+UNIT_M = {"m": 1.0, "cm": 0.01, "mm": 0.001}
+MODEL_FORMATS = {".obj": "obj", ".gltf": "gltf", ".glb": "gltf"}
+SIZE_TOLERANCE = 0.01
+
+
+def _model_path(models_dir: Path, path: str) -> Path:
+    if Path(path).is_absolute():
+        raise ValueError(f"give the path relative to {models_dir}, not {path!r}")
+    resolved = (models_dir / path).resolve()
+    if not resolved.is_relative_to(models_dir.resolve()):
+        raise ValueError(f"{path!r} is outside {models_dir}")
+    if resolved.suffix.lower() not in MODEL_FORMATS:
+        raise ValueError(f"{path!r} is not one of {', '.join(MODEL_FORMATS)}")
+    if not resolved.is_file():
+        raise ValueError(f"there is no file {path!r} in {models_dir}")
+    return resolved
+
+
+def _unit_m(file_format: str, file_unit: str | None) -> float:
+    if file_format == "obj" and file_unit is None:
+        raise ValueError("an obj file has no unit of its own: give file_unit as m, cm or mm")
+    if file_format == "gltf" and file_unit not in {None, "m"}:
+        raise ValueError("a gltf file is always in metres: leave file_unit out or give m")
+    return UNIT_M[file_unit or "m"]
+
+
+def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
     @server.tool()
     def create_object(
         name: str,
@@ -146,3 +177,45 @@ def register(server: FastMCP, client: BlenderClient) -> None:
         if info["remaining"]:
             raise ValueError(f"{info['remaining']} objects are still in the scene after clearing")
         return info
+
+    @server.tool()
+    def import_model(
+        name: Name,
+        path: Name,
+        location_mm: tuple[Finite, Finite, Finite] = (0, 0, 0),
+        file_unit: Literal["m", "cm", "mm"] | None = None,
+        expected_size_mm: tuple[Mm, Mm, Mm] | None = None,
+        label: Name | None = None,
+    ) -> dict[str, Any]:
+        """Import an .obj, .gltf or .glb model from assets/models/ at its true size.
+
+        path is relative to the models folder in the user's blender-lab folder. An obj has no
+        unit of its own, so file_unit (m, cm or mm) is required; glTF is always metres. The
+        parts stay separate objects with scale one, parented to a new empty named name whose
+        location_mm is the base centre of the whole model. label goes on the empty and every
+        part. Returns the size read back, overall and per part; with expected_size_mm (x, y, z)
+        the import fails when any axis is more than 1 % off, which catches a wrong unit.
+        """
+        resolved = _model_path(settings.assets_dir / "models", path)
+        file_format = MODEL_FORMATS[resolved.suffix.lower()]
+        extra = {"label": label} if label is not None else {}
+        code = build_call(
+            MODULE,
+            "import_model",
+            name=name,
+            path=str(resolved),
+            file_format=file_format,
+            unit_m=_unit_m(file_format, file_unit),
+            location_mm=tuple(location_mm),
+            **extra,
+        )
+        info = client.execute(code).result
+        if expected_size_mm is not None:
+            check_close(
+                info["dimensions_mm"],
+                expected_size_mm,
+                f"blender reads the model as {info['dimensions_mm']} mm but"
+                f" {list(expected_size_mm)} mm was expected; check file_unit",
+                rel_tol=SIZE_TOLERANCE,
+            )
+        return {**info, "file_unit": file_unit or "m"}

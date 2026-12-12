@@ -72,6 +72,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "clear_scene",
         "set_material",
         "add_light",
+        "import_model",
     ],
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
