@@ -11,6 +11,7 @@ GPU_TYPES = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
 MAX_LABELS = 255
 MAX_OBJECTS = 32767
 DEPTH_UNIT_MM = 0.5
+SHAPES = ("MESH", "CURVE", "SURFACE", "FONT", "META")
 
 
 def render_image(
@@ -24,6 +25,7 @@ def render_image(
     camera_name: str | None = None,
     depth: bool = False,
     normals: bool = False,
+    boxes: bool = False,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -31,11 +33,10 @@ def render_image(
     labels, numbers = _label_ids(scene)
     project, image_path, number = _next_image(out_dir, extension)
     width_px, height_px = (int(v) for v in camera.get("resolution_px", _scene_size(scene)))
+    size = (width_px, height_px)
     saved = _snapshot(scene, settings)
     try:
-        _configure(
-            scene, camera, image_path, (width_px, height_px), (file_format, settings), engine
-        )
+        _configure(scene, camera, image_path, size, (file_format, settings), engine)
         _set_samples(scene, engine, samples, device)
         bpy.ops.render.render(write_still=True)
         files = {
@@ -46,6 +47,7 @@ def render_image(
     finally:
         _restore(scene, saved)
 
+    full_boxes = _full_boxes(scene, camera, numbers, size) if boxes else None
     metadata_path = image_path.with_suffix(".json")
     metadata = {
         "image": image_path.name,
@@ -59,7 +61,7 @@ def render_image(
         **{key: path and path.name for key, path in files.items()},
         "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
         "labels": labels,
-        "objects": _labelled_objects(numbers),
+        "objects": _labelled_objects(numbers, full_boxes),
     }
     metadata_path.write_text(json.dumps(metadata, indent=2))
     return {
@@ -94,16 +96,44 @@ def _owner(obj: Any, numbers: dict[Any, int]) -> Any:
     return obj
 
 
-def _labelled_objects(numbers: dict[Any, int]) -> list[dict[str, Any]]:
+def _labelled_objects(
+    numbers: dict[Any, int], full_boxes: dict[Any, list[float] | None] | None
+) -> list[dict[str, Any]]:
     return [
         {
             "id": number,
             "name": obj.name,
             "label": str(obj["label"]),
             "parent_id": numbers.get(_owner(obj.parent, numbers)),
+            **({} if full_boxes is None else {"full_box_px": full_boxes[obj]}),
         }
         for obj, number in numbers.items()
     ]
+
+
+def _full_boxes(
+    scene: Any, camera: Any, numbers: dict[Any, int], size: tuple[int, int]
+) -> dict[Any, list[float] | None]:
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    projection = camera.calc_matrix_camera(depsgraph, x=size[0], y=size[1])
+    view = projection @ camera.matrix_world.normalized().inverted()
+    points: dict[Any, list[Any]] = {obj: [] for obj in numbers}
+    for obj in scene.objects:
+        owner = _owner(obj, numbers)
+        if owner is not None and obj.type in SHAPES and not obj.hide_render:
+            evaluated = obj.evaluated_get(depsgraph)
+            matrix = view @ evaluated.matrix_world
+            points[owner] += [matrix @ v.co.to_4d() for v in evaluated.to_mesh().vertices]
+            evaluated.to_mesh_clear()
+    return {obj: _pixel_box(corners, size) for obj, corners in points.items()}
+
+
+def _pixel_box(points: list[Any], size: tuple[int, int]) -> list[float] | None:
+    if not points or any(p.w <= 0 for p in points):
+        return None
+    xs = [(1 + p.x / p.w) / 2 * size[0] for p in points]
+    ys = [(1 - p.y / p.w) / 2 * size[1] for p in points]
+    return [round(value, 2) for value in (min(xs), min(ys), max(xs), max(ys))]
 
 
 def _write_masks(
