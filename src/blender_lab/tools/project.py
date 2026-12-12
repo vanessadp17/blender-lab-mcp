@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -23,8 +22,6 @@ answer in open_scene. Never choose for them. A project can remember a default_pr
 in the manifest these tools return: use it for create_camera unless the user names another."""
 
 MODULE = "blender_lab.blender_side.project"
-NAME = re.compile(r"[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*")
-MAX_NAME = 64
 
 OpenScene = Literal["save", "discard"]
 AnyContext = Context[Any, Any, Any]
@@ -113,11 +110,9 @@ def _check_profile(slug: str | None, profiles_dir: Path) -> None:
 
 
 def _project_path(name: str, folder: str | None, settings: Settings) -> Path:
-    if len(name) > MAX_NAME or not NAME.fullmatch(name) or name.lower() == "untitled":
-        raise ValueError(
-            f"project name {name!r} must be letters, digits, dashes, underscores and single "
-            f"spaces, at most {MAX_NAME} characters, and not untitled"
-        )
+    projects.check_name("project", name)
+    if name.lower() == "untitled":
+        raise ValueError("a project cannot be named untitled")
     parent = settings.projects_dir if folder is None else Path(folder).expanduser()
     if not parent.is_absolute():
         raise ValueError(f"folder {folder!r} must be an absolute path")
