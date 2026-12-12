@@ -67,3 +67,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0061](0061-syren-as-the-one-name.md) | Syren as the one name | Accepted | No | none |
 | [0062](0062-gpl-3-0-or-later.md) | GPL-3.0-or-later | Accepted | No | none |
 | [0063](0063-python-3-11-to-3-14.md) | Python 3.11 to 3.14 | Accepted | No | none |
+| [0064](0064-publish-to-pypi-from-the-release-workflow.md) | Publish to PyPI from the release workflow | Accepted | No | none |
