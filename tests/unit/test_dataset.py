@@ -10,6 +10,7 @@ from blender_lab.dataset import (
     LayoutError,
     Render,
     add_render,
+    add_visible_boxes,
     build_index,
     default_layout,
     export,
@@ -327,3 +328,23 @@ def test_the_script_in_the_readme_groups_renders_by_label(tmp_path: Path) -> Non
         assert f"{label}/metadata.json" in report.files
     assert "chair/masks/objects/sample_dataset_img_2_objects.png" in report.files
     assert "table/images/sample_dataset_img_2.png" not in report.files
+
+
+def test_visible_boxes_go_around_the_pixels_of_each_object(shop: Path) -> None:
+    path = add_masked(shop, 1, objects=(0, 1, 1, 0, 300, 0, 1, 2))
+    add_visible_boxes(path)
+    boxes = {o["name"]: o["box_px"] for o in json.loads(path.read_text())["objects"]}
+    assert boxes == {
+        "chair a": [1, 0, 3, 2],
+        "chair b": [3, 1, 4, 2],
+        "table": [0, 1, 1, 2],
+        "lamp": None,
+    }
+    render = add_render(path, shop / "chairs", default_layout)
+    assert [o["box_px"] for o in render.objects or []] == [[1, 0, 3, 2], [3, 1, 4, 2], [0, 1, 1, 2]]
+
+
+def test_a_render_without_masks_has_no_boxes_to_add(shop: Path) -> None:
+    path = add_plain(shop, 1, object_mask=None, objects=[])
+    add_visible_boxes(path)
+    assert json.loads(path.read_text())["objects"] == []

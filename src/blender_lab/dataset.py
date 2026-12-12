@@ -286,6 +286,30 @@ def _visible(
     return labels, objects
 
 
+def add_visible_boxes(metadata: Path) -> None:
+    render = json.loads(metadata.read_bytes())
+    if render["object_mask"] is None:
+        return
+    with Image.open(metadata.with_name(render["object_mask"])) as image:
+        rows = _spans(image)
+        columns = _spans(image.transpose(Image.Transpose.TRANSPOSE))
+    for entry in render["objects"]:
+        entry["box_px"] = None
+        if entry["id"] in rows:
+            (left, right), (top, bottom) = columns[entry["id"]], rows[entry["id"]]
+            entry["box_px"] = [left, top, right, bottom]
+    _write_json(metadata, render)
+
+
+def _spans(image: Image.Image) -> dict[int, tuple[int, int]]:
+    pixels = memoryview(image.tobytes()).cast("H")
+    spans: dict[int, tuple[int, int]] = {}
+    for row in range(image.height):
+        for number in set(pixels[row * image.width : (row + 1) * image.width]):
+            spans[number] = spans.get(number, (row, row))[0], row + 1
+    return spans
+
+
 def _ids(path: Path) -> set[int]:
     with Image.open(path) as image:
         return set(memoryview(image.tobytes()).cast("B" if image.mode == "L" else "H"))
