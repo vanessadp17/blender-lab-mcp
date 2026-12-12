@@ -63,6 +63,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "create_object",
         "create_camera",
         "render_camera",
+        "list_objects",
     ],
 )
 def test_tools_are_described(tool: str, tmp_path: Path) -> None:
