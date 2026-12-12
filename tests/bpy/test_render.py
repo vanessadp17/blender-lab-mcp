@@ -490,3 +490,23 @@ def test_both_boxes_agree_until_something_hides_the_object(tmp_path: Path) -> No
     assert hidden[3] < visible[3] - 5
     create_box("screen", (4000, 10, 4000), (0, 1400, 0))
     assert both_boxes(render(tmp_path, boxes=True), "drum") == (None, full)
+
+
+@pytest.mark.parametrize("asked", [{}, {"depth": True}, {"normals": True}])
+def test_a_failed_ground_truth_render_leaves_the_scene_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: dict[str, bool]
+) -> None:
+    if not asked:
+        bpy.data.objects["table"]["label"] = "table"
+    camera: Any = bpy.data.objects["cam"].data
+    camera.dof.use_dof = True
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(render_module, "_render_png", fail)
+    with pytest.raises(RuntimeError, match="memory"):
+        render(tmp_path, **asked)
+    assert camera.dof.use_dof
+    assert bpy.data.objects["table"].pass_index == 0
+    assert (len(bpy.data.scenes), len(bpy.data.node_groups)) == (1, 0)

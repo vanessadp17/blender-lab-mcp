@@ -262,3 +262,40 @@ def test_masks_match_the_labels_of_a_box_and_a_cylinder(
             assert image.size == (80, 60)
             row = [image.getpixel((x, 30)) for x in (2, 30, 50, 77)]
         assert row == [0, 1, 2, 0]
+
+
+def test_depth_normals_and_boxes_match_a_crate_of_known_size(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    server = create_server(Settings(root=tmp_path, out_dir=tmp_path / "out"), blender_client)
+    call(server, "create_object", name="crate", size_mm=[1000, 1000, 1000], label="box")
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6,
+        sensor_width_mm=9,
+        resolution_px=[90, 60],
+        location_mm=[0, -2500, 500],
+        look_at_mm=[0, 0, 500],
+    )
+    failed, data = call(
+        server, "render_camera", samples=1, dataset="crates", depth=True, normals=True, boxes=True
+    )
+    assert not failed
+    target = Path(data["dataset_path"])
+    row = json.loads((target / "metadata.jsonl").read_text())
+    # the front face is 1 m wide at 2 m, so 30 px at a focal length of 60 px
+    (crate,) = row["objects"]
+    assert crate["box_px"] == [30, 15, 60, 45]
+    assert crate["full_box_px"] == pytest.approx([30, 15, 60, 45], abs=0.02)
+    with Image.open(target / row["depth_file_name"]) as image:
+        depths = [image.getpixel(point) for point in ((45, 30), (31, 16), (5, 5))]
+    assert [value * row["depth_unit_mm"] for value in depths] == [2000, 2000, 0]
+    with Image.open(target / row["normals_file_name"]) as image:
+        assert image.getpixel((45, 30)) == pytest.approx((127.5, 127.5, 255), abs=1)
