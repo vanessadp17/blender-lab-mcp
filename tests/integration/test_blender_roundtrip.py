@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
@@ -217,3 +218,47 @@ def test_a_moved_and_turned_object_reads_back_through_blender(
     assert read["rotation_deg"] == pytest.approx([0, 0, 90])
     _, child = call(server, "get_object", name=leg["name"])
     assert child["location_mm"] == pytest.approx([1000, 500, 720], abs=1e-3)
+
+
+def test_masks_match_the_labels_of_a_box_and_a_cylinder(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    server = create_server(Settings(root=tmp_path, out_dir=tmp_path / "out"), blender_client)
+    call(server, "create_object", name="crate", size_mm=[600, 600, 600], label="box")
+    call(
+        server,
+        "create_object",
+        name="pipe",
+        shape="cylinder",
+        diameter_mm=300,
+        height_mm=600,
+        location_mm=[1000, 0, 0],
+        label="cylinder",
+    )
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[80, 60],
+        location_mm=[500, -3000, 300],
+        look_at_mm=[500, 0, 300],
+        f_number=1.8,
+    )
+    failed, data = call(server, "render_camera", samples=1)
+    assert not failed
+    meta = json.loads(Path(data["metadata_path"]).read_text())
+    assert meta["labels"] == {"box": 1, "cylinder": 2}
+    assert {o["name"]: o["id"] for o in meta["objects"]} == {"crate": 1, "pipe": 2}
+    # 1 m apart, seen from 3 m: the objects are centred 9.6 px either side of the middle
+    for path in (data["mask_path"], data["object_mask_path"]):
+        with Image.open(path) as image:
+            assert image.size == (80, 60)
+            row = [image.getpixel((x, 30)) for x in (2, 30, 50, 77)]
+        assert row == [0, 1, 2, 0]
