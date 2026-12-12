@@ -45,7 +45,32 @@ def test_get_object_rejects_an_empty_name_before_calling_blender(tmp_path: Path)
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("tool", ["list_objects", "get_object"])
+def test_list_cameras_returns_what_blender_reports(tmp_path: Path) -> None:
+    camera = {
+        "name": "phone",
+        "location_mm": [2400.0, -2600.0, 1600.0],
+        "rotation_deg": [70.5, 0.0, 45.0],
+        "focal_length_mm": 5.96,
+        "sensor_width_mm": 7.935,
+        "sensor_height_mm": 5.95,
+        "resolution_px": [5712, 4284],
+        "fov_deg": [67.3, 53.1],
+        "profile": "iphone_17",
+        "lens": "main",
+        "f_number": 1.6,
+        "focus_distance_mm": 3600.0,
+        "target": {"name": None, "point_mm": [0.0, -200.0, 400.0], "frame_offset_pct": [0.0, 0.0]},
+        "is_scene_camera": True,
+    }
+    with FakeBlender(ok({"cameras": [camera]})) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "list_cameras")
+    assert not failed
+    assert data == {"cameras": [camera]}
+    assert "def list_cameras" in fake.requests[0]["code"]
+    assert "result = list_cameras(**{})" in fake.requests[0]["code"]
+
+
+@pytest.mark.parametrize("tool", ["list_objects", "get_object", "list_cameras"])
 def test_instructions_mention_the_read_tools(tool: str, tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
