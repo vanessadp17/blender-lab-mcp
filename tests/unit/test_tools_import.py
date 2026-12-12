@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -108,16 +110,26 @@ def test_a_gltf_in_another_unit_is_refused(unit: str, tmp_path: Path) -> None:
     assert fake.requests == []
 
 
+def link_folder(link: Path, target: Path) -> None:
+    if sys.platform == "win32":
+        # a junction needs no special rights, a symbolic link does
+        command = ["cmd", "/c", "mklink", "/J", str(link), str(target)]
+        subprocess.run(command, check=True, capture_output=True)
+    else:
+        link.symlink_to(target)
+
+
 def test_paths_outside_the_models_folder_are_refused(tmp_path: Path) -> None:
     write_box_obj(models(tmp_path), "mm")
     outside = write_box_obj(tmp_path / "elsewhere", "mm")
-    (models(tmp_path) / "link.obj").symlink_to(outside)
+    link_folder(models(tmp_path) / "link", outside.parent)
+    assert (models(tmp_path) / "link" / outside.name).is_file()
     (models(tmp_path) / "model.fbx").write_text("")
     (models(tmp_path) / "folder.obj").mkdir()
     for path in [
         "../elsewhere/box_mm.obj",
         str(outside),
-        "link.obj",
+        "link/box_mm.obj",
         "missing.obj",
         "model.fbx",
         "folder.obj",
