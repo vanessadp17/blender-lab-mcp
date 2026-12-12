@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "blender-lab": {
+    "syren": {
       "command": "uv",
       "args": ["run", "syren", "serve"]
     }

@@ -48,6 +48,12 @@ def test_execute_blender_code_surfaces_blender_errors(tmp_path: Path) -> None:
     assert failed
 
 
+def test_the_server_introduces_itself_as_syren(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.name == "syren"
+    assert (server.instructions or "").startswith("Syren builds")
+
+
 def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
