@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -61,6 +62,7 @@ def test_the_config_file_is_in_the_users_config_folder() -> None:
     path = config_path()
     assert path.is_absolute()
     assert path.parts[-2:] == ("syren", "config.json")
+    assert not path.is_relative_to(sys.prefix)
 
 
 def test_the_config_file_overrides_defaults(config_file: Path) -> None:
