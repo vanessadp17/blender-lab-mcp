@@ -1,0 +1,28 @@
+# 0053. Commands for people and MCP for AI
+
+- Status: Accepted
+- Date: 2026-12-12
+- Implemented: No
+- Commits: none
+
+## Context
+
+Rendering and device profiles can only be used through an AI client. Some of that work is short and repeated, and people want to do it from a terminal, as they do with `gh`. Other tools take many exact values over several steps, which suits a model and not a command line.
+
+## Decision
+
+blab is one install with two ways in: commands for people, and `blab serve` for AI clients. Both call the same plain functions, and neither needs the other.
+
+| | What |
+|---|---|
+| Both | connection status, rendering, listing profiles, making a profile from a photo |
+| Commands only | `setup`, `doctor`, `config`, `dataset`, `batch` |
+| MCP only | building and editing objects, placing cameras, running code in Blender |
+
+Commands that set up, repair or run unattended are for people. A tool with many exact values stays in MCP, because Blender's own window is the better place to do that by hand. Logic that both sides need moves out of the MCP tool functions before the command is added, so there is never a second copy.
+
+`blab render <file>` starts a hidden Blender on a free port with the file on its command line, renders through the same code as `render_camera`, and closes it. Scripts stored in the file do not run, and the file is never saved, as 0042 asks of render workers. `blab render` without a file uses the Blender that is already open.
+
+## Consequences
+
+A scene can be rendered again without an AI client and without opening Blender. Each feature needs a decision on which side it belongs to. A hidden Blender takes some seconds to start, so many shots belong in one `blab batch` and not in many `blab render` calls. It renders the file on disk, so unsaved changes in an open Blender are not in the image.
