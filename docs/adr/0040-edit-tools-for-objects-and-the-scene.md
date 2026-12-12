@@ -1,0 +1,22 @@
+# 0040. Edit tools for objects and the scene
+
+- Status: Accepted
+- Date: 2026-12-12
+- Implemented: No
+- Commits: none
+
+## Context
+
+A scene built with create_object can only be changed by starting over or by writing raw bpy code. An AI arranging a scene needs to move, turn and remove parts, and to start from an empty scene, while keeping the guarantees the build tools give: millimetres at the API, world positions, and readback of what Blender actually did.
+
+## Decision
+
+move_object sets an object's world position in millimetres, rotate_object sets its world rotation as XYZ Euler angles in degrees about its origin, and both keep the rest of its world transform. They write the world matrix, so they work the same for parented objects, and children follow because they stay parented. Each returns the object read back from Blender, and the tool fails when the readback differs from the request. A rotation is read back in the Euler form closest to the request, so an equivalent triple such as a 120 degree pitch is not reported as a flipped one.
+
+delete_object removes one object. By default its direct children are unparented and keep their world transform, so nothing else moves, as with parenting in ADR 0023; with_children removes every descendant as well. clear_scene removes every object in the current scene, cameras and lights included, and keeps scene settings such as unit scale, render resolution, engine and world. Both remove mesh, camera and light data left without users, and both report what they removed, failing when anything that should be gone remains.
+
+Edits live with create_object in blender_side/objects.py and tools/objects.py. The blender-side module repeats the few lines that read a pose instead of importing inspect.py, because blender-side code is sent as one self-contained module.
+
+## Consequences
+
+Scenes can be adjusted step by step and verified after each step. Rotations are absolute, so turning by an amount needs the current rotation from get_object first. Deletion and clearing cannot be undone through the tools.
