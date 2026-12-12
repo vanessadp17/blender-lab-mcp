@@ -6,7 +6,7 @@ from PIL import Image
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
-from blender_lab.config import PROJECT_ROOT, Settings
+from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
 from tests.mcp_helpers import call
 
@@ -330,7 +330,7 @@ def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderCli
         "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
         "result = {}"
     )
-    out_dir = PROJECT_ROOT / "out" / "tests" / "look"
+    out_dir = Path(__file__).resolve().parents[2] / "out" / "tests" / "look"
     server = create_server(Settings(out_dir=out_dir), blender_client)
     _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
     call(server, "set_material", name=crate["name"], base_color="#C0392B")
