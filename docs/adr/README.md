@@ -49,3 +49,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0043](0043-project-manifest.md) | Project manifest | Accepted | Yes | [d466af1](https://github.com/vanessadp17/blender-lab-mcp/commit/d466af131c5ed729b20dfc0c05ac75480c57c8df), [af02d5f](https://github.com/vanessadp17/blender-lab-mcp/commit/af02d5f38ca40d9ccd55194472aa4d2a7ac3309d) |
 | [0044](0044-label-and-object-masks.md) | Label and object masks | Accepted | No | none |
 | [0045](0045-output-beside-the-config-file.md) | Output beside the config file | Accepted | No | none |
+| [0046](0046-dataset-layouts-per-image.md) | Dataset layouts per image | Accepted | No | none |
