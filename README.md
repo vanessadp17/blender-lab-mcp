@@ -10,9 +10,23 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
 The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
-## Setup
+## Install
 
-Requirements: [uv](https://docs.astral.sh/uv/), Blender 5.3, Python 3.11 to 3.14.
+Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14, which [uv](https://docs.astral.sh/uv/) downloads if you do not have it:
+
+    uv tool install syren
+
+`pip install syren` works too. Then download the [Blender Lab add-on](https://github.com/vanessadp17/syren/raw/main/vendor/blender-lab-mcp/mcp-1.0.3.zip) and install it into Blender from the folder you saved it in:
+
+    blender --background --command extension install-file -r user_default -e mcp-1.0.3.zip
+
+Enable online access in Blender, start it normally, and register `syren serve` with your AI client. For Claude Code:
+
+    claude mcp add syren -- syren serve
+
+The commands below start with `uv run` because they are for a checkout. Leave it out when syren is installed.
+
+## Setup from a checkout
 
     uv sync
     uv run pre-commit install
