@@ -1,6 +1,6 @@
 # 0048. Built-in layouts by name
 
-- Status: Accepted
+- Status: Superseded by 0057
 - Date: 2026-12-12
 - Implemented: No
 - Commits: none
