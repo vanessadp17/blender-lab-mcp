@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image. The phone's image look and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. The phone's image look and dataset output come next.
 
 ## How it fits together
 
@@ -42,7 +42,7 @@ Projects are kept apart from renders, each in its own folder with a small manife
 ## Directories
 
 - `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
-- `out/` renders and metadata as `out/<project>/0001.png` and `0001.json` (not committed)
+- `out/` renders and metadata as `out/<project>/0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels (not committed)
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers
