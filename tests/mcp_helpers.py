@@ -47,7 +47,7 @@ PHONE_LENS: dict[str, object] = {
 
 
 def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
-    folder = tmp_path / "assets" / "profiles"
+    folder = tmp_path / "builtin_profiles"
     folder.mkdir(parents=True, exist_ok=True)
     data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}}
     (folder / "phone_one.json").write_text(json.dumps(data))

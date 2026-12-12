@@ -68,16 +68,16 @@ def test_a_profile_needs_at_least_one_lens() -> None:
         Profile.model_validate({"name": "Empty", "maker": "Acme", "lenses": {}})
 
 
-def test_a_profile_is_loaded_by_its_file_name(tmp_path: Path) -> None:
-    write_profile(tmp_path, "phone_one", {"main": LENS, "wide": {**LENS, "f_number": 2.4}})
+def test_a_profile_is_loaded_by_its_file_name(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one", {"main": LENS, "wide": {**LENS, "f_number": 2.4}})
     profile = load_profile(tmp_path, "phone_one")
     assert profile.name == "Phone_One"
     assert set(profile.lenses) == {"main", "wide"}
     assert profile.lenses["wide"].f_number == 2.4
 
 
-def test_an_unknown_profile_names_the_ones_that_exist(tmp_path: Path) -> None:
-    write_profile(tmp_path, "phone_one")
+def test_an_unknown_profile_names_the_ones_that_exist(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one")
     with pytest.raises(ValueError, match="phone_one"):
         load_profile(tmp_path, "ghost")
 
@@ -87,8 +87,8 @@ def test_a_custom_profile_is_found_beside_the_built_in_ones(tmp_path: Path) -> N
     assert load_profile(tmp_path, "mine").maker == "Acme"
 
 
-def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path) -> None:
-    write_profile(tmp_path, "phone_one")
+def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one")
     write_profile(tmp_path / "custom", "mine", {"main": LENS, "tele": LENS})
     listed = {entry["slug"]: entry for entry in list_profiles(tmp_path)}
     assert listed["phone_one"]["custom"] is False
@@ -121,8 +121,8 @@ def test_saving_an_existing_lens_replaces_it(tmp_path: Path) -> None:
     assert load_profile(tmp_path, "mine").lenses["main"].f_number == 2.2
 
 
-def test_a_custom_profile_cannot_take_a_built_in_name(tmp_path: Path) -> None:
-    write_profile(tmp_path, "phone_one")
+def test_a_custom_profile_cannot_take_a_built_in_name(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one")
     with pytest.raises(ValueError, match="built in"):
         save_profile(tmp_path, "phone_one", "main", Lens.model_validate(LENS))
     assert not (tmp_path / "custom").exists()

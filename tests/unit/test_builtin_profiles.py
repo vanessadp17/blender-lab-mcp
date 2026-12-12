@@ -2,14 +2,18 @@ from pathlib import Path
 
 import pytest
 
-from blender_lab.profiles import Profile, equivalent_focal_mm
+import blender_lab
+from blender_lab.profiles import BUILTIN_DIR, Profile, equivalent_focal_mm
 
-PROFILES_DIR = Path(__file__).resolve().parents[2] / "assets" / "profiles"
-FILES = sorted(PROFILES_DIR.glob("*.json"))
+FILES = sorted(BUILTIN_DIR.glob("*.json"))
 
 
 def test_there_are_built_in_profiles() -> None:
     assert FILES
+
+
+def test_built_in_profiles_are_part_of_the_package() -> None:
+    assert BUILTIN_DIR.is_relative_to(Path(blender_lab.__file__).parent)
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
