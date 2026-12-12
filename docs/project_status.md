@@ -82,7 +82,7 @@ Focus order:
 |---|---|---|---|---|
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
-| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0048 | In review, extra ground truth not started |
+| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0048 | Masks, index and export done, extra ground truth not started |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
