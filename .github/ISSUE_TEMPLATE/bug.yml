@@ -19,6 +19,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: blab version, Blender version, operating system.
+      description: syren version, Blender version, operating system.
     validations:
       required: true

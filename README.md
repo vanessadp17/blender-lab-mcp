@@ -6,7 +6,7 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
 ## How it fits together
 
-    AI client  <-- MCP over stdio -->  blab serve  <-- TCP socket -->  Blender (Blender Lab add-on)
+    AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
 The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
@@ -24,22 +24,22 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
 ## Use
 
-    uv run blab version
-    uv run blab serve
+    uv run syren version
+    uv run syren serve
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
 Settings are kept for you in a config file. `BLAB_` environment variables, for example `BLAB_OUT_DIR`, override it:
 
-    uv run blab config show
-    uv run blab config set out_dir D:/Renders
-    uv run blab config unset out_dir
+    uv run syren config show
+    uv run syren config set out_dir D:/Renders
+    uv run syren config unset out_dir
 
-Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `blab config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
 
 Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
 
-    uv run blab config set projects_dir D:/Scenes
+    uv run syren config set projects_dir D:/Scenes
 
 Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
 
@@ -57,9 +57,9 @@ Give objects a label, then ask the AI to render into a dataset by name. Each ima
 
 Renders made without a dataset name are numbered files in `<out_dir>/<project>/`. They can be listed, or saved as a dataset later. A name that is taken gets a number, as in `chairs_1`:
 
-    uv run blab dataset index shop
-    uv run blab dataset export shop
-    uv run blab dataset export shop --name chairs
+    uv run syren dataset index shop
+    uv run syren dataset export shop
+    uv run syren dataset export shop --name chairs
 
 ### Depth, normals and boxes
 
@@ -98,9 +98,9 @@ def save(render, out):
 
 Try it on three made-up images, then use it for every dataset or for one export:
 
-    uv run blab dataset test my_layout.py
-    uv run blab config set layout_script D:/my_layout.py
-    uv run blab dataset export shop --script my_layout.py
+    uv run syren dataset test my_layout.py
+    uv run syren config set layout_script D:/my_layout.py
+    uv run syren dataset export shop --script my_layout.py
 
 | Field of `render` | Holds |
 |---|---|

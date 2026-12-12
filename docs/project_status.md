@@ -25,7 +25,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
 
-**CLI (`blab`):** `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
+**CLI (`syren`):** `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
 
 **Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `BLAB_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
@@ -56,7 +56,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.
 
-**Datasets (ADR 0046):** `render_camera(dataset=...)` or `blab dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
+**Datasets (ADR 0046):** `render_camera(dataset=...)` or `syren dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
 **Device profiles (ADRs 0027, 0051):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values. The built-in ones ship in the package and custom ones are kept beside the config file.
 
@@ -91,7 +91,7 @@ Focus order:
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
-| Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
+| Packaging: PyPI, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
 | COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/blender-lab-mcp/issues/152), [#153](https://github.com/vanessadp17/blender-lab-mcp/issues/153) | P2 | [#147](https://github.com/vanessadp17/blender-lab-mcp/issues/147) | 0057, 0059 | Waits for [#145](https://github.com/vanessadp17/blender-lab-mcp/issues/145) |
 | Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/blender-lab-mcp/issues/149) | 0059 | Can start now |
 | Spatial fields in datasets: [#154](https://github.com/vanessadp17/blender-lab-mcp/issues/154) | P2 | [#148](https://github.com/vanessadp17/blender-lab-mcp/issues/148) | 0057, 0060 | Waits for [#145](https://github.com/vanessadp17/blender-lab-mcp/issues/145) |
@@ -130,9 +130,9 @@ Each needs an ADR before its code starts (label `needs-adr`):
 
 - Blender-side code is only coverage checked on release pull requests into `main` (ADR 0028), so a dev pull request can break it unnoticed.
 - Real-world accuracy, the GPU path and GUI Blender have never been verified ([#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69)).
-- Integration tests need a local Blender 5.3 per contributor and skip silently without one; `blab doctor` ([#90](https://github.com/vanessadp17/blender-lab-mcp/issues/90)) would make setup failures clearer.
+- Integration tests need a local Blender 5.3 per contributor and skip silently without one; `syren doctor` ([#90](https://github.com/vanessadp17/blender-lab-mcp/issues/90)) would make setup failures clearer.
 
 ## Housekeeping
 
 - Dependabot pull request #3 has been open since v0.1.0 ([#29](https://github.com/vanessadp17/blender-lab-mcp/issues/29)).
-- On Windows, `uv sync` fails while an MCP client holds `blab.exe` ([#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30)).
+- On Windows, `uv sync` fails while an MCP client holds `syren.exe` ([#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30)).
