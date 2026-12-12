@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PIL import Image
 from typer.testing import CliRunner
 
 from blender_lab import __version__, cli
@@ -122,3 +123,79 @@ def test_config_show_prints_the_file_and_the_values_in_use(config_file: Path) ->
     assert lines[0] == f"# {config_file}"
     assert "blender_port = 1234" in lines
     assert "blender_host = localhost" in lines
+
+
+def plain_render(out: Path, number: int) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (2, 2), (number, 0, 0)).save(out / f"{number:04d}.png")
+    render = {"image": f"{number:04d}.png", "camera": {}}
+    (out / f"{number:04d}.json").write_text(json.dumps(render))
+
+
+def test_dataset_index_writes_the_list_and_reports_skipped_renders(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    plain_render(shop, 2)
+    (shop / "0002.png").unlink()
+    result = runner.invoke(app, ["dataset", "index", "shop"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == str(shop / "index.json")
+    assert "0002.json" in result.stderr
+
+
+def test_dataset_export_names_the_folder_after_the_project_or_the_user(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    result = runner.invoke(app, ["dataset", "export", "shop"])
+    assert result.exit_code == 0
+    assert str(shop / "shop_dataset") in result.stdout
+    assert (shop / "shop_dataset" / "images" / "shop_dataset_img_1.png").is_file()
+    runner.invoke(app, ["dataset", "export", "shop", "--name", "chairs"])
+    assert (shop / "chairs" / "images" / "shop_chairs_img_1.png").is_file()
+
+
+def test_dataset_export_uses_the_given_script_before_the_stored_one(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    for name in ("stored", "given"):
+        (tmp_path / f"{name}.py").write_text(f"def save(r, out):\n    (out / '{name}').touch()\n")
+    runner.invoke(app, ["config", "set", "layout_script", str(tmp_path / "stored.py")])
+    runner.invoke(app, ["dataset", "export", "shop", "--name", "a"])
+    runner.invoke(
+        app,
+        ["dataset", "export", "shop", "--name", "b", "--script", str(tmp_path / "given.py")],
+    )
+    assert [p.name for p in (shop / "a").iterdir()] == ["stored"]
+    assert [p.name for p in (shop / "b").iterdir()] == ["given"]
+
+
+@pytest.mark.parametrize("command", ["index", "export"])
+def test_dataset_commands_explain_a_project_without_renders(command: str) -> None:
+    result = runner.invoke(app, ["dataset", command, "ghost"])
+    assert result.exit_code == 1
+    assert "no renders" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_dataset_test_shows_the_render_the_files_and_unsaved_images(tmp_path: Path) -> None:
+    path = tmp_path / "my_layout.py"
+    path.write_text(
+        "import shutil\n"
+        "def save(render, out):\n"
+        "    if render.labels:\n"
+        "        shutil.copy(render.image, out / f'{render.name}.png')\n"
+    )
+    result = runner.invoke(app, ["dataset", "test", str(path)])
+    assert result.exit_code == 0
+    assert '"all_labels"' in result.stdout
+    assert "sample_dataset_img_2.png" in result.stdout
+    assert "sample_dataset_img_3" in result.stderr
+
+
+def test_dataset_test_fails_with_the_line_of_the_mistake(tmp_path: Path) -> None:
+    path = tmp_path / "my_layout.py"
+    path.write_text("def save(render, out):\n    print(render.lables)\n")
+    result = runner.invoke(app, ["dataset", "test", str(path)])
+    assert result.exit_code == 1
+    assert "line 2" in result.stderr
+    assert "lables" in result.stderr

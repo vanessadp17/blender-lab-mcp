@@ -18,6 +18,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "BLAB_RENDER_TIMEOUT",
         "BLAB_PROFILES_DIR",
         "BLAB_PROJECTS_DIR",
+        "BLAB_LAYOUT_SCRIPT",
     ):
         monkeypatch.delenv(key, raising=False)
 
