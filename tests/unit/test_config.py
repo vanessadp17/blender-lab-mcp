@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from platformdirs import user_documents_path
 
 from blender_lab.config import Settings, config_path, read_config, write_config
 
@@ -16,6 +17,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "BLAB_BLENDER_PORT",
         "BLAB_RENDER_TIMEOUT",
         "BLAB_PROFILES_DIR",
+        "BLAB_PROJECTS_DIR",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -99,3 +101,8 @@ def test_folders_are_expanded_and_absolute(monkeypatch: pytest.MonkeyPatch, tmp_
     settings = Settings(out_dir=Path("renders"), assets_dir=Path("~/inputs"))
     assert settings.out_dir == tmp_path / "renders"
     assert settings.assets_dir == Path.home() / "inputs"
+
+
+def test_projects_default_to_the_documents_folder(tmp_path: Path) -> None:
+    assert Settings().projects_dir == user_documents_path() / "Blender Lab"
+    assert Settings(projects_dir=tmp_path).projects_dir == tmp_path
