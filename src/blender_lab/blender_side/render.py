@@ -10,6 +10,7 @@ import bpy
 GPU_TYPES = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
 MAX_LABELS = 255
 MAX_OBJECTS = 32767
+DEPTH_UNIT_MM = 0.5
 
 
 def render_image(
@@ -21,6 +22,7 @@ def render_image(
     samples: int,
     device: str,
     camera_name: str | None = None,
+    depth: bool = False,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -35,7 +37,10 @@ def render_image(
         )
         _set_samples(scene, engine, samples, device)
         bpy.ops.render.render(write_still=True)
-        masks = _write_masks(scene, image_path, labels, numbers) if labels else (None, None)
+        files = {
+            **_write_masks(scene, image_path, labels, numbers),
+            "depth": _write_depth(scene, image_path) if depth else None,
+        }
     finally:
         _restore(scene, saved)
 
@@ -49,8 +54,8 @@ def render_image(
         "blender_version": bpy.app.version_string,
         "camera": _describe(camera, width_px, height_px),
         "target": _target(camera),
-        "mask": masks[0] and masks[0].name,
-        "object_mask": masks[1] and masks[1].name,
+        **{key: path and path.name for key, path in files.items()},
+        "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
         "labels": labels,
         "objects": _labelled_objects(numbers),
     }
@@ -58,8 +63,7 @@ def render_image(
     return {
         "image_path": str(image_path),
         "metadata_path": str(metadata_path),
-        "mask_path": masks[0] and str(masks[0]),
-        "object_mask_path": masks[1] and str(masks[1]),
+        **{f"{key}_path": path and str(path) for key, path in files.items()},
         "number": number,
         "project": project,
         "format": file_format,
@@ -102,14 +106,13 @@ def _labelled_objects(numbers: dict[Any, int]) -> list[dict[str, Any]]:
 
 def _write_masks(
     scene: Any, image_path: Path, labels: dict[str, int], numbers: dict[Any, int]
-) -> tuple[Path, Path]:
+) -> dict[str, Path | None]:
+    if not labels:
+        return {"mask": None, "object_mask": None}
     owners = {obj: _owner(obj, numbers) for obj in scene.objects}
     label_ids = {obj: labels[str(owner["label"])] for obj, owner in owners.items() if owner}
     object_ids = {obj: numbers[owner] for obj, owner in owners.items() if owner}
-    paths = (
-        image_path.with_name(f"{image_path.stem}_mask.png"),
-        image_path.with_name(f"{image_path.stem}_objects.png"),
-    )
+    paths = _beside(image_path, "mask"), _beside(image_path, "objects")
     kept = {obj: obj.pass_index for obj in bpy.data.objects}
     try:
         with _exact_scene(scene) as (exact, tree, layers):
@@ -124,7 +127,25 @@ def _write_masks(
     finally:
         for obj, index in kept.items():
             obj.pass_index = index
-    return paths
+    return dict(zip(("mask", "object_mask"), paths, strict=True))
+
+
+def _write_depth(scene: Any, image_path: Path) -> Path:
+    path = _beside(image_path, "depth")
+    units = 1000 * scene.unit_settings.scale_length / DEPTH_UNIT_MM
+    with _exact_scene(scene) as (exact, tree, layers):
+        exact.view_layers[0].use_pass_z = True
+        distance = _maths(tree, "MULTIPLY", layers.outputs["Depth"], units / 65535).outputs[0]
+        in_range = _maths(tree, "LESS_THAN", distance, 1)
+        known = _maths(tree, "MULTIPLY", distance, 0)
+        tree.links.new(in_range.outputs[0], known.inputs[1])
+        _connect_output(tree, known.outputs[0])
+        _render_png(exact, path, "BW", 16)
+    return path
+
+
+def _beside(image_path: Path, kind: str) -> Path:
+    return image_path.with_name(f"{image_path.stem}_{kind}.png")
 
 
 @contextmanager
@@ -195,7 +216,7 @@ def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
-    used = (re.fullmatch(r"(\d{4,})(?:_mask|_objects)?", p.stem) for p in folder.iterdir())
+    used = (re.fullmatch(r"(\d{4,})(?:_mask|_objects|_depth)?", p.stem) for p in folder.iterdir())
     number = max((int(match[1]) for match in used if match), default=0) + 1
     return project, folder / f"{number:04d}{extension}", number
 
