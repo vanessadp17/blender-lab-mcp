@@ -317,3 +317,13 @@ def test_trying_a_layout_names_the_images_it_did_not_save(tmp_path: Path) -> Non
     report = try_layout(load_layout(script(tmp_path, body)))
     assert report.files == ["chair_1.png", "chair_2.png", "lamp_2.png", "table_1.png"]
     assert report.unsaved == ["sample_dataset_img_3"]
+
+
+def test_the_script_in_the_readme_groups_renders_by_label(tmp_path: Path) -> None:
+    readme = (Path(__file__).parents[2] / "README.md").read_text(encoding="utf-8")
+    body = next(b for b in readme.split("```python\n")[1:] if "def save" in b).split("```")[0]
+    report = try_layout(load_layout(script(tmp_path, body)))
+    for label in ("chair", "lamp", "table"):
+        assert f"{label}/metadata.json" in report.files
+    assert "chair/masks/objects/sample_dataset_img_2_objects.png" in report.files
+    assert "table/images/sample_dataset_img_2.png" not in report.files

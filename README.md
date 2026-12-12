@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. The phone's image look and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in a default layout or your own. The phone's image look comes next.
 
 ## How it fits together
 
@@ -40,6 +40,65 @@ Renders go to `out/` beside the config file unless `out_dir` says otherwise, for
 Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
 
     uv run blab config set projects_dir D:/Scenes
+
+## Datasets
+
+Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:
+
+    images/shop_chairs_img_1.png
+    masks/shop_chairs_img_1.png          the label id of each pixel, 0 is background
+    object_masks/shop_chairs_img_1.png   the object id of each pixel, 16-bit
+    labels.json                          every label and its id
+    metadata.jsonl                       one row per image: files, visible labels and objects, camera
+
+Renders made without a dataset name are numbered files in `<out_dir>/<project>/`. They can be listed, or saved as a dataset later. A name that is taken gets a number, as in `chairs_1`:
+
+    uv run blab dataset index shop
+    uv run blab dataset export shop
+    uv run blab dataset export shop --name chairs
+
+### Your own layout
+
+To choose the folders and files yourself, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
+
+```python
+import json
+import shutil
+
+
+def save(render, out):
+    for label in render.labels or {}:
+        folder = out / label
+        for sub in ("images", "masks/labels", "masks/objects"):
+            (folder / sub).mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(render.image, folder / "images" / f"{render.name}{render.image.suffix}")
+        shutil.copy(render.mask, folder / "masks/labels" / f"{render.name}_mask.png")
+        shutil.copy(render.object_mask, folder / "masks/objects" / f"{render.name}_objects.png")
+
+        path = folder / "metadata.json"
+        rows = json.loads(path.read_text()) if path.exists() else []
+        rows.append({"image": render.name, "labels": render.labels, "camera": render.camera})
+        path.write_text(json.dumps(rows, indent=2))
+```
+
+Try it on three made-up images, then use it for every dataset or for one export:
+
+    uv run blab dataset test my_layout.py
+    uv run blab config set layout_script D:/my_layout.py
+    uv run blab dataset export shop --script my_layout.py
+
+| Field of `render` | Holds |
+|---|---|
+| `project`, `dataset` | their names |
+| `number`, `name` | 1, 2, 3 and the default file name, `shop_chairs_img_1` |
+| `image`, `mask`, `object_mask` | paths of the files to copy |
+| `labels` | labels visible in this image with their ids, `{"chair": 1}` |
+| `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id` |
+| `camera`, `target` | pose, lens, resolution and intrinsics, and what the camera was aimed at |
+| `all_labels` | every label in the dataset so far with its id |
+
+`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `blender_lab.dataset` in your function.
 
 ## Directories
 
