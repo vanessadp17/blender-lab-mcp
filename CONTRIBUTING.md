@@ -83,7 +83,8 @@ Every pull request from `dev` to `main` is a release.
 1. On `dev`: `uv run python -m scripts.release prepare` computes the next MAJOR.MINOR.PATCH from the commits since the last tag, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md`, and prints the pull request title and body. Use `--dry-run` to preview and `--major` to force a major bump.
 2. Commit the result directly to `dev` as `chore(release): vX.Y.Z`.
 3. Open the pull request from `dev` to `main` with that title and the printed changelog as the body.
-4. CI runs the full suite. Merge with a merge commit. The release workflow tags `vX.Y.Z` and publishes the GitHub release.
+4. CI runs the full suite. Merge with a merge commit. The release workflow builds the package, tests it once installed, tags `vX.Y.Z` and publishes the GitHub release.
+5. Approve the `pypi` deployment on the run in the Actions tab. The same package is then uploaded to PyPI, where a version can never be replaced.
 
 Bumps: `feat` raises MINOR, a breaking change raises MAJOR (MINOR while on 0.x), everything else, including dependency updates, raises PATCH.
 
