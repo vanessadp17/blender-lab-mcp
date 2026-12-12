@@ -1,0 +1,20 @@
+name: package
+on: workflow_call
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - run: uv build
+      - name: Test the installed package
+        run: uv run --isolated --no-project --with dist/*.whl --with pytest pytest -m unit
+      - name: Run the installed command
+        run: test "$(uvx --isolated --from dist/*.whl syren version)" = "$(uv version --short)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/
+          if-no-files-found: error
