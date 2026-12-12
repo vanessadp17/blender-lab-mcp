@@ -128,6 +128,17 @@ def test_a_custom_profile_cannot_take_a_built_in_name(tmp_path: Path, builtin_di
     assert not (tmp_path / "custom").exists()
 
 
+def test_a_custom_profile_wins_over_a_built_in_one_added_later(
+    tmp_path: Path, builtin_dir: Path
+) -> None:
+    save_profile(tmp_path, "phone_one", "main", Lens.model_validate(LENS), name="Mine")
+    write_profile(builtin_dir, "phone_one")
+    assert load_profile(tmp_path, "phone_one").name == "Mine"
+    assert [(p["name"], p["custom"]) for p in list_profiles(tmp_path)] == [("Mine", True)]
+    save_profile(tmp_path, "phone_one", "tele", Lens.model_validate(LENS))
+    assert set(load_profile(tmp_path, "phone_one").lenses) == {"main", "tele"}
+
+
 @pytest.mark.parametrize("slug", ["../escape", "a/b", "Mine", "", "has space", "x" * 60])
 def test_a_slug_that_is_not_a_plain_name_is_rejected(tmp_path: Path, slug: str) -> None:
     with pytest.raises(ValueError, match="slug"):
