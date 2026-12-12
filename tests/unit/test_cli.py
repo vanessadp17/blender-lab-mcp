@@ -1,4 +1,5 @@
 import json
+from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,12 @@ def invoke_serve(port: int) -> Any:
     return runner.invoke(app, ["serve"], env={"BLAB_BLENDER_PORT": str(port)})
 
 
+def test_the_package_installs_one_command_with_its_own_name() -> None:
+    (command,) = distribution("syren").entry_points
+    assert command.name == "syren"
+    assert command.load() is app
+
+
 def test_version_prints_package_version() -> None:
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
@@ -56,7 +63,7 @@ def test_serve_is_quiet_when_blender_is_reachable() -> None:
 def test_config_set_is_remembered(config_file: Path) -> None:
     result = runner.invoke(app, ["config", "set", "blender_port", "4321"])
     assert result.exit_code == 0
-    assert "restart" in result.stdout
+    assert "restart syren serve" in result.stdout
     assert json.loads(config_file.read_text()) == {"blender_port": 4321}
     assert Settings().blender_port == 4321
 

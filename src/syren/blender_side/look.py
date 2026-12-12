@@ -52,17 +52,17 @@ def _texture(obj: Any, material: Any, path: str, size_mm: float | None) -> dict[
     if tuple(image.size) == (0, 0):
         raise ValueError(f"blender could not read the image {path!r}")
     tree = material.node_tree
-    image_node = _node(tree, "ShaderNodeTexImage", "blab texture")
+    image_node = _node(tree, "ShaderNodeTexImage", "syren texture")
     image_node.image = image
     tree.links.new(image_node.outputs["Color"], _principled(material).inputs["Base Color"])
-    coordinates = _node(tree, "ShaderNodeTexCoord", "blab coordinates")
+    coordinates = _node(tree, "ShaderNodeTexCoord", "syren coordinates")
     if size_mm is None:
         image_node.projection = "FLAT"
         tree.links.new(coordinates.outputs["UV"], image_node.inputs["Vector"])
         repeat = None
     else:
         unit = 1000 * bpy.context.scene.unit_settings.scale_length
-        mapping = _node(tree, "ShaderNodeMapping", "blab mapping")
+        mapping = _node(tree, "ShaderNodeMapping", "syren mapping")
         mapping.inputs["Scale"].default_value = (unit / size_mm,) * 3
         image_node.projection = "BOX"
         tree.links.new(coordinates.outputs["Object"], mapping.inputs["Vector"])

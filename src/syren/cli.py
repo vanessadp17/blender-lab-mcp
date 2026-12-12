@@ -38,7 +38,7 @@ def serve() -> None:
 
 @config_app.command("set")
 def config_set(key: str, value: str) -> None:
-    """Remember a setting, for example: blab config set out_dir D:/Renders"""
+    """Remember a setting, for example: syren config set out_dir D:/Renders"""
     if key not in Settings.model_fields:
         known = ", ".join(Settings.model_fields)
         raise typer.BadParameter(f"unknown key {key!r}, use one of: {known}")
@@ -47,7 +47,7 @@ def config_set(key: str, value: str) -> None:
         stored[key] = Settings(**stored).model_dump(mode="json")[key]
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    typer.echo(f"saved {key} in {config.write_config(stored)}; restart blab serve to use it")
+    typer.echo(f"saved {key} in {config.write_config(stored)}; restart syren serve to use it")
     variable = f"{ENV_PREFIX}{key.upper()}"
     if variable in os.environ:
         typer.echo(f"{variable} is set and overrides this value", err=True)

@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-blab = "syren.cli:app"
+syren = "syren.cli:app"
 
 [dependency-groups]
 dev = [
