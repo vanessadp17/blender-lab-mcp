@@ -2,12 +2,14 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from blender_lab.bridge.client import BlenderClient, BlenderError
 from blender_lab.bridge.snippets import build_call
 from blender_lab.config import Settings
 from blender_lab.mcp_server import create_server
-from tests.mcp_helpers import call
+from tests.mcp_helpers import call, write_phone
+from tests.model_files import BOX_MM, write_box_glb, write_box_gltf, write_box_obj
 
 
 def test_probe_runs_in_real_blender(blender_client: BlenderClient) -> None:
@@ -47,6 +49,22 @@ def test_create_object_builds_a_true_size_cylinder(blender_client: BlenderClient
     code = f"import bpy\nresult = {{'dims': list(bpy.data.objects[{data['name']!r}].dimensions)}}"
     probe = blender_client.execute(code)
     assert probe.result["dims"] == pytest.approx([0.08, 0.08, 0.3])
+
+
+def test_create_object_builds_a_true_size_sphere_and_plane(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, ball = call(server, "create_object", name="ball", shape="sphere", diameter_mm=220)
+    assert not failed
+    failed, floor = call(server, "create_object", name="floor", shape="plane", size_mm=[4000, 3000])
+    assert not failed
+    code = (
+        "import bpy\n"
+        f"result = {{'ball': list(bpy.data.objects[{ball['name']!r}].dimensions),"
+        f" 'floor': list(bpy.data.objects[{floor['name']!r}].dimensions)}}"
+    )
+    probe = blender_client.execute(code).result
+    assert probe["ball"] == pytest.approx([0.22, 0.22, 0.22])
+    assert probe["floor"] == pytest.approx([4.0, 3.0, 0.0], abs=1e-6)
 
 
 def test_create_object_parents_a_leg_to_a_table_top(blender_client: BlenderClient) -> None:
@@ -119,7 +137,7 @@ def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient)
 def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
     blender_client: BlenderClient, tmp_path: Path
 ) -> None:
-    server = create_server(Settings(root=tmp_path), blender_client)
+    server = create_server(Settings(), blender_client)
     _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     call(
         server,
@@ -147,26 +165,14 @@ def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
 def test_render_through_a_device_profile_records_it(
     blender_client: BlenderClient, tmp_path: Path
 ) -> None:
-    folder = tmp_path / "assets" / "profiles"
-    folder.mkdir(parents=True)
-    lens = {
-        "focal_length_mm": 5.1,
-        "equivalent_focal_mm": 26,
-        "sensor_width_mm": 6.79,
-        "resolution_px": [4032, 3024],
-        "f_number": 1.6,
-        "sensor_width_from": "exif",
-        "source": "https://example.test/exif",
-    }
-    profile = {"name": "Phone", "maker": "Acme", "lenses": {"main": lens}}
-    (folder / "phone.json").write_text(json.dumps(profile))
-    server = create_server(Settings(root=tmp_path), blender_client)
+    write_phone(tmp_path)
+    server = create_server(Settings(), blender_client)
     _, table = call(server, "create_object", name="table", size_mm=[1200, 750, 740])
     failed, cam = call(
         server,
         "create_camera",
         name="phone",
-        profile="phone",
+        profile="phone_one",
         resolution_px=[64, 48],
         location_mm=[0, -2500, 800],
         target_name=table["name"],
@@ -178,5 +184,280 @@ def test_render_through_a_device_profile_records_it(
     failed, render = call(server, "render_camera", samples=4)
     assert not failed
     meta = json.loads(Path(render["metadata_path"]).read_text())
-    assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone", "main")
+    assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone_one", "main")
     assert meta["camera"]["f_number"] == pytest.approx(1.6)
+
+
+def test_get_object_reads_back_what_create_object_built(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    failed, created = call(
+        server, "create_object", name="desk", size_mm=[1500, 800, 750], location_mm=[200, -100, 0]
+    )
+    assert not failed
+    failed, read = call(server, "get_object", name=created["name"])
+    assert not failed
+    assert read["dimensions_mm"] == pytest.approx(created["dimensions_mm"])
+    assert read["location_mm"] == pytest.approx(created["location_mm"])
+    assert read["rotation_deg"] == pytest.approx([0, 0, 0])
+
+
+def test_a_moved_and_turned_object_reads_back_through_blender(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(client=blender_client)
+    _, top = call(server, "create_object", name="bench", size_mm=[1500, 800, 30])
+    _, leg = call(
+        server,
+        "create_object",
+        name="bench_leg",
+        size_mm=[50, 50, 720],
+        location_mm=[500, 0, 0],
+        parent_name=top["name"],
+    )
+    failed, moved = call(server, "move_object", name=top["name"], location_mm=[1000, 0, 720])
+    assert not failed
+    failed, _ = call(server, "rotate_object", name=top["name"], rotation_deg=[0, 0, 90])
+    assert not failed
+    _, read = call(server, "get_object", name=top["name"])
+    assert read["location_mm"] == pytest.approx(moved["location_mm"])
+    assert read["rotation_deg"] == pytest.approx([0, 0, 90])
+    _, child = call(server, "get_object", name=leg["name"])
+    assert child["location_mm"] == pytest.approx([1000, 500, 720], abs=1e-3)
+
+
+def test_masks_match_the_labels_of_a_box_and_a_cylinder(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
+    call(server, "create_object", name="crate", size_mm=[600, 600, 600], label="box")
+    call(
+        server,
+        "create_object",
+        name="pipe",
+        shape="cylinder",
+        diameter_mm=300,
+        height_mm=600,
+        location_mm=[1000, 0, 0],
+        label="cylinder",
+    )
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[80, 60],
+        location_mm=[500, -3000, 300],
+        look_at_mm=[500, 0, 300],
+        f_number=1.8,
+    )
+    failed, data = call(server, "render_camera", samples=1)
+    assert not failed
+    meta = json.loads(Path(data["metadata_path"]).read_text())
+    assert meta["labels"] == {"box": 1, "cylinder": 2}
+    assert {o["name"]: o["id"] for o in meta["objects"]} == {"crate": 1, "pipe": 2}
+    # 1 m apart, seen from 3 m: the objects are centred 9.6 px either side of the middle
+    for path in (data["mask_path"], data["object_mask_path"]):
+        with Image.open(path) as image:
+            assert image.size == (80, 60)
+            row = [image.getpixel((x, 30)) for x in (2, 30, 50, 77)]
+        assert row == [0, 1, 2, 0]
+
+
+def test_depth_normals_and_boxes_match_a_crate_of_known_size(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
+    call(server, "create_object", name="crate", size_mm=[1000, 1000, 1000], label="box")
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6,
+        sensor_width_mm=9,
+        resolution_px=[90, 60],
+        location_mm=[0, -2500, 500],
+        look_at_mm=[0, 0, 500],
+    )
+    failed, data = call(
+        server, "render_camera", samples=1, dataset="crates", depth=True, normals=True, boxes=True
+    )
+    assert not failed
+    target = Path(data["dataset_path"])
+    row = json.loads((target / "metadata.jsonl").read_text())
+    # the front face is 1 m wide at 2 m, so 30 px at a focal length of 60 px
+    (crate,) = row["objects"]
+    assert crate["box_px"] == [30, 15, 60, 45]
+    assert crate["full_box_px"] == pytest.approx([30, 15, 60, 45], abs=0.02)
+    with Image.open(target / row["depth_file_name"]) as image:
+        depths = [image.getpixel(point) for point in ((45, 30), (31, 16), (5, 5))]
+    assert [value * row["depth_unit_mm"] for value in depths] == [2000, 2000, 0]
+    with Image.open(target / row["normals_file_name"]) as image:
+        assert image.getpixel((45, 30)) == pytest.approx((127.5, 127.5, 255), abs=1)
+
+
+def test_set_material_colours_an_object_through_blender(blender_client: BlenderClient) -> None:
+    server = create_server(client=blender_client)
+    _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
+    failed, painted = call(server, "set_material", name=crate["name"], base_color="#C0392B")
+    assert not failed
+    assert painted["base_color"] == "#C0392B"
+    code = (
+        "import bpy\n"
+        f"material = bpy.data.objects[{crate['name']!r}].active_material\n"
+        "result = {'colour': list(material.node_tree.nodes['Principled BSDF']"
+        ".inputs['Base Color'].default_value)}"
+    )
+    colour = blender_client.execute(code).result["colour"]
+    assert colour[:3] == pytest.approx(painted["base_color_linear"])
+
+
+def centre_pixel(image_path: str) -> tuple[int, ...]:
+    with Image.open(image_path) as image:
+        pixel = image.convert("RGB").getpixel((image.width // 2, image.height // 2))
+    assert isinstance(pixel, tuple)
+    return pixel
+
+
+def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderClient) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    out_dir = Path(__file__).resolve().parents[2] / "out" / "tests" / "look"
+    server = create_server(Settings(out_dir=out_dir), blender_client)
+    _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
+    call(server, "set_material", name=crate["name"], base_color="#C0392B")
+    failed, sun = call(
+        server,
+        "add_light",
+        name="sun",
+        kind="sun",
+        location_mm=[-2000, -3000, 4000],
+        irradiance_w_m2=3,
+        target_name=crate["name"],
+    )
+    assert not failed
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=50,
+        sensor_width_mm=36,
+        resolution_px=[32, 24],
+        location_mm=[0, -4000, 1500],
+        target_name=crate["name"],
+    )
+    _, lit = call(server, "render_camera", samples=8)
+    call(server, "delete_object", name=sun["name"])
+    _, dark = call(server, "render_camera", samples=8)
+    red, green, blue = centre_pixel(lit["image_path"])
+    assert Path(lit["image_path"]).is_relative_to(out_dir)
+    assert red > 60
+    assert red > 2 * max(green, blue)
+    assert centre_pixel(dark["image_path"])[0] < red / 4
+
+
+@pytest.mark.parametrize("scene_scale", [1.0, 0.001])
+def test_imported_models_match_a_known_size_in_every_unit(
+    blender_client: BlenderClient, tmp_path: Path, scene_scale: float
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        f"bpy.context.scene.unit_settings.scale_length = {scene_scale}\n"
+        "result = {}"
+    )
+    models = tmp_path / "assets" / "models"
+    files = [(write_box_obj(models, unit).name, unit) for unit in ("mm", "cm", "m")]
+    files += [(write_box_gltf(models).name, None), (write_box_glb(models).name, None)]
+    server = create_server(Settings(assets_dir=tmp_path / "assets"), blender_client)
+    for path, unit in files:
+        arguments = {"file_unit": unit} if unit else {}
+        failed, model = call(
+            server, "import_model", name=path, path=path, expected_size_mm=list(BOX_MM), **arguments
+        )
+        assert not failed, path
+        code = (
+            "import bpy\n"
+            f"parts = bpy.data.objects[{model['name']!r}].children\n"
+            "result = {'size': [list(p.dimensions) for p in parts],"
+            " 'scale': [list(p.matrix_world.to_scale()) for p in parts]}"
+        )
+        held = blender_client.execute(code).result
+        unit_mm = 1000 * scene_scale
+        assert [[v * unit_mm for v in size] for size in held["size"]] == [
+            pytest.approx(BOX_MM, abs=1e-3)
+        ], path
+        assert held["scale"] == [pytest.approx([1, 1, 1])], path
+
+
+def test_an_import_in_the_wrong_unit_fails(blender_client: BlenderClient, tmp_path: Path) -> None:
+    write_box_obj(tmp_path / "assets" / "models", "mm")
+    server = create_server(Settings(assets_dir=tmp_path / "assets"), blender_client)
+    failed, _ = call(
+        server,
+        "import_model",
+        name="box",
+        path="box_mm.obj",
+        file_unit="m",
+        expected_size_mm=list(BOX_MM),
+    )
+    assert failed
+
+
+def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_path: Path) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    textures = tmp_path / "assets" / "textures"
+    textures.mkdir(parents=True)
+    image = Image.new("RGB", (2, 2), (220, 20, 20))
+    image.putpixel((1, 0), (20, 20, 220))
+    image.putpixel((1, 1), (20, 20, 220))
+    image.save(textures / "halves.png")
+    out_dir = Path(__file__).resolve().parents[2] / "out" / "tests" / "shapes"
+    server = create_server(
+        Settings(assets_dir=tmp_path / "assets", out_dir=out_dir), blender_client
+    )
+    _, floor = call(server, "create_object", name="floor", shape="plane", size_mm=[1000, 1000])
+    failed, painted = call(
+        server, "set_material", name=floor["name"], texture="halves.png", texture_size_mm=1000
+    )
+    assert not failed
+    assert painted["texture_size_px"] == [2, 2]
+    call(server, "add_light", name="sun", kind="sun", irradiance_w_m2=3)
+    call(
+        server,
+        "create_camera",
+        name="phone",
+        focal_length_mm=50,
+        sensor_width_mm=36,
+        resolution_px=[64, 48],
+        location_mm=[0, -2000, 2000],
+        look_at_mm=[0, 0, 0],
+    )
+    failed, shot = call(server, "render_camera", samples=8)
+    assert not failed
+    # one 1000 mm repeat spans the plane, and box projection lays the image's x along world y on
+    # faces that look up, so the two halves meet across the middle, far and near
+    with Image.open(shot["image_path"]) as render:
+        far = render.convert("RGB").getpixel((32, 16))
+        near = render.convert("RGB").getpixel((32, 30))
+    assert isinstance(far, tuple)
+    assert isinstance(near, tuple)
+    assert far[2] > 2 * far[0]
+    assert near[0] > 2 * near[2]

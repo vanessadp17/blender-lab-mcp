@@ -1,13 +1,19 @@
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import bpy
 import pytest
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
+from PIL import Image
 
+from blender_lab.blender_side import render as render_module
 from blender_lab.blender_side.camera import create_camera
-from blender_lab.blender_side.objects import create_box
+from blender_lab.blender_side.objects import create_box, create_cylinder
 from blender_lab.blender_side.render import render_image
+from blender_lab.dataset import add_visible_boxes, try_layout
 
 SIZE = (64, 48)
 
@@ -201,3 +207,306 @@ def test_a_camera_without_a_profile_or_aperture_records_nulls(tmp_path: Path) ->
     assert camera["lens"] is None
     assert camera["f_number"] is None
     assert camera["focus_distance_mm"] is None
+
+
+def metadata(info: dict[str, Any]) -> dict[str, Any]:
+    return json.loads(Path(info["metadata_path"]).read_text())
+
+
+def test_equal_labels_share_an_id_and_objects_get_their_own(tmp_path: Path) -> None:
+    create_box("chair b", (400, 400, 800), (900, 0, 0), label="chair")
+    create_box("chair a", (400, 400, 800), (-900, 0, 0), label="chair")
+    create_box("bin", (200, 200, 300), (0, 900, 0), label="bin")
+    meta = metadata(render(tmp_path))
+    assert meta["labels"] == {"bin": 1, "chair": 2}
+    assert [(o["id"], o["name"], o["label"]) for o in meta["objects"]] == [
+        (1, "bin", "bin"),
+        (2, "chair a", "chair"),
+        (3, "chair b", "chair"),
+    ]
+
+
+def test_a_part_points_to_its_nearest_labelled_ancestor(tmp_path: Path) -> None:
+    create_box("desk", (1000, 500, 40), (0, 0, 700), label="desk")
+    create_box("frame", (900, 400, 20), (0, 0, 680), parent_name="desk")
+    create_box("leg", (50, 50, 680), (400, 200, 0), parent_name="frame", label="desk_leg")
+    objects = {o["name"]: o for o in metadata(render(tmp_path))["objects"]}
+    assert set(objects) == {"desk", "leg"}
+    assert objects["desk"]["parent_id"] is None
+    assert objects["leg"]["parent_id"] == objects["desk"]["id"]
+
+
+def test_a_scene_without_labels_lists_none(tmp_path: Path) -> None:
+    meta = metadata(render(tmp_path))
+    assert (meta["labels"], meta["objects"]) == ({}, [])
+
+
+def test_too_many_labels_is_an_error_and_writes_nothing(tmp_path: Path) -> None:
+    for number in range(256):
+        create_box(f"box {number}", (1, 1, 1), (0, 0, 0), label=f"label {number}")
+    with pytest.raises(ValueError, match="255 labels"):
+        render(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_too_many_labelled_objects_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(render_module, "MAX_OBJECTS", 1)
+    create_box("a", (1, 1, 1), (0, 0, 0), label="box")
+    create_box("b", (1, 1, 1), (0, 0, 0), label="box")
+    with pytest.raises(ValueError, match="1 labelled objects"):
+        render(tmp_path)
+
+
+def mask_ids(info: dict[str, Any], key: str) -> Counter[int]:
+    with Image.open(info[key]) as image:
+        assert image.size == SIZE
+        assert image.mode == ("L" if key == "mask_path" else "I;16")
+        return Counter(memoryview(image.tobytes()).cast("B" if image.mode == "L" else "H"))
+
+
+def mask_id_at(info: dict[str, Any], key: str, name: str) -> int:
+    scene, obj = bpy.context.scene, bpy.data.objects[name]
+    centre = obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+    x, y, _ = world_to_camera_view(scene, bpy.data.objects["cam"], centre)
+    with Image.open(info[key]) as image:
+        value: Any = image.getpixel((int(x * SIZE[0]), int((1 - y) * SIZE[1])))
+        return value
+
+
+def two_chairs_and_a_bin() -> None:
+    bpy.data.objects.remove(bpy.data.objects["table"])
+    create_box("chair a", (400, 400, 800), (-1500, 0, 0), label="chair")
+    create_box("chair b", (400, 400, 800), (-700, 0, 0), label="chair")
+    create_box("bin", (300, 300, 500), (0, 0, 0), label="bin")
+
+
+def test_the_masks_hold_the_label_and_the_object_of_every_pixel(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    info = render(tmp_path)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == ("0001_mask.png", "0001_objects.png")
+    assert Path(info["mask_path"]).parent == Path(info["image_path"]).parent
+    ids = {o["name"]: o["id"] for o in meta["objects"]}
+    for name, label in (("chair a", "chair"), ("chair b", "chair"), ("bin", "bin")):
+        assert mask_id_at(info, "mask_path", name) == meta["labels"][label]
+        assert mask_id_at(info, "object_mask_path", name) == ids[name]
+    assert set(mask_ids(info, "mask_path")) == {0, 1, 2}
+    assert set(mask_ids(info, "object_mask_path")) == {0, 1, 2, 3}
+
+
+def test_an_unlabelled_part_counts_as_its_labelled_parent(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    create_box("top", (1200, 750, 40), (0, 0, 740), parent_name="table")
+    with_part = mask_ids(render(tmp_path), "mask_path")
+    bpy.data.objects.remove(bpy.data.objects["top"])
+    without = mask_ids(render(tmp_path), "mask_path")
+    assert set(with_part) == {0, 1}
+    assert with_part[1] > without[1]
+
+
+def test_an_unlabelled_object_hides_what_is_behind_it(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    seen = mask_ids(render(tmp_path), "mask_path")
+    create_box("wall", (600, 20, 2000), (0, -1000, 0))
+    hidden = mask_ids(render(tmp_path), "mask_path")
+    assert 0 < hidden[1] < seen[1]
+
+
+def test_masks_stay_exact_out_of_focus_and_for_every_possible_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_chairs_and_a_bin()
+    camera: Any = bpy.data.objects["cam"].data
+    dof = camera.dof
+    dof.use_dof, dof.aperture_fstop, dof.focus_distance = True, 0.01, 0.5
+    sharp = mask_ids(render(tmp_path), "object_mask_path")
+    real = render_module._label_ids
+
+    def high_ids(scene: Any) -> Any:
+        labels, numbers = real(scene)
+        return (
+            {name: number + 253 for name, number in labels.items()},
+            {obj: number + 32764 for obj, number in numbers.items()},
+        )
+
+    monkeypatch.setattr(render_module, "_label_ids", high_ids)
+    info = render(tmp_path)
+    assert set(mask_ids(info, "mask_path")) == {0, 254, 255}
+    assert mask_ids(info, "object_mask_path") == {
+        (number + 32764 if number else 0): count for number, count in sharp.items()
+    }
+    assert dof.use_dof
+
+
+def test_rendering_ground_truth_leaves_the_scene_as_it_was(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    bpy.data.objects["bin"].pass_index = 7
+    scene = bpy.context.scene
+    render(tmp_path, depth=True, normals=True)
+    assert bpy.data.objects["bin"].pass_index == 7
+    assert bpy.data.objects["chair a"].pass_index == 0
+    assert list(bpy.data.scenes) == [scene]
+    assert len(bpy.data.node_groups) == 0
+    assert not scene.view_layers[0].use_pass_object_index
+    assert not scene.view_layers[0].use_pass_z
+    assert not scene.view_layers[0].use_pass_normal
+
+
+def test_a_scene_without_labels_writes_only_the_image_and_its_json(tmp_path: Path) -> None:
+    info = render(tmp_path)
+    assert (info["mask_path"], info["object_mask_path"]) == (None, None)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert (info["depth_path"], meta["depth"], meta["depth_unit_mm"]) == (None, None, None)
+    assert (info["normals_path"], meta["normals"]) == (None, None)
+    assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
+
+
+@pytest.mark.parametrize("kind", ["mask", "objects", "depth", "normals"])
+def test_a_file_left_behind_is_never_overwritten(tmp_path: Path, kind: str) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / f"0007_{kind}.png").write_bytes(b"x")
+    assert render(tmp_path)["number"] == 8
+
+
+def test_the_samples_for_layout_scripts_look_like_real_renders(tmp_path: Path) -> None:
+    meta = metadata(render(tmp_path))
+    sample = try_layout(lambda _render, _out: None).sample
+    assert sample.camera.keys() == meta["camera"].keys()
+    assert sample.camera["intrinsics_px"].keys() == meta["camera"]["intrinsics_px"].keys()
+    assert sample.target is not None
+    assert sample.target.keys() == meta["target"].keys()
+
+
+def look_along_y() -> None:
+    bpy.data.objects.remove(bpy.data.objects["table"])
+    create_camera("level", (0, 0, 1000), 6.9, 9.6, SIZE, look_at_mm=(0, 1000, 1000))
+
+
+def depth_values(info: dict[str, Any]) -> list[int]:
+    with Image.open(info["depth_path"]) as image:
+        assert (image.size, image.mode) == (SIZE, "I;16")
+        return list(memoryview(image.tobytes()).cast("H"))
+
+
+def test_depth_is_the_distance_along_the_view_in_half_millimetres(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("wall", (20000, 100, 20000), (0, 3000.6 + 50, -9000))
+    info = render(tmp_path, depth=True)
+    # the same in the corners, where the ray is a third longer
+    assert set(depth_values(info)) == {6001}
+    assert Path(info["depth_path"]).name == "0001_depth.png"
+    meta = metadata(info)
+    assert (meta["depth"], meta["depth_unit_mm"]) == ("0001_depth.png", 0.5)
+
+
+def test_depth_is_zero_without_a_surface_or_beyond_the_limit(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("last", (8000, 100, 60000), (-5000, 32767.4 + 50, -30000))
+    create_box("too far", (8000, 100, 60000), (5000, 32768.1 + 50, -30000))
+    assert set(depth_values(render(tmp_path, depth=True))) == {0, 65535}
+
+
+def test_normals_are_relative_to_a_turned_camera(tmp_path: Path) -> None:
+    create_camera("corner", (2500, -3500, 2600), 6.9, 9.6, SIZE, target_name="table")
+    info = render(tmp_path, normals=True)
+    assert Path(info["normals_path"]).name == metadata(info)["normals"] == "0001_normals.png"
+    matrix: Any = bpy.data.objects["corner"].matrix_world
+    axes = [Vector(column[:3]) for column in matrix.col[:3]]
+    faces = [Vector(face) for face in ((0, -1, 0), (1, 0, 0), (0, 0, 1))]
+    expected = [tuple(127.5 * (face.dot(axis) + 1) for axis in axes) for face in faces]
+    with Image.open(info["normals_path"]) as image:
+        assert (image.size, image.mode) == (SIZE, "RGB")
+        data = image.tobytes()
+    (background, _), *seen = Counter(zip(*[iter(data)] * 3, strict=True)).most_common()
+    assert background == (128, 128, 128)
+    assert len(seen) == 3
+    for face in expected:
+        assert any(colour == pytest.approx(face, abs=1) for colour, _ in seen)
+
+
+def full_boxes(info: dict[str, Any]) -> dict[str, Any]:
+    return {entry["name"]: entry["full_box_px"] for entry in metadata(info)["objects"]}
+
+
+def test_a_full_box_also_covers_what_is_hidden_or_outside_the_image(tmp_path: Path) -> None:
+    look_along_y()
+    create_box("crate", (1000, 1000, 1000), (0, 2500, 500), label="crate")
+    create_box("cut", (1000, 1000, 1000), (2000, 2500, 500), label="crate")
+    create_box("wall", (5000, 10, 1000), (0, 1000, 0))
+    # 46 px of focal length, so a metre is 23 px wide at 2 m and 15.3 px at 3 m
+    boxes = full_boxes(render(tmp_path, boxes=True))
+    assert boxes["crate"] == pytest.approx([20.5, 12.5, 43.5, 35.5], abs=0.02)
+    assert boxes["cut"] == pytest.approx([55, 12.5, 89.5, 35.5], abs=0.02)
+
+
+def test_a_full_box_covers_the_unlabelled_parts_only(tmp_path: Path) -> None:
+    look_along_y()
+    group: Any = bpy.data.objects.new("group", None)
+    group["label"] = "stand"
+    bpy.context.scene.collection.objects.link(group)
+    create_box("post", (1000, 1000, 1000), (0, 2500, 500), parent_name="group")
+    create_box("arm", (3000, 100, 100), (0, 2500, 900), parent_name="group", label="arm")
+    create_box("unused", (4000, 100, 100), (0, 2500, 900), parent_name="group")
+    bpy.data.objects["unused"].hide_render = True
+    boxes = full_boxes(render(tmp_path, boxes=True))
+    assert boxes["group"] == pytest.approx([20.5, 12.5, 43.5, 35.5], abs=0.02)
+    assert boxes["arm"][0] < 20
+
+
+def test_an_object_without_a_shape_or_partly_behind_the_camera_has_no_full_box(
+    tmp_path: Path,
+) -> None:
+    look_along_y()
+    empty: Any = bpy.data.objects.new("empty", None)
+    empty["label"] = "marker"
+    bpy.context.scene.collection.objects.link(empty)
+    create_box("floor", (4000, 4000, 10), (0, 1000, 0), label="floor")
+    assert full_boxes(render(tmp_path, boxes=True)) == {"empty": None, "floor": None}
+
+
+def test_boxes_are_left_out_unless_asked_for(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    assert all(o.keys().isdisjoint({"full_box_px"}) for o in metadata(render(tmp_path))["objects"])
+
+
+def both_boxes(info: dict[str, Any], name: str) -> tuple[list[float], list[float]]:
+    add_visible_boxes(Path(info["metadata_path"]))
+    entry = next(o for o in metadata(info)["objects"] if o["name"] == name)
+    return entry["box_px"], entry["full_box_px"]
+
+
+def test_both_boxes_agree_until_something_hides_the_object(tmp_path: Path) -> None:
+    look_along_y()
+    create_cylinder("drum", 900, 900, (200, 2500, 600), label="drum")
+    visible, full = both_boxes(render(tmp_path, boxes=True), "drum")
+    assert visible == pytest.approx(full, abs=1)
+    create_box("wall", (4000, 10, 1000), (0, 1500, 0))
+    hidden, still_full = both_boxes(render(tmp_path, boxes=True), "drum")
+    assert still_full == full
+    assert hidden[3] < visible[3] - 5
+    create_box("screen", (4000, 10, 4000), (0, 1400, 0))
+    assert both_boxes(render(tmp_path, boxes=True), "drum") == (None, full)
+
+
+@pytest.mark.parametrize("asked", [{}, {"depth": True}, {"normals": True}])
+def test_a_failed_ground_truth_render_leaves_the_scene_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: dict[str, bool]
+) -> None:
+    if not asked:
+        bpy.data.objects["table"]["label"] = "table"
+    camera: Any = bpy.data.objects["cam"].data
+    camera.dof.use_dof = True
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(render_module, "_render_png", fail)
+    with pytest.raises(RuntimeError, match="memory"):
+        render(tmp_path, **asked)
+    assert camera.dof.use_dof
+    assert bpy.data.objects["table"].pass_index == 0
+    assert (len(bpy.data.scenes), len(bpy.data.node_groups)) == (1, 0)

@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image. The phone's image look and dataset output come next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in a default layout or your own. The phone's image look comes next.
 
 ## How it fits together
 
@@ -29,10 +29,97 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
+Settings are kept for you in a config file. `BLAB_` environment variables, for example `BLAB_OUT_DIR`, override it:
+
+    uv run blab config show
+    uv run blab config set out_dir D:/Renders
+    uv run blab config unset out_dir
+
+Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\blender-lab\out` on Windows. `blab config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+
+Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Blender Lab/<name>/<name>.blend`. To keep them somewhere else:
+
+    uv run blab config set projects_dir D:/Scenes
+
+Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
+
+## Datasets
+
+Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:
+
+    images/shop_chairs_img_1.png
+    masks/shop_chairs_img_1.png          the label id of each pixel, 0 is background
+    object_masks/shop_chairs_img_1.png   the object id of each pixel, 16-bit
+    depth/shop_chairs_img_1.png          the distance of each pixel, if asked for
+    normals/shop_chairs_img_1.png        the direction of each surface, if asked for
+    labels.json                          every label and its id
+    metadata.jsonl                       one row per image: files, visible labels and objects, camera
+
+Renders made without a dataset name are numbered files in `<out_dir>/<project>/`. They can be listed, or saved as a dataset later. A name that is taken gets a number, as in `chairs_1`:
+
+    uv run blab dataset index shop
+    uv run blab dataset export shop
+    uv run blab dataset export shop --name chairs
+
+### Depth, normals and boxes
+
+Ask the AI for depth, normals or boxes with a render when you need them. They are off by default.
+
+- Depth is 16-bit grey in steps of 0.5 mm, measured along the viewing direction of the camera. Multiply a pixel by `depth_unit_mm` from the metadata to get millimetres. 0 means no surface, or one farther than 32.77 m.
+- Normals are 8-bit colour, relative to the camera: red is right, green is up, blue is towards the camera. `value / 127.5 - 1` gives the direction back. Mid grey means no surface.
+- Boxes are added to each labelled object as `[left, top, right, bottom]` in pixels. `box_px` is around the pixels you can see, and null when there are none. `full_box_px` is around the whole object, also where it is hidden or outside the image, and null when part of it is level with or behind the camera.
+
+A box goes around an object and its parts without a label. Parts with their own label have their own box; join them through `parent_id` to get the whole.
+
+### Your own layout
+
+To choose the folders and files yourself, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
+
+```python
+import json
+import shutil
+
+
+def save(render, out):
+    for label in render.labels or {}:
+        folder = out / label
+        for sub in ("images", "masks/labels", "masks/objects"):
+            (folder / sub).mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(render.image, folder / "images" / f"{render.name}{render.image.suffix}")
+        shutil.copy(render.mask, folder / "masks/labels" / f"{render.name}_mask.png")
+        shutil.copy(render.object_mask, folder / "masks/objects" / f"{render.name}_objects.png")
+
+        path = folder / "metadata.json"
+        rows = json.loads(path.read_text()) if path.exists() else []
+        rows.append({"image": render.name, "labels": render.labels, "camera": render.camera})
+        path.write_text(json.dumps(rows, indent=2))
+```
+
+Try it on three made-up images, then use it for every dataset or for one export:
+
+    uv run blab dataset test my_layout.py
+    uv run blab config set layout_script D:/my_layout.py
+    uv run blab dataset export shop --script my_layout.py
+
+| Field of `render` | Holds |
+|---|---|
+| `project`, `dataset` | their names |
+| `number`, `name` | 1, 2, 3 and the default file name, `shop_chairs_img_1` |
+| `image`, `mask`, `object_mask` | paths of the files to copy |
+| `labels` | labels visible in this image with their ids, `{"chair": 1}` |
+| `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id`, and `box_px` and `full_box_px` if asked for |
+| `camera`, `target` | pose, lens, resolution and intrinsics, and what the camera was aimed at |
+| `all_labels` | every label in the dataset so far with its id |
+| `depth`, `normals` | paths of the files to copy, `None` if not asked for |
+| `depth_unit_mm` | millimetres per step of depth, 0.5 |
+
+`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `blender_lab.dataset` in your function.
+
 ## Directories
 
-- `assets/` inputs the server may read; `assets/profiles/` holds device profiles and `assets/profiles/custom/` your own
-- `out/` renders and metadata as `out/<project>/0001.png` and `0001.json` (not committed)
+- `src/blender_lab/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
+- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/blender_lab/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers

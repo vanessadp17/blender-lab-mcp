@@ -1,14 +1,53 @@
 import asyncio
+import json
+from pathlib import Path
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import CallToolResult, TextContent
+
+from blender_lab.bridge.client import BlenderClient
+from blender_lab.config import Settings
+from blender_lab.mcp_server import create_server
 
 
 def call(server: FastMCP, tool: str, **arguments: Any) -> tuple[bool, dict[str, Any]]:
-    async def run() -> tuple[bool, dict[str, Any]]:
+    outcome = _call(server, tool, arguments)
+    return outcome.isError, outcome.structuredContent or {}
+
+
+def call_text(server: FastMCP, tool: str, **arguments: Any) -> tuple[bool, str]:
+    outcome = _call(server, tool, arguments)
+    return outcome.isError, "".join(c.text for c in outcome.content if isinstance(c, TextContent))
+
+
+def _call(server: FastMCP, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+    async def run() -> CallToolResult:
         async with create_connected_server_and_client_session(server._mcp_server) as session:
-            outcome = await session.call_tool(tool, arguments)
-            return outcome.isError, outcome.structuredContent or {}
+            return await session.call_tool(tool, arguments)
 
     return asyncio.run(run())
+
+
+def server_for(port: int, tmp_path: Path) -> FastMCP:
+    settings = Settings(assets_dir=tmp_path / "assets")
+    return create_server(settings, BlenderClient("127.0.0.1", port, 1.0))
+
+
+PHONE_LENS: dict[str, object] = {
+    "focal_length_mm": 5.1,
+    "equivalent_focal_mm": 26,
+    "sensor_width_mm": 6.79,
+    "resolution_px": [4032, 3024],
+    "f_number": 1.6,
+    "sensor_width_from": "exif",
+    "source": "https://example.test/exif",
+}
+
+
+def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
+    folder = tmp_path / "builtin_profiles"
+    folder.mkdir(parents=True, exist_ok=True)
+    data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}}
+    (folder / "phone_one.json").write_text(json.dumps(data))

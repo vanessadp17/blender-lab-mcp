@@ -4,7 +4,25 @@ from pathlib import Path
 
 import pytest
 
+from blender_lab import config, profiles
+
 TIERS = ("unit", "bpy", "integration", "live")
+
+
+@pytest.fixture(autouse=True)
+def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "user_config" / "config.json"
+    monkeypatch.setattr(config, "config_path", lambda: path)
+    monkeypatch.setenv("BLAB_PROJECTS_DIR", str(tmp_path / "projects"))
+    monkeypatch.setenv("BLAB_OUT_DIR", str(tmp_path / "out"))
+    return path
+
+
+@pytest.fixture(autouse=True)
+def builtin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "builtin_profiles"
+    monkeypatch.setattr(profiles, "BUILTIN_DIR", path)
+    return path
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:

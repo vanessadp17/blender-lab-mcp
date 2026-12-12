@@ -1,59 +1,131 @@
 # Project status
 
-Last updated 2026-12-08.
+Last updated 2026-12-08, at v0.3.0. Planned work lives in [GitHub issues](https://github.com/vanessadp17/blender-lab-mcp/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2); this page summarises and links them. How to pick up work is in [CONTRIBUTING](../CONTRIBUTING.md#picking-up-work).
+
+Goal: an AI builds true-scale scenes in Blender and renders them through virtual cameras modelled on real phones, with pose and lens data saved beside every image, so the output can become a labelled dataset.
+
+## Current surface
+
+**MCP tools (official `mcp` SDK, stdio)**
+
+| Tool | Purpose |
+|---|---|
+| `ping` | server version and the assets and output directories |
+| `blender_status` | connection check, Blender version, scene units |
+| `execute_blender_code` | run arbitrary Python in Blender, returns `result`, stdout, stderr |
+| `new_project` | empty project in its own folder, asks before leaving the open scene |
+| `open_project` | project by name or any `.blend` by path, scripts in the file do not run |
+| `save_project` | save in place or under a new name, never over another project |
+| `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
+| `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
+| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
+| `list_profiles` | built-in and custom device profiles with their lenses |
+| `profile_from_photo` | custom lens from a jpeg's EXIF |
+| `save_profile` | custom lens from typed values |
+
+**Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
+
+**CLI (`blab`):** `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
+
+**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `BLAB_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+
+**Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Blender Lab`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
+
+**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries), `dataset` (index, layouts, export) and `config`.
 
 ## Done
 
-**Foundation (ADRs 0001 to 0019, release v0.2.0)**
-- uv environment, ruff, basedpyright, four test tiers (unit, bpy, integration, live), pre-commit hooks, CI workflows, and the git workflow with worktrees and ADRs.
-- The MCP server talks to Blender through the vendored Blender Lab add-on socket, with `blender_status` and `execute_blender_code`.
+**Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates). `main` is at v0.3.0; `dev` has only documentation and CI changes since.
 
-**Scene building (ADRs 0020 to 0024)**
-- `create_object` builds true-scale boxes and cylinders from millimetres, with the origin at the base centre. It reads sizes back and fails on a mismatch.
-- Parenting (`parent_name`) places children in world space without moving them.
-- `label` is stored per object, ready for dataset masks.
+**Project foundation (ADRs 0001 to 0019)**
+- uv environment on Python 3.13, ruff, basedpyright, four pytest tiers (unit, bpy, integration, live), pre-commit and pre-push hooks.
+- Git workflow: Angular commits, dev to main releases with semver and a generated changelog, worktrees for parallel work, ADR tracking with `scripts.adr`.
+- Repository checks: `scripts.check_conventions`, `scripts.check_text`, `scripts.release`.
+- Reusable CI workflows, Dependabot through dev, branch rulesets for dev and main.
+- The Blender Lab add-on 1.0.3 is vendored with its checksum (ADR 0016).
 
-**Cameras (ADR 0025)**
-- `create_camera` aims a level camera at an object (bounding box centre) or a point.
-- `frame_offset_pct` places the target at a percent offset in the frame.
-- It reports where the target landed and whether it is fully in frame.
+**Blender connection (ADR 0011):** socket client for the add-on, a snippet builder for self-contained blender-side modules, and the `ping`, `blender_status` and `execute_blender_code` tools.
 
-**Rendering (ADR 0026)**
-- `render_camera` writes `out/<project>/NNNN.<ext>` plus `NNNN.json`.
-- Formats are a registry, so adding one is a table row. PNG and JPEG exist today.
-- Engine and device are arguments, with a longer render timeout.
-- The metadata holds pose, optics, intrinsics and aim.
+**Scene building (ADRs 0020 to 0024):** true-scale boxes and cylinders from millimetres with base-centre origins and size readback, parenting without moving, and per-object labels for dataset masks.
 
-**Device profiles (ADR 0027)**
-- 16 phones with 41 lenses are built in (Galaxy, iPhone, Pixel), each with a sourced EXIF origin.
-- Real aperture gives depth of field.
-- Custom profiles can be made from a photo's EXIF or from typed values.
+**Cameras (ADR 0025):** a level camera aimed at an object or point, placed in the frame with `frame_offset_pct`, reporting whether the target is fully in frame.
 
-**Verification:** 338 unit and bpy tests pass, and 10 integration tests pass against a local Blender 5.3. CI covers lint, unit and conventions on every change.
+**Rendering (ADR 0026):** `out/<project>/NNNN.<ext>` plus `NNNN.json` with pose, optics, intrinsics and aim. PNG and JPEG, engine and device as arguments.
 
-## Left to do
+**Masks (ADR 0044):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json.
 
-**Next on the roadmap**
-- [ ] **Dataset output:** segmentation masks from the object labels, using Cryptomatte or object index passes. A part and its whole each carry a label, but nothing turns them into mask ids yet. A combined metadata index would be built here too.
-- [ ] **Phone image look (deferred in ADR 0027):** exposure, tone mapping, HDR, noise, vignetting and jpeg compression per device. This needs calibration photos from the real phone.
+**Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.
 
-**Scene tooling**
-- [ ] Materials and lights as tools. Today only `execute_blender_code` can set colours or add a light.
-- [ ] More shapes, and importing meshes and textures from `assets/`.
-- [ ] Moving or re-aiming an existing camera, and batches of several shots or several cameras of one scene.
+**Datasets (ADR 0046):** `render_camera(dataset=...)` or `blab dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
-**Camera realism**
-- [ ] Alternative resolutions, such as 48 MP, 16:9 and video modes.
-- [ ] Lens distortion and rolling shutter, skipped on purpose (see ADR 0027).
-- [ ] Explicit `rotation_deg`, and parenting cameras.
-- [ ] Remote Blender hosts. Renders need Blender on the same machine today.
+**Device profiles (ADRs 0027, 0051):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values. The built-in ones ship in the package and custom ones are kept beside the config file.
 
-**Verification gaps**
-- [ ] The tools have not been checked against a running GUI Blender, only headless.
-- [ ] The Cycles GPU path ran in local tests but has not been compared against a CPU render.
-- [ ] A photo-to-render comparison with a real phone: photograph a table of known size, build a profile from that photo, recreate the scene, and compare. This is the best test of real-world accuracy.
-- [ ] CI runs the bpy and integration tiers only on pull requests into `main`, so they have not run on GitHub yet, including all the camera and render tests.
+**Quality gates (ADRs 0028 to 0032):** merged coverage floor at 80 percent with diff coverage on pull requests into dev, extended ruff rules, lizard for length and duplication, strict typing for `src`.
 
-**Housekeeping**
-- [ ] Cut a release. `dev` has two new features since v0.2.0 (`scripts.release prepare`, then a pull request into `main`, which also runs the full CI tiers).
-- [ ] The README has no usage walkthrough for the camera, render and profile tools.
+**Verification (2026-12-08, `dev`):** 339 unit and bpy tests pass. The 10 integration tests were skipped in that run because no Blender binary was on the path; they last passed against a local Blender 5.3 before v0.3.0.
+
+## Priorities
+
+| Label | Meaning | Pick it when |
+|---|---|---|
+| P0 Now | Unblocks parallel work or fixes a stale foundation | First |
+| P1 Next | Serves the core goal, a labelled dataset from true-scale renders | P0 is claimed or done |
+| P2 Later | Useful, not on the critical path | P1 is claimed or blocked |
+| P3 Someday | Needs data, an ADR or a decision first | The decision is recorded |
+
+Focus order:
+1. [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18): split `mcp_server.py` into per-domain tool modules. Done.
+2. Then, in parallel, the P1 paths: masks [#33](https://github.com/vanessadp17/blender-lab-mcp/issues/33), dataset index [#39](https://github.com/vanessadp17/blender-lab-mcp/issues/39), scene read tools [#46](https://github.com/vanessadp17/blender-lab-mcp/issues/46), projects [#57](https://github.com/vanessadp17/blender-lab-mcp/issues/57), batch shots [#63](https://github.com/vanessadp17/blender-lab-mcp/issues/63) and the real-phone comparison [#70](https://github.com/vanessadp17/blender-lab-mcp/issues/70).
+3. Work that does not wait for the split can start now: [#34](https://github.com/vanessadp17/blender-lab-mcp/issues/34), [#40](https://github.com/vanessadp17/blender-lab-mcp/issues/40), [#41](https://github.com/vanessadp17/blender-lab-mcp/issues/41), [#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64), [#71](https://github.com/vanessadp17/blender-lab-mcp/issues/71), [#72](https://github.com/vanessadp17/blender-lab-mcp/issues/72).
+
+## Roadmap
+
+| Feature | Priority | Issue | ADRs | Status |
+|---|---|---|---|---|
+| Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18) | 0033 | Done |
+| Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/blender-lab-mcp/issues/26) | 0034 | In review |
+| Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/blender-lab-mcp/issues/32) | 0024, 0026, 0044 to 0049 | Done |
+| Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/blender-lab-mcp/issues/45) | 0020 to 0024 | Not started |
+| Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/blender-lab-mcp/issues/56) | 0026, 0041 to 0043 | Done |
+| Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/blender-lab-mcp/issues/62) | 0025, 0027 | Not started |
+| Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69) | 0006, 0027 | Not started |
+| MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/blender-lab-mcp/issues/76) | 0011 to 0013 | Not started |
+| Packaging: PyPI, `blab doctor` | P2 | [#88](https://github.com/vanessadp17/blender-lab-mcp/issues/88) | 0009, 0016, 0051 | Started: the package includes the device profiles |
+| Phone image look | P3 | [#84](https://github.com/vanessadp17/blender-lab-mcp/issues/84) | 0027 | Needs calibration photos |
+
+Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/blender-lab-mcp/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/blender-lab-mcp/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/blender-lab-mcp/issues/31) (P3).
+
+## Parallel work
+
+After [#18](https://github.com/vanessadp17/blender-lab-mcp/issues/18), each feature mostly owns its own modules:
+
+| Work | Owns |
+|---|---|
+| Masks [#33](https://github.com/vanessadp17/blender-lab-mcp/issues/33) | `blender_side/render.py`, `tools/render.py` |
+| Dataset index [#39](https://github.com/vanessadp17/blender-lab-mcp/issues/39) | new `dataset.py`, `cli.py` |
+| Read tools [#46](https://github.com/vanessadp17/blender-lab-mcp/issues/46) | new `blender_side/inspect.py`, `tools/inspect.py` |
+| Edit tools [#50](https://github.com/vanessadp17/blender-lab-mcp/issues/50) | `blender_side/objects.py`, `tools/objects.py` |
+| Projects [#57](https://github.com/vanessadp17/blender-lab-mcp/issues/57) | new `blender_side/project.py`, `tools/project.py` |
+| Batch shots [#63](https://github.com/vanessadp17/blender-lab-mcp/issues/63) | new `blender_side/batch.py`, `tools/batch.py` |
+| Real-phone comparison [#70](https://github.com/vanessadp17/blender-lab-mcp/issues/70) | `docs/accuracy.md`, `scripts/compare_photo.py` |
+
+Known overlaps: masks and [#60](https://github.com/vanessadp17/blender-lab-mcp/issues/60) both touch `render.py`, and edit tools and more shapes [#55](https://github.com/vanessadp17/blender-lab-mcp/issues/55) both touch `objects.py`. Run those one after the other.
+
+## Open decisions
+
+Each needs an ADR before its code starts (label `needs-adr`):
+- Per-domain tool modules ([#19](https://github.com/vanessadp17/blender-lab-mcp/issues/19)).
+- Shot-list schema ([#64](https://github.com/vanessadp17/blender-lab-mcp/issues/64)).
+- Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/blender-lab-mcp/issues/27)).
+- Config file format, HTTP transport, phone image look and Git LFS (P3, later).
+
+## Risks
+
+- Blender-side code is only coverage checked on release pull requests into `main` (ADR 0028), so a dev pull request can break it unnoticed.
+- Real-world accuracy, the GPU path and GUI Blender have never been verified ([#69](https://github.com/vanessadp17/blender-lab-mcp/issues/69)).
+- Integration tests need a local Blender 5.3 per contributor and skip silently without one; `blab doctor` ([#90](https://github.com/vanessadp17/blender-lab-mcp/issues/90)) would make setup failures clearer.
+
+## Housekeeping
+
+- Dependabot pull request #3 has been open since v0.1.0 ([#29](https://github.com/vanessadp17/blender-lab-mcp/issues/29)).
+- On Windows, `uv sync` fails while an MCP client holds `blab.exe` ([#30](https://github.com/vanessadp17/blender-lab-mcp/issues/30)).

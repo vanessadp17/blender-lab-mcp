@@ -7,10 +7,31 @@
 
 The hooks format and lint on commit, check commit messages, and run lint, types and unit tests on push. CI repeats every check.
 
+## Picking up work
+
+Planned work is in [GitHub issues](https://github.com/vanessadp17/blender-lab-mcp/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
+
+| Label | Meaning |
+|---|---|
+| `priority:P0` | Now. Unblocks parallel work or fixes a stale foundation. |
+| `priority:P1` | Next. Serves the core goal, a labelled dataset from true-scale renders. |
+| `priority:P2` | Later. Useful, not on the critical path. |
+| `priority:P3` | Someday. Needs data, an ADR or a decision first. |
+| `area:<scope>` | The code area, matching the commit scopes. |
+| `needs-adr` | Write and accept the ADR before any code. |
+| `blocked` | Waits on the issue named in "Depends on". |
+
+1. Take the lowest priority number among leaf issues that have no assignee, are not `blocked`, and whose "Depends on" issues are closed.
+2. Check its "Touches" line against issues already in progress. Prefer one that touches different files.
+3. Assign yourself. That is the claim; unassign if you stop.
+4. Work in a worktree on a branch named `<type>/<issue>-<kebab-description>`, for example `feat/47-list-objects`.
+5. End the pull request body with `Closes #<issue>`. A feature closes once all its sub-issues are closed.
+6. When picking up a P2 or P3 checklist item, open it as a sub-issue with the Task form first.
+
 ## Branches
 
 - `main` holds releases only. `dev` is the default branch where work integrates. Neither can be deleted or force-pushed.
-- One branch per pull request, named `<type>/<kebab-description>`, for example `feat/camera-profiles`.
+- One branch per pull request, named `<type>/<kebab-description>`, for example `feat/camera-profiles`, with the issue number first when there is one.
 - Branch from an up to date `dev`. Rebase onto `dev`; never merge `dev` into a branch. Use `--force-with-lease` only on your own branch.
 
 ## Parallel agents
@@ -42,7 +63,7 @@ Angular format, no body:
 
 One simple commit can go straight to `dev`. Anything larger goes on a branch with a pull request, merged with rebase-merge so each commit stays on `dev`.
 
-A pull request into `dev` has an Angular title and a body with one short bullet per commit.
+A pull request into `dev` has an Angular title and a body with one short bullet per commit, followed by `Closes #<issue>` when it implements one.
 
 ## Decisions and changes
 

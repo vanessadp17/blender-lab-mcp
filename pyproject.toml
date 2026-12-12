@@ -1,13 +1,14 @@
 [project]
 name = "blender-lab"
-version = "0.3.0"
+version = "0.4.0"
 description = "MCP server for true-scale Blender scenes and real-device camera renders"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "mcp>=1.2,<2",
     "pillow>=13.0.0",
-    "pydantic>=2.9,<3",
+    "platformdirs>=4",
+    "pydantic>=2.10,<3",
     "pydantic-settings>=2.6,<3",
     "typer>=0.15",
 ]
@@ -34,7 +35,7 @@ bpy = ["bpy==5.3.*"]
 default-groups = ["dev"]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.13"]
+requires = ["uv_build>=0.8,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff]
@@ -58,7 +59,7 @@ max-statements = 50
 "scripts/**" = ["S603", "S607"]
 "src/blender_lab/bridge/client.py" = ["N818"]
 "tests/**" = ["PLR2004", "S101", "S102", "S603", "S607"]
-"src/blender_lab/mcp_server.py" = ["PLR0913", "PLR0917"]
+"src/blender_lab/tools/**" = ["PLR0913", "PLR0917"]
 "src/blender_lab/blender_side/**" = ["PLR0913", "PLR0917"]
 
 [tool.basedpyright]
