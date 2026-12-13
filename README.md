@@ -8,7 +8,7 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
     AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
-The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
+The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `src/syren/vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
 ## Install
 
@@ -16,13 +16,17 @@ Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.1
 
     uv tool install syren
 
-`pip install syren` works too. Then download the [Blender Lab add-on](https://github.com/vanessadp17/syren/raw/main/vendor/blender-lab-mcp/mcp-1.0.3.zip) and install it into Blender from the folder you saved it in:
+`pip install syren` works too. Then close Blender and run:
 
-    blender --background --command extension install-file -r user_default -e mcp-1.0.3.zip
+    syren setup
 
-Enable online access in Blender, start it normally, and register `syren serve` with your AI client. For Claude Code:
+It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
 
-    claude mcp add syren -- syren serve
+Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
+
+If Blender is not found, say where it is with `syren config set blender_bin <path>`. In a script, where nothing can be asked, use flags:
+
+    syren setup --yes --register --projects-dir D:/Scenes --out-dir D:/Renders
 
 The commands below start with `uv run` because they are for a checkout. Leave it out when syren is installed.
 
@@ -30,7 +34,7 @@ The commands below start with `uv run` because they are for a checkout. Leave it
 
     uv sync
     uv run pre-commit install
-    blender --background --command extension install-file -r user_default -e vendor/blender-lab-mcp/mcp-1.0.3.zip
+    uv run syren setup --no-register
 
 Enable online access in Blender, then start Blender normally. The add-on listens on localhost:9876 and starts by itself. Headless:
 
@@ -149,4 +153,4 @@ Contributing rules are in CONTRIBUTING.md.
 
 ## Licence
 
-GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `vendor/` is by its own authors, under the same licence.
+GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `src/syren/vendor/` is by its own authors, under the same licence.

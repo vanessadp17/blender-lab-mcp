@@ -1,0 +1,148 @@
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from syren.bridge.snippets import build_call
+
+ADD_ON_DIR = Path(__file__).parent / "vendor" / "blender-lab-mcp"
+ADD_ON_VERSION = "1.0.3"
+ADD_ON_REPO = "user_default"
+OLDEST_BLENDER = [5, 3]
+STATE_MARK = "SYREN_STATE "
+TIMEOUT_S = 180
+
+USUAL_PLACES = {
+    "win32": (
+        (
+            Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Blender Foundation",
+            "Blender */blender.exe",
+        ),
+        (Path("C:/Program Files (x86)/Steam/steamapps/common"), "Blender/blender.exe"),
+    ),
+    "darwin": (
+        (Path("/Applications"), "Blender*.app/Contents/MacOS/Blender"),
+        (Path.home() / "Applications", "Blender*.app/Contents/MacOS/Blender"),
+    ),
+    "linux": (
+        (Path("/opt"), "blender*/blender"),
+        (Path.home(), "blender*/blender"),
+    ),
+}
+
+
+def find_blender(configured: Path | None) -> Path:
+    if configured is not None:
+        if not configured.is_file():
+            raise ValueError(f"blender_bin is set to {configured}, but there is no such file")
+        return configured
+    on_path = shutil.which("blender")
+    if on_path:
+        return Path(on_path)
+    found = [
+        (_numbers(str(path.relative_to(folder))), path)
+        for folder, pattern in USUAL_PLACES.get(sys.platform, ())
+        for path in folder.glob(pattern)
+    ]
+    if not found:
+        raise ValueError(
+            "Blender was not found. Install it from https://www.blender.org/download/, or say "
+            "where it is: syren config set blender_bin <path of the Blender program>"
+        )
+    return max(found)[1]
+
+
+def _numbers(text: str) -> list[int]:
+    return [int(number) for number in re.findall(r"\d+", text)]
+
+
+class AddOnState(BaseModel):
+    version: str | None
+    enabled: bool
+    online_access: bool
+
+    @property
+    def ready(self) -> bool:
+        return self.enabled and self.version == ADD_ON_VERSION
+
+
+def blender_version(blender: Path) -> str:
+    output = _text(_run(blender, "--version"))
+    match = re.match(r"Blender (\d+\.\d+\S*)", output)
+    if match is None:
+        raise ValueError(f"{blender} does not answer like Blender: {output.strip()}")
+    version = match.group(1)
+    if _numbers(version) < OLDEST_BLENDER:
+        raise ValueError(
+            f"Blender {version} at {blender} is too old, syren needs 5.3 or later. If you have "
+            "a newer one, use: syren config set blender_bin <path of the Blender program>"
+        )
+    return version
+
+
+def read_state(blender: Path) -> AddOnState:
+    code = build_call("syren.blender_side.add_on", "add_on_state", repo=ADD_ON_REPO, name="mcp")
+    code += f"import json\nprint({STATE_MARK!r} + json.dumps(result))\n"
+    output = _text(_run(blender, "--background", "--python-expr", code))
+    for line in output.splitlines():
+        if line.startswith(STATE_MARK):
+            return AddOnState.model_validate_json(line.removeprefix(STATE_MARK))
+    raise ValueError(f"Blender did not report its add-ons:\n{output.strip()}")
+
+
+def install_add_on(blender: Path) -> AddOnState:
+    checksum, name = (ADD_ON_DIR / "SHA256SUMS").read_text().split()
+    archive = ADD_ON_DIR / name
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
+        raise ValueError(f"{archive} does not match its checksum, install syren again")
+    install = ("--command", "extension", "install-file", "-r", ADD_ON_REPO, "-e", str(archive))
+    output = _text(_run(blender, "--background", *install))
+    # Blender exits with 0 when an install fails, so only the state tells
+    state = read_state(blender)
+    if not state.ready:
+        raise ValueError(f"Blender did not install the add-on:\n{output.strip()}")
+    return state
+
+
+def serve_command() -> list[str]:
+    """The command that still starts syren later, from any folder."""
+    own_scripts = Path(sys.executable).parent
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    others = os.pathsep.join(folder for folder in folders if Path(folder) != own_scripts)
+    if shutil.which("syren", path=others) is None and shutil.which("uvx", path=others):
+        return ["uvx", "syren", "serve"]
+    return ["syren", "serve"]
+
+
+def register_arguments(serve: list[str]) -> list[str]:
+    return ["mcp", "add", "--scope", "user", "syren", "--", *serve]
+
+
+def register_claude_code(claude: Path, serve: list[str]) -> None:
+    done = _run(claude, *register_arguments(serve))
+    if done.returncode != 0 and "already exists" not in _text(done):
+        raise ValueError(_text(done).strip())
+
+
+def _text(done: subprocess.CompletedProcess[str]) -> str:
+    return done.stdout + done.stderr
+
+
+def _run(program: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(  # noqa: S603 the program is the user's own, and there is no shell
+            [str(program), *args],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{program} did not finish within {TIMEOUT_S} seconds") from exc

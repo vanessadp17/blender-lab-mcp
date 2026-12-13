@@ -1,26 +1,14 @@
 import os
-import shutil
 import socket
 import subprocess
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 
 from syren.bridge.client import BlenderClient, BlenderUnavailable
-
-MAC_BINARY = Path("/Applications/Blender.app/Contents/MacOS/Blender")
-
-
-def find_blender() -> str | None:
-    configured = os.environ.get("SYREN_BLENDER_BIN")
-    if configured:
-        return configured
-    found = shutil.which("blender")
-    if found:
-        return found
-    return str(MAC_BINARY) if MAC_BINARY.exists() else None
+from syren.config import Settings
+from syren.setup import find_blender
 
 
 def free_port() -> int:
@@ -31,8 +19,9 @@ def free_port() -> int:
 
 @pytest.fixture(scope="session")
 def blender_client() -> Iterator[BlenderClient]:
-    binary = find_blender()
-    if binary is None:
+    try:
+        binary = find_blender(Settings().blender_bin)
+    except ValueError:
         if os.environ.get("SYREN_REQUIRE_BLENDER") == "1":
             pytest.fail("blender is required but was not found")
         pytest.skip("blender not found")

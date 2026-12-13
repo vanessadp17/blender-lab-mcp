@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.1 - 2026-12-12
+
+### Features
+- config: add blender_bin setting ([37aaab1](https://github.com/vanessadp17/syren/commit/37aaab1146d5777090983c09b3b37965f08d1a7c))
+- blender: install the add-on and read its state ([02c000e](https://github.com/vanessadp17/syren/commit/02c000eca5a6fcdf98e591650c37999036bdf338))
+- cli: add setup command ([aa72d39](https://github.com/vanessadp17/syren/commit/aa72d3976c0d18d66c0c8208f7fb25070d252942))
+
+### Other
+- include the blender add-on in the package ([b43b1cb](https://github.com/vanessadp17/syren/commit/b43b1cbc8a709085bf6583292eb07eea5f8dd540))
+- adr: add client registration decision ([02bf617](https://github.com/vanessadp17/syren/commit/02bf617f5af7b3a1236a6ae5646846fe8129cb57))
+- explain the setup command ([8b66044](https://github.com/vanessadp17/syren/commit/8b660449f9ea2117239da1ef9558b65f596504ab))
+- release: add patch flag to prepare ([41fc217](https://github.com/vanessadp17/syren/commit/41fc2174b903aa2ca25529ffad1d7a284843fc64))
+
 ## v0.5.0 - 2026-12-12
 
 ### Other

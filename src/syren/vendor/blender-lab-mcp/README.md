@@ -9,7 +9,7 @@ This is the Blender-side half of the connection. It listens on a TCP socket (def
 
 Install into a local Blender:
 
-    blender --background --command extension install-file -r user_default -e vendor/blender-lab-mcp/mcp-1.0.3.zip
+    blender --background --command extension install-file -r user_default -e src/syren/vendor/blender-lab-mcp/mcp-1.0.3.zip
 
 Run headless:
 
