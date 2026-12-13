@@ -12,15 +12,33 @@ The AI talks to one MCP server. It reaches Blender through the Blender Lab add-o
 
 ## Install
 
-Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14. [uv](https://docs.astral.sh/uv/) downloads a suitable Python if you have none:
+Syren needs Blender 5.3 or later and [uv](https://docs.astral.sh/uv/), which also downloads a suitable Python (3.11 to 3.14). Install both for your system, then open a new terminal.
+
+**Windows**, in PowerShell:
+
+    winget install --id BlenderFoundation.Blender -e
+    winget install --id astral-sh.uv -e
+
+**macOS**, with [Homebrew](https://brew.sh):
+
+    brew install --cask blender
+    brew install uv
+
+**Linux**, where the snap is for x86-64 only:
+
+    sudo snap install blender --classic
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+Blender from [blender.org](https://www.blender.org/download/) works on all three. On Linux, unpack it in `/opt` or your home folder, where syren looks for it, or use the Flatpak `org.blender.Blender`.
+
+Then, on every system, close Blender and run:
 
     uv tool install syren
-
-`pip install syren` works too. Then close Blender and run:
-
     syren setup
 
-It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, offers a bookmark to your projects in Blender's file window, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
+If the terminal does not know `syren`, run `uv tool update-shell` and open a new one. `pip install syren` works too, but many Linux distributions and Homebrew only allow it in a virtual environment.
+
+Setup finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, offers a bookmark to your projects in Blender's file window, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
 
 The command that starts the server was `syren serve` up to version 0.5.1 and is now `syren mcp serve`. Run `syren setup` after upgrading to correct Claude Code. In another client, change the arguments to `mcp serve`.
 
@@ -28,7 +46,15 @@ Two things stay yours: turn on online access in Blender (Edit > Preferences > Sy
 
 When something does not work, `syren doctor` checks Blender, the add-on and the connection, and prints a fix for each problem.
 
-If Blender is not found, say where it is with `syren config set blender_bin <path>`. In a script, where nothing can be asked, use flags:
+If Blender is not found, say where it is. The path is that of the program itself:
+
+| System | Command |
+|---|---|
+| Windows | `syren config set blender_bin "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"` |
+| macOS | `syren config set blender_bin /Applications/Blender.app/Contents/MacOS/Blender` |
+| Linux | `syren config set blender_bin /opt/blender-5.3/blender` |
+
+In a script, where nothing can be asked, use flags:
 
     syren setup --yes --register --bookmark --projects-dir D:/Scenes --out-dir D:/Renders
 
@@ -44,6 +70,8 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
     blender --background --online-mode --command blender_mcp
 
+When `blender` is not on the path, as is usual on Windows and macOS, use the full path of the program.
+
 ## Use
 
     uv run syren version
@@ -57,7 +85,15 @@ Settings are kept for you in a config file. `SYREN_` environment variables, for 
     uv run syren config set out_dir D:/Renders
     uv run syren config unset out_dir
 
-Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\syren\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+Renders go to `out/` beside the config file unless `out_dir` says otherwise. `syren config show` prints both paths. The config file is in:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\syren` |
+| macOS | `~/Library/Application Support/syren` |
+| Linux | `~/.config/syren` |
+
+To keep using the `out/` folder of a checkout, set `out_dir` to it.
 
 Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Syren/<name>/<name>.blend`. To keep them somewhere else:
 
