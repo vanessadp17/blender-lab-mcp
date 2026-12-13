@@ -84,7 +84,7 @@ def save_like_blender(path: Path) -> Path:
 
 
 def mark() -> dict[str, Any]:
-    held: Any = bpy.context.scene["syren"]
+    held: Any = bpy.context.scene["syren_info"]
     return held.to_dict()
 
 
@@ -145,7 +145,7 @@ def test_a_new_scene_takes_the_origin_of_the_file(tmp_path: Path) -> None:
     record_save(path, "5.3.0")
     window: Any = bpy.context.window
     window.scene = bpy.data.scenes.new("second")
-    assert "syren" not in bpy.context.scene
+    assert "syren_info" not in bpy.context.scene
     assert current_project()["origin"] == "edited"
     mark_scene("1.0.0")
     assert mark()["origin"] == "edited"
@@ -160,12 +160,13 @@ def test_a_linked_scene_does_not_make_a_file_ours(tmp_path: Path) -> None:
     libraries: Any = bpy.data.libraries
     with libraries.load(str(shop), link=True) as (_, wanted):
         wanted.scenes = ["shop"]
-    assert [scene.get("syren") is not None for scene in bpy.data.scenes if scene.library] == [True]
+    [linked] = [scene for scene in bpy.data.scenes if scene.library]
+    assert "syren_info" in linked
     assert current_project()["origin"] is None
 
 
 @pytest.mark.parametrize("value", ["mine", 3, {"version": "1.0.0"}, {"origin": "stolen"}])
 def test_a_mark_that_someone_changed_by_hand_is_no_mark(value: Any) -> None:
     scene: Any = bpy.context.scene
-    scene["syren"] = value
+    scene["syren_info"] = value
     assert current_project()["origin"] is None

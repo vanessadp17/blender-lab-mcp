@@ -11,7 +11,7 @@ A project made with blab is an ordinary blend file, so nothing in it says where 
 
 ## Decision
 
-A scene carries a mark: a custom property named `syren` (0061) that holds its origin, `created` or `edited`, and the syren version that last changed it. The origin is `created` when the file had never been saved when syren first marked it, or when a manifest is beside it, and `edited` otherwise. It is set once and then kept, also in a copy saved under another name.
+A scene carries a mark: a custom property named `syren_info` (0061) that holds its origin, `created` or `edited`, and the syren version that last changed it. The origin is `created` when the file had never been saved when syren first marked it, or when a manifest is beside it, and `edited` otherwise. It is set once and then kept, also in a copy saved under another name.
 
 Changing a file marks it, and saving does not. The user may ask syren to save a file that it never changed, or be asked to save one before another opens (0042), and that file is still only theirs. It is saved as Blender would save it, and gets no manifest either.
 
