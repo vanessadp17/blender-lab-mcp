@@ -1,6 +1,6 @@
 # 0073. What the add-on shows and blocks
 
-- Status: Accepted
+- Status: Partly accepted
 - Date: 2026-12-13
 - Implemented: No
 - Commits: none
@@ -18,6 +18,12 @@ With several Blenders open, syren uses the one that was started last. The AI can
 Code from the AI cannot close Blender or reset its preferences: `wm.quit_blender`, `wm.read_factory_settings`, `wm.read_factory_userpref` and `wm.read_userpref` raise an error that says why. The list is kept in one place, because it is expected to grow. Saving over a file that syren did not make, removing files, and turning add-ons on or off are the first to consider.
 
 A request that arrives during a render is told that Blender is rendering, instead of running into its time limit.
+
+## Not confirmed yet
+
+Proposed, and to be confirmed before they are built:
+
+- Telling a request that Blender is rendering, instead of letting it run into its time limit.
 
 ## Consequences
 
