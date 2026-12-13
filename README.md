@@ -24,6 +24,8 @@ It finds Blender, installs the Blender Lab add-on into it, asks where to keep yo
 
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
+When something does not work, `syren doctor` checks Blender, the add-on and the connection, and prints a fix for each problem.
+
 If Blender is not found, say where it is with `syren config set blender_bin <path>`. In a script, where nothing can be asked, use flags:
 
     syren setup --yes --register --projects-dir D:/Scenes --out-dir D:/Renders

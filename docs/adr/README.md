@@ -70,3 +70,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0064](0064-publish-to-pypi-from-the-release-workflow.md) | Publish to PyPI from the release workflow | Accepted | Yes | [ebb9d3a](https://github.com/vanessadp17/syren/commit/ebb9d3a5b80b9a38a584bf13dffb89a07c760465), [22fafae](https://github.com/vanessadp17/syren/commit/22fafae278535c3dc8cb76ee7c8a94522d1d68d8) |
 | [0065](0065-setup-registers-syren-with-claude-code.md) | Setup registers syren with Claude Code | Accepted | Yes | [aa72d39](https://github.com/vanessadp17/blender-lab-mcp/commit/aa72d3976c0d18d66c0c8208f7fb25070d252942) |
 | [0066](0066-patch-releases-by-choice.md) | Patch releases by choice | Accepted | Yes | [41fc217](https://github.com/vanessadp17/syren/commit/41fc2174b903aa2ca25529ffad1d7a284843fc64) |
+| [0068](0068-what-syren-doctor-checks.md) | What syren doctor checks | Accepted | No | none |

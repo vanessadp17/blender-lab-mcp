@@ -87,12 +87,16 @@ def blender_version(blender: Path) -> str:
             f"Correct it with: {CHOOSE_BLENDER}"
         )
     version = match.group(1)
-    if _numbers(version) < OLDEST_BLENDER:
+    if is_too_old(version):
         raise ValueError(
             f"Blender {version} at {blender} is too old, syren needs 5.3 or later. If you have "
             f"a newer one, use: {CHOOSE_BLENDER}"
         )
     return version
+
+
+def is_too_old(version: str) -> bool:
+    return _numbers(version) < OLDEST_BLENDER
 
 
 def read_state(blender: Path) -> AddOnState:
@@ -105,11 +109,16 @@ def read_state(blender: Path) -> AddOnState:
     raise ValueError(f"Blender did not report its add-ons:\n{output.strip()}")
 
 
-def install_add_on(blender: Path) -> AddOnState:
+def packaged_add_on() -> Path:
     checksum, name = (ADD_ON_DIR / "SHA256SUMS").read_text().split()
     archive = ADD_ON_DIR / name
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         raise ValueError(f"{archive} does not match its checksum, install syren again")
+    return archive
+
+
+def install_add_on(blender: Path) -> AddOnState:
+    archive = packaged_add_on()
     install = ("--command", "extension", "install-file", "-r", ADD_ON_REPO, "-e", str(archive))
     output = _text(_run(blender, "--background", *install))
     # Blender exits with 0 when an install fails, so only the state tells
