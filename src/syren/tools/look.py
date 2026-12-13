@@ -7,7 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from syren.bridge.client import BlenderClient
-from syren.bridge.snippets import build_call
+from syren.bridge.snippets import build_change
 from syren.config import Settings
 from syren.tools import Mm, asset_file, check_close
 
@@ -122,11 +122,11 @@ def _material_call(
     if texture is None:
         if texture_size_mm is not None:
             raise ValueError("texture_size_mm goes with a texture")
-        return build_call(
+        return build_change(
             MODULE, "set_material", name=name, base_color_linear=srgb_to_linear(str(base_color))
         )
     size = {"texture_size_mm": texture_size_mm} if texture_size_mm is not None else {}
-    return build_call(MODULE, "set_material", name=name, texture_path=str(texture), **size)
+    return build_change(MODULE, "set_material", name=name, texture_path=str(texture), **size)
 
 
 def _verify_texture(info: dict[str, Any], texture: Path, texture_size_mm: float | None) -> None:
@@ -202,7 +202,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             **_size(kind, size_mm),
         }
         aim = _aim(kind, location_mm, target_name, look_at_mm)
-        code = build_call(MODULE, "add_light", name=name, kind=kind, **wanted, **aim)
+        code = build_change(MODULE, "add_light", name=name, kind=kind, **wanted, **aim)
         info = client.execute(code).result
         _verify_light(info, wanted, look_at_mm)
         return {**info, "color": linear_to_hex(info["color_linear"])}
