@@ -110,7 +110,7 @@ Focus order:
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
-Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (closed, see Open decisions).
+Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (done), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (closed, see Open decisions).
 
 ## Parallel work
 
@@ -130,13 +130,12 @@ Each needs an ADR before its code starts (label `needs-adr`):
 - Shot-list schema ([#64](https://github.com/vanessadp17/syren/issues/64)).
 - Planes, metadata and readers of the frame ring ([#150](https://github.com/vanessadp17/syren/issues/150)).
 - MCP over the network: login, permissions and what stays off ([#83](https://github.com/vanessadp17/syren/issues/83)).
-- Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/syren/issues/27)).
 - Config file format and phone image look (P3, later).
 - Git LFS ([#31](https://github.com/vanessadp17/syren/issues/31)): not needed until we ship real meshes or textures. Then choose between pointer files on PyPI with the real files downloaded after, and a separate install for the assets.
 
 ## Risks
 
-- Blender-side code is only coverage checked on release pull requests into `main` (ADR 0028), so a dev pull request can break it unnoticed.
+- The Blender tiers run on a dev pull request only when it changes the listed files (ADR 0078), so a change elsewhere, or a commit pushed straight to `dev`, can still break an integration test until the release.
 - Real-world accuracy, the GPU path and GUI Blender have never been verified ([#69](https://github.com/vanessadp17/syren/issues/69)).
 - Integration tests need a local Blender 5.3 per contributor and skip silently without one; `syren doctor` ([#90](https://github.com/vanessadp17/syren/issues/90)) would make setup failures clearer.
 

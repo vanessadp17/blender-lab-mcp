@@ -11,6 +11,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  tiers:
+    uses: ./.github/workflows/_tiers.yml
   lint:
     uses: ./.github/workflows/_lint.yml
   conventions:
@@ -25,23 +27,25 @@ jobs:
   package:
     uses: ./.github/workflows/_package.yml
   bpy:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    needs: tiers
+    if: needs.tiers.outputs.blender == 'true'
     uses: ./.github/workflows/_test.yml
     with:
       tier: bpy
       groups: --group bpy
   integration:
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    needs: tiers
+    if: needs.tiers.outputs.blender == 'true'
     uses: ./.github/workflows/_test.yml
     with:
       tier: integration
       needs-blender: true
   coverage:
-    needs: [unit, bpy, integration]
+    needs: [tiers, unit, bpy, integration]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     uses: ./.github/workflows/_coverage.yml
     with:
-      all-tiers: ${{ github.base_ref == 'main' }}
+      all-tiers: ${{ needs.tiers.outputs.blender == 'true' }}
   release-check:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     uses: ./.github/workflows/_release-check.yml
