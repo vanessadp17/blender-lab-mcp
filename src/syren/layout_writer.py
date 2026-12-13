@@ -16,7 +16,6 @@ from syren.dataset import (
     Render,
     Rules,
     StoredLayout,
-    load_state,
     visible_boxes,
 )
 from syren.layouts import (
@@ -26,7 +25,6 @@ from syren.layouts import (
     check_path,
     fill,
     is_object,
-    load,
     safe_name,
 )
 
@@ -424,18 +422,3 @@ def _namer(template: str) -> Callable[[str, str, int, str | None], str]:
         return fill(template, values, number)
 
     return name
-
-
-def layout_of(target: Path, name: str | None) -> tuple[Layout, Rules] | None:
-    state = load_state(target)
-    if state is None:
-        return None if name is None else compile_layout(name, load(name))
-    stored = state.layout
-    if name is not None and (stored is None or stored.name != name):
-        used = (
-            "was started without a layout file"
-            if stored is None
-            else f"uses the layout {stored.name}"
-        )
-        raise ValueError(f"the dataset {target.name} {used}, so it cannot use {name}")
-    return None if stored is None else compile_layout(stored.name, stored.layout)

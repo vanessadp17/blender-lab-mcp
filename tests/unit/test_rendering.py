@@ -1,56 +1,19 @@
-import ast
-import json
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-from PIL import Image
 
 from syren.bridge.client import BlenderClient
 from syren.dataset import default_layout
 from syren.formats import ImageFormat
 from syren.rendering import MASKS, RenderOptions, add_image, render_image
-from tests.unit.fake_blender import FakeBlender, ok
-
-
-def arguments(request: dict[str, object]) -> dict[str, Any]:
-    code = str(request["code"])
-    return ast.literal_eval(code[code.rindex("(**{") + 3 : code.rindex(")")])
-
-
-def renders(request: dict[str, object]) -> list[bytes]:
-    asked = arguments(request)
-    folder = Path(asked["out_dir"]) / "shop"
-    folder.mkdir(parents=True)
-    Image.new("RGB", (2, 1)).save(folder / "0001.png")
-    Image.frombytes("I;16", (2, 1), bytes([0, 0, 1, 0])).save(folder / "0001_objects.png")
-    mask = "0001_objects.png" if asked["object_mask"] else None
-    render = {
-        "image": "0001.png",
-        "mask": None,
-        "object_mask": mask,
-        "camera": {},
-        "labels": {"chair": 1},
-        "objects": [{"id": 1, "name": "chair", "label": "chair", "parent_id": None}],
-    }
-    (folder / "0001.json").write_text(json.dumps(render))
-    info = {
-        "image_path": str(folder / "0001.png"),
-        "mask_path": None,
-        "object_mask_path": mask and str(folder / mask),
-        "metadata_path": str(folder / "0001.json"),
-        "project": "shop",
-        "format": "PNG",
-        "engine": "CYCLES",
-        "resolution_px": [2, 1],
-    }
-    return ok(info)(request)
+from tests.unit.fake_blender import FakeBlender, arguments, renders_a_chair
 
 
 def render(tmp_path: Path, **options: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    with FakeBlender(renders) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         client = BlenderClient("127.0.0.1", fake.port, 1.0)
         info = render_image(client, tmp_path, RenderOptions(**options), timeout=5)
     return info, arguments(fake.requests[0])

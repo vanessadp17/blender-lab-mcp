@@ -4,10 +4,15 @@ from mcp.server.fastmcp import FastMCP
 
 from syren.bridge.client import BlenderClient
 from syren.config import Settings
-from syren.dataset import load_layout
 from syren.formats import ImageFormat
-from syren.projects import check_name
-from syren.rendering import BOXES, MASKS, RenderOptions, render_image, render_into_dataset
+from syren.rendering import (
+    BOXES,
+    MASKS,
+    RenderOptions,
+    open_dataset,
+    render_image,
+    render_into_dataset,
+)
 from syren.tools import Px
 
 INSTRUCTIONS = """\
@@ -21,6 +26,13 @@ To build a training dataset, label the objects first, then pass the same dataset
 render_camera call that belongs in it. Leave dataset out while you check framing and light, so
 test renders stay out of it.
 
+A dataset can have a layout, which decides the files it has and what is rendered for them. Name it
+with the first image, as in layout="yolo_detect", and the dataset keeps it. With a layout, leave
+out format, quality, masks, depth, normals and boxes. Some layouts divide the images into splits
+such as train and val. That happens by itself, but views that look almost the same must be in one
+split, or the model is checked on images it has nearly seen: pass the same split for all of them,
+and another split for other scenes or arrangements.
+
 depth, normals and boxes add more ground truth to a render: the distance of each pixel, the
 direction of each surface, and where each labelled object is in the image. Ask for them when the
 user wants them, and then for every image of that dataset."""
@@ -30,7 +42,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
     @server.tool()
     def render_camera(
         camera_name: str | None = None,
-        format: ImageFormat = ImageFormat.PNG,
+        format: ImageFormat | None = None,
         engine: Literal["cycles", "eevee", "workbench"] = "cycles",
         samples: Px = 64,
         device: Literal["cpu", "gpu"] = "cpu",
@@ -40,6 +52,8 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         depth: bool = False,
         normals: bool = False,
         boxes: bool = False,
+        layout: str | None = None,
+        split: str | None = None,
     ) -> dict[str, Any]:
         """Render through a camera and save the image with its metadata under out/<project>/.
 
@@ -65,10 +79,16 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         is kept.
 
         With dataset, the image is added to out/<project>/<dataset>/ instead and no numbered files
-        are written. The user's layout script decides the files there. Without one the image is
-        images/<name>.png or .jpg under dataset_path, with its masks in masks/ and object_masks/,
-        depth/ and normals/ if asked for, and a row in metadata.jsonl. labels lists what is
-        visible, or is null without labels or when both masks and boxes are off.
+        are written. A layout file, or the user's layout script, decides the files there. Without
+        one the image is images/<name>.png or .jpg under dataset_path, with its masks in masks/ and
+        object_masks/, depth/ and normals/ if asked for, and a row in metadata.jsonl. labels lists
+        what is visible, or is null without labels or when both masks and boxes are off.
+
+        layout names the layout file of a new dataset; without it the user's setting is used. A
+        dataset keeps the layout it was started with. The layout decides the image format and what
+        is rendered, so format, quality, masks, depth, normals and boxes cannot be given with one.
+        split puts the image in that split of the layout, such as train or val; without it the one
+        furthest below its share is taken.
         """
         needs = {
             *(MASKS if masks else ()),
@@ -78,7 +98,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         }
         options = RenderOptions(
             camera_name=camera_name,
-            format=format,
+            format=format or ImageFormat.PNG,
             quality=quality,
             engine=engine,
             samples=samples,
@@ -86,9 +106,21 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             needs=frozenset(needs),
         )
         if dataset is None:
+            if layout is not None or split is not None:
+                raise ValueError("layout and split need a dataset")
             return render_image(client, settings.out_dir, options, settings.render_timeout)
-        check_name("dataset", dataset)
-        save = load_layout(settings.layout_script)
-        return render_into_dataset(
-            client, settings.out_dir, dataset, save, options, settings.render_timeout
-        )
+        opened = open_dataset(client, settings, dataset, layout, split)
+        changed = {
+            "format": format is not None,
+            "quality": quality is not None,
+            "masks": not masks,
+            "depth": depth,
+            "normals": normals,
+            "boxes": boxes,
+        }
+        if opened.rules.layout is not None and any(changed.values()):
+            raise ValueError(
+                f"the layout {opened.rules.layout.name} decides what is rendered and saved, "
+                f"so leave out {', '.join(key for key, given in changed.items() if given)}"
+            )
+        return render_into_dataset(client, opened, options, settings.render_timeout, split)

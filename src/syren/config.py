@@ -47,6 +47,7 @@ class Settings(BaseSettings):
         default_factory=lambda values: values["assets_dir"] / "camera_profiles"
     )
     projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Syren")
+    layout: str | None = None
     layout_script: LocalPath | None = None
     blender_bin: LocalPath | None = None
     blender_host: str = "localhost"

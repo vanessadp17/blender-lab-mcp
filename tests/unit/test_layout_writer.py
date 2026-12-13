@@ -5,9 +5,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.dataset import LayoutError, add_render, default_layout, export, try_layout
-from syren.layout_writer import compile_layout, layout_of
-from syren.layouts import custom_dir
+from syren.dataset import LayoutError, add_render, export, try_layout
+from syren.layout_writer import compile_layout
 
 SIZE = (4, 2)
 CHAIR = {"id": 1, "name": "chair a", "label": "chair", "parent_id": None}
@@ -399,39 +398,6 @@ def test_lists_in_a_shared_json_grow_and_the_rest_is_replaced(shop: Path) -> Non
 )
 def test_a_layout_knows_what_has_to_be_rendered(files: dict[str, Any], needs: set[str]) -> None:
     assert compile_layout("test", {"files": files})[1].needs == needs
-
-
-def save_custom(name: str, layout: dict[str, Any]) -> None:
-    custom_dir().mkdir(parents=True, exist_ok=True)
-    (custom_dir() / f"{name}.json").write_text(json.dumps(layout))
-
-
-def test_a_dataset_keeps_its_layout_when_the_file_is_edited(shop: Path) -> None:
-    target = shop / "chairs"
-    save_custom("mine", {"files": {"image": {"path": "old/{#}.png", "source": "image"}}})
-    for number, name in enumerate(("mine", "mine", None), 1):
-        found = layout_of(target, name)
-        assert found is not None
-        add_render(add_masked(shop, number), target, *found)
-        save_custom("mine", {"files": {"image": {"path": "new/{#}.png", "source": "image"}}})
-    assert written(target) == ["old/1.png", "old/2.png", "old/3.png"]
-    (custom_dir() / "mine.json").unlink()
-    assert layout_of(target, "mine") is not None
-
-
-def test_a_dataset_cannot_change_to_another_layout(shop: Path) -> None:
-    for name in ("mine", "other"):
-        save_custom(name, {"files": {"image": IMAGE}})
-    assert layout_of(shop / "chairs", None) is None
-    found = layout_of(shop / "chairs", "mine")
-    assert found is not None
-    add_render(add_masked(shop, 1), shop / "chairs", *found)
-    with pytest.raises(ValueError, match="uses the layout mine"):
-        layout_of(shop / "chairs", "other")
-    add_render(add_masked(shop, 1), shop / "plain", default_layout)
-    assert layout_of(shop / "plain", None) is None
-    with pytest.raises(ValueError, match="without a layout file"):
-        layout_of(shop / "plain", "mine")
 
 
 def test_a_layout_can_be_tried_without_blender() -> None:

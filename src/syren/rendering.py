@@ -1,25 +1,30 @@
 import shutil
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import Any, Literal
 
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
+from syren.config import Settings
 from syren.dataset import (
     Layout,
     Rules,
     add_label_mask,
     add_render,
     add_visible_boxes,
+    check_split,
     remove_object_mask,
 )
 from syren.formats import FORMATS, ImageFormat, format_settings
+from syren.layout_library import layout_for
+from syren.projects import check_name
 
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
 MASKS = frozenset({"mask", "object_mask"})
 BOXES = frozenset({"box", "full_box"})
+NEED_LABELS = MASKS | BOXES | {"objects"}
 
 
 @dataclass(frozen=True)
@@ -83,8 +88,9 @@ def _check_written(image: Path) -> None:
 def add_image(
     metadata: Path, target: Path, save: Layout, rules: Rules | None = None, split: str | None = None
 ) -> dict[str, Any]:
+    rules = rules or Rules()
     added = add_render(metadata, target, save, rules, split)
-    return {
+    result: dict[str, Any] = {
         "project": added.project,
         "dataset": added.dataset,
         "dataset_path": str(target),
@@ -92,16 +98,61 @@ def add_image(
         "name": added.name,
         "labels": None if added.labels is None else list(added.labels),
     }
+    if rules.layout is not None:
+        result["layout"] = rules.layout.name
+    if added.split is not None:
+        result["split"] = added.split
+    if added.labels is None and rules.needs & NEED_LABELS:
+        result["warning"] = (
+            "no object in the scene has a label, so this image was added as one without objects"
+        )
+    return result
+
+
+@dataclass(frozen=True)
+class OpenDataset:
+    target: Path
+    save: Layout
+    rules: Rules
+
+
+def open_dataset(
+    client: BlenderClient,
+    settings: Settings,
+    name: str,
+    layout: str | None = None,
+    split: str | None = None,
+) -> OpenDataset:
+    check_name("dataset", name)
+    opened = client.execute(build_call("syren.blender_side.project", "current_project")).result
+    target = settings.out_dir / (opened["name"] or "untitled") / name
+    save, rules = layout_for(target, layout, settings)
+    check_split(rules, split)
+    return OpenDataset(target, save, rules)
+
+
+def _add_rendered(info: dict[str, Any], dataset: OpenDataset, split: str | None) -> dict[str, Any]:
+    project = dataset.target.parent.name
+    if info["project"] != project:
+        raise ValueError(f"the open project changed from {project} to {info['project']}")
+    metadata = Path(info["metadata_path"])
+    return add_image(metadata, dataset.target, dataset.save, dataset.rules, split)
 
 
 def render_into_dataset(
     client: BlenderClient,
-    out_dir: Path,
-    dataset: str,
-    save: Layout,
+    dataset: OpenDataset,
     options: RenderOptions,
     timeout: float,
+    split: str | None = None,
 ) -> dict[str, Any]:
+    out_dir = dataset.target.parent.parent
+    kept = ["engine", "resolution_px"]
+    if dataset.rules.layout is None:
+        kept.append("format")
+    else:
+        # the layout converts to its own format
+        options = replace(options, format=ImageFormat.PNG, quality=None, needs=dataset.rules.needs)
     out_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(mkdtemp(prefix="staging-", dir=out_dir))
     try:
@@ -112,8 +163,8 @@ def render_into_dataset(
             staging.rmdir()
         raise
     try:
-        added = add_image(Path(info["metadata_path"]), out_dir / info["project"] / dataset, save)
+        added = _add_rendered(info, dataset, split)
     except Exception as exc:
         raise ValueError(f"{exc}\nthe render was kept in {staging}") from exc
     shutil.rmtree(staging, ignore_errors=True)
-    return added | {key: info[key] for key in ("format", "engine", "resolution_px")}
+    return added | {key: info[key] for key in kept}

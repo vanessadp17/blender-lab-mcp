@@ -16,9 +16,17 @@ Rendering an image and adding it to a dataset was written inside the MCP tool `r
 - `render_image` renders one image into a folder, with the masks and boxes that were asked for.
 - `add_image` adds a finished image to a dataset, whichever way it was made. It reads the json of the image and the files that json names.
 
-A third function, `render_into_dataset`, calls both with a staging folder between them, as 0046 describes. The MCP tool only turns its arguments into options.
+Two more put them together. `open_dataset` asks Blender which project is open, finds the layout of the dataset (0057) and checks the split (0058), all before anything is rendered. `render_into_dataset` then renders into a staging folder and adds the image, as 0046 describes. The MCP tool only turns its arguments into options. A list of shots opens its dataset once and renders into it many times.
+
+Other clients can open another project while an image renders. The image then belongs to a scene that was not asked for, so it is not added. The error names both projects and the render stays in its staging folder.
 
 What to render is one set of words, the same that layout files use for what they need (0057): `mask`, `object_mask`, `objects`, `box`, `full_box`, `depth` and `normals`. The switches of `render_camera` are turned into that set, so a layout and a switch cannot come to mean different things.
+
+With a layout file, Blender always renders png and the layout converts it to what it saves. `render_camera` refuses `format`, `quality`, `masks`, `depth`, `normals` and `boxes` for such a dataset: ignoring them would leave the user with other files than they asked for.
+
+A layout that uses objects can meet a scene without labels. The image is added with a warning and not refused, because an image of an empty scene is useful in training.
+
+Having both a `layout` and a `layout_script` setting stops a new dataset that names no layout, and nothing else. The server still starts, `syren config unset` can clear one of them, and started datasets go on.
 
 Blender is only reached through `client.execute`. No host or port is read here, because our own add-on (0069) has neither.
 
