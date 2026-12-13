@@ -34,17 +34,19 @@ A layout can be a JSON file that lists the files of a dataset. It is data and ne
 
 **Extensions.** The extension picks the encoder: png and jpg for pixels, and json, jsonl, txt and yaml for data. Masks, depth and normals can only be png, because jpg changes their values. Yaml is written as json, which every yaml reader accepts, so no library is needed. A new file type is one encoder and one row in a table, as in `formats.py`.
 
-**Bodies.** `"$field"` puts in a value, and `$each` repeats a row for every image, object or label. There are no expressions and no conditions: once a layout needs logic, a script is easier to read and test. Fields are a table of a name, a function and the data it needs, so new measurements are added in one place.
+**Bodies.** `"$field"` puts in a value, and `$each` repeats a row for every image, object or label. An `images` loop can hold an `objects` or a `labels` loop, and loops go no deeper. A shared file can use the values of an image only in a loop over images or objects. An unknown value is null in json and `nan` in txt, where leaving it out would shift the columns. There are no expressions and no conditions: once a layout needs logic, a script is easier to read and test. Fields are a table of a name, a function and the data it needs, so new measurements are added in one place.
 
-**Shared files.** A shared jsonl or txt file is added to. A shared json file is read, extended and replaced in one step: lists of images and objects grow, and everything else is written anew. An export does this once at the end and not for each image.
+**Shared files.** A shared jsonl or txt file is added to. A shared json file is read, extended and replaced in one step: lists of images and objects grow, and everything else is written anew. A list of labels always holds every label of the dataset. An export does this once at the end and not for each image.
 
 **Extending.** `extends` starts from another layout. Objects are merged by key and null removes a key, as in a JSON merge patch, so a small change stays small.
 
-**Where they are.** Built-in layouts ship in `assets/dataset_layouts/` and the user's own are in `dataset_layouts/custom/` of their assets folder, with the rules device profiles have (0051). The first two are `hf_flat`, images beside a `metadata.jsonl` as Hugging Face reads them, and `yolo_detect`. Formats that have something to settle, such as the outlines of COCO, get their own ADR.
+**Where they are.** Built-in layouts ship in `dataset_layouts/` in the package, and the user's own are in `dataset_layouts/` beside `config.json`. They are not assets: those go into a scene, while a layout says how the output is saved, and `assets_dir` may point to a library of models shared by many. The rules for names are those of device profiles (0051): a new layout cannot take the name of a built-in one, and a user's layout stays in use when a later version adds one with its name. The first two are `hf_flat`, images beside a `metadata.jsonl` as Hugging Face reads them, and `yolo_detect`. `hf_flat` writes label names as `categories`, because nothing else in it explains a number. An image without objects gets an empty label file in `yolo_detect`. Formats that have something to settle, such as the outlines of COCO, get their own ADR.
 
 **Choosing one.** A new dataset takes the layout named in the call, then the `layout` or `layout_script` setting, then the default. Having both settings is an error. The complete layout is kept in the state file of the dataset, which uses that copy from then on. Asking for another layout is an error before anything is rendered.
 
 **Checks.** A layout can come from an AI, so it is treated as untrusted. Paths must be relative and stay inside the dataset, placeholders cannot reach into Python objects, and characters that are unsafe in file names are replaced in labels and project names. Two entries that write one path, or two labels that become one folder name, are an error. A layout is tried on made-up images before it is saved.
+
+An export stops and names the renders that lack something the layout uses, such as depth or masks (0056). Without masks an image would look as if nothing is in it, which teaches a model something false. Visible boxes in the json are enough for a layout that needs no mask file.
 
 ## Consequences
 

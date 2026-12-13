@@ -13,7 +13,7 @@ Renders of one scene can look almost the same. When neighbouring views of one ch
 
 ## Decision
 
-Splits are off unless a layout file (0057) has a `split` with names and ratios, such as `{"train": 0.8, "val": 0.2}`.
+Splits are off unless a layout file (0057) has a `split` with names and ratios, such as `{"train": 0.8, "val": 0.2}`. The ratios add up to 1. The built-in `yolo_detect` has these two, because its `data.yaml` has to name both.
 
 Each image goes to the split that is furthest below its ratio, counted over the images added so far. Ten images at 80 and 20 percent give 8 and 2, and the ratios hold while a dataset grows. Nothing is random, so the same renders always give the same dataset. The counts are kept in the state file of the dataset.
 
@@ -23,4 +23,4 @@ A layout uses the split in a path as `{split}` and in data as `$split`. Scripts 
 
 ## Consequences
 
-A user who renders many views of one scene has to choose splits by hand until shot lists exist, and the tool text has to say so. The first images of a small dataset can all be in `train`: at 80 and 20 percent the third image is the first in `val`. An image cannot move to another split later; exporting the plain renders again makes a new dataset.
+A user who renders many views of one scene has to choose splits by hand until shot lists exist, and the tool text has to say so. The first images of a small dataset can all be in `train`: at 80 and 20 percent the third image is the first in `val`, so a YOLO dataset of one or two images cannot be trained on. An image cannot move to another split later; exporting the plain renders again makes a new dataset.
