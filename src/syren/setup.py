@@ -17,6 +17,8 @@ OLDEST_BLENDER = [5, 3]
 STATE_MARK = "SYREN_STATE "
 CHOOSE_BLENDER = "syren config set blender_bin <path of the Blender program>"
 TIMEOUT_S = 180
+BOOKMARK = "Syren"
+BOOKMARK_ENTRY = re.compile(r"(?:!(?P<name>.*)\n)?(?P<path>[^!\[\n].*)\n")
 
 USUAL_PLACES = {
     "win32": (
@@ -69,6 +71,7 @@ class AddOnState(BaseModel):
     version: str | None
     enabled: bool
     online_access: bool
+    config_dir: Path
 
     @property
     def ready(self) -> bool:
@@ -126,6 +129,42 @@ def install_add_on(blender: Path) -> AddOnState:
     if not state.ready:
         raise ValueError(f"Blender did not install the add-on:\n{output.strip()}")
     return state
+
+
+def is_bookmarked(config_dir: Path, folder: Path) -> bool:
+    saved, _ = _read_bookmarks(config_dir)
+    entries = [(_is_ours(entry), Path(entry["path"])) for entry in BOOKMARK_ENTRY.finditer(saved)]
+    return [path for ours, path in entries if ours or path == folder] == [folder]
+
+
+def add_bookmark(config_dir: Path, folder: Path) -> None:
+    """Point the one Syren bookmark of Blender's file window to this folder."""
+    saved, recent = _read_bookmarks(config_dir)
+    saved = BOOKMARK_ENTRY.sub(lambda entry: "" if _is_ours(entry) else entry[0], saved)
+    if folder not in [Path(entry["path"]) for entry in BOOKMARK_ENTRY.finditer(saved)]:
+        saved += f"!{BOOKMARK}\n{folder}\n"
+    folder.mkdir(parents=True, exist_ok=True)
+    config_dir.mkdir(parents=True, exist_ok=True)
+    text = saved + recent
+    _bookmarks_file(config_dir).write_text(text, encoding="utf-8", errors="surrogateescape")
+
+
+def _bookmarks_file(config_dir: Path) -> Path:
+    return config_dir / "bookmarks.txt"
+
+
+def _read_bookmarks(config_dir: Path) -> tuple[str, str]:
+    file = _bookmarks_file(config_dir)
+    text = file.read_text(encoding="utf-8", errors="surrogateescape") if file.is_file() else ""
+    saved, mark, recent = text.partition("[Recent]\n")
+    if saved and not saved.endswith("\n"):
+        saved += "\n"
+    return saved or "[Bookmarks]\n", mark + recent
+
+
+def _is_ours(entry: re.Match[str]) -> bool:
+    # Blender does not save a name that is the same as the folder name
+    return (entry["name"] or Path(entry["path"]).name) == BOOKMARK
 
 
 def serve_command() -> list[str]:

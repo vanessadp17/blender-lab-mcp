@@ -20,6 +20,7 @@ def test_an_add_on_that_was_never_installed_has_no_version(repo: str) -> None:
     assert state["version"] is None
     assert state["enabled"] is False
     assert state["online_access"] is bpy.app.online_access
+    assert state["config_dir"] == bpy.utils.user_resource("CONFIG")
 
 
 def test_an_unknown_repository_has_no_version() -> None:

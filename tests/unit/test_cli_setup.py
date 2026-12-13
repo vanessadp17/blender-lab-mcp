@@ -8,11 +8,15 @@ from typer.testing import CliRunner, Result
 
 from syren import cli, setup
 from syren.cli import app
+from syren.config import Settings
 from syren.setup import AddOnState
 from syren.steps import Steps
 
-READY = AddOnState(version=setup.ADD_ON_VERSION, enabled=True, online_access=True)
-MISSING = AddOnState(version=None, enabled=False, online_access=True)
+CONFIG = Path("config")
+READY = AddOnState(
+    version=setup.ADD_ON_VERSION, enabled=True, online_access=True, config_dir=CONFIG
+)
+MISSING = AddOnState(version=None, enabled=False, online_access=True, config_dir=CONFIG)
 
 
 class Computer:
@@ -24,6 +28,8 @@ class Computer:
         self.installed = 0
         self.registered = 0
         self.register_error: str | None = None
+        self.bookmark: Path | None = None
+        self.bookmark_error: str | None = None
         self.answers: dict[str, str] = {}
         self.folders: dict[str, str] = {}
         self.asked: list[str] = []
@@ -36,6 +42,12 @@ class Computer:
         if self.register_error:
             raise ValueError(self.register_error)
         self.registered += 1
+
+    def add_bookmark(self, config_dir: Path, folder: Path) -> None:
+        assert config_dir == CONFIG
+        if self.bookmark_error:
+            raise PermissionError(self.bookmark_error)
+        self.bookmark = folder
 
     def choose(self, title: str, _details: Any, choices: dict[str, str]) -> str:
         self.asked.append(title)
@@ -57,6 +69,8 @@ def computer(monkeypatch: pytest.MonkeyPatch) -> Computer:
     monkeypatch.setattr(setup, "read_state", lambda _blender: fake.state)
     monkeypatch.setattr(setup, "install_add_on", fake.install)
     monkeypatch.setattr(setup, "register_claude_code", fake.register)
+    monkeypatch.setattr(setup, "is_bookmarked", lambda _config, folder: folder == fake.bookmark)
+    monkeypatch.setattr(setup, "add_bookmark", fake.add_bookmark)
     monkeypatch.setattr(setup, "serve_command", lambda: ["syren", "serve"])
     monkeypatch.setattr(cli.shutil, "which", lambda _name: fake.claude)
     monkeypatch.delenv("SYREN_PROJECTS_DIR")
@@ -156,22 +170,23 @@ def test_the_menus_install_and_register(menus: Computer) -> None:
     result = run()
     assert result.exit_code == 0, result.output
     assert (menus.installed, menus.registered) == (1, 1)
-    assert len(menus.asked) == 3
+    assert menus.bookmark == Settings().projects_dir
+    assert len(menus.asked) == 4
 
 
 def test_declining_changes_nothing_and_says_what_is_left(menus: Computer) -> None:
     menus.state = MISSING
-    menus.answers = {"add-on": "no", "Claude Code": "no"}
+    menus.answers = {"add-on": "no", "bookmark": "no", "Claude Code": "no"}
     result = run()
     assert result.exit_code == 0
-    assert (menus.installed, menus.registered) == (0, 0)
+    assert (menus.installed, menus.registered, menus.bookmark) == (0, 0, None)
     assert "Almost ready. Still to do: install the add-on, connect your AI client" in result.stdout
 
 
 def test_flags_leave_nothing_to_ask(menus: Computer, tmp_path: Path) -> None:
     menus.state = MISSING
     folders = ("--projects-dir", str(tmp_path), "--out-dir", str(tmp_path))
-    run("--yes", "--no-register", *folders)
+    run("--yes", "--no-register", "--no-bookmark", *folders)
     assert menus.asked == []
     assert (menus.installed, menus.registered) == (1, 0)
 
@@ -211,3 +226,31 @@ def test_without_claude_code_the_command_is_printed(
     assert result.exit_code == 0
     assert "claude mcp add --scope user syren -- syren serve" in result.stdout
     assert 'command "syren", arguments ["serve"]' in result.stdout
+
+
+def test_without_a_flag_or_terminal_no_bookmark_is_added(computer: Computer) -> None:
+    result = run()
+    assert result.exit_code == 0
+    assert computer.bookmark is None
+
+
+def test_the_bookmark_points_to_the_folder_given_in_the_same_run(
+    computer: Computer, tmp_path: Path
+) -> None:
+    result = run("--bookmark", "--projects-dir", str(tmp_path / "p"))
+    assert result.exit_code == 0, result.output
+    assert computer.bookmark == tmp_path / "p"
+
+
+def test_a_correct_bookmark_is_not_asked_about_again(menus: Computer) -> None:
+    menus.bookmark = Settings().projects_dir
+    run()
+    assert not any("bookmark" in title for title in menus.asked)
+
+
+def test_a_bookmark_that_cannot_be_written_does_not_stop_setup(computer: Computer) -> None:
+    computer.bookmark_error = "no access"
+    result = run("--bookmark", "--register")
+    assert result.exit_code == 0, result.output
+    assert "no access" in result.stdout
+    assert computer.registered == 1
