@@ -3,7 +3,7 @@ from typing import Any
 
 import bpy
 
-MARK = "syren"
+MARK = "syren_info"
 
 
 def current_project(**_options: object) -> dict[str, Any]:
