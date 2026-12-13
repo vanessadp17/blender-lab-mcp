@@ -64,6 +64,49 @@ def test_every_system_has_usual_places() -> None:
     assert set(setup.USUAL_PLACES) == {"win32", "darwin", "linux"}
 
 
+@pytest.mark.parametrize(
+    ("system", "install", "example"),
+    [
+        ("win32", "winget install", "blender.exe"),
+        ("darwin", "brew install --cask blender", "Blender.app/Contents/MacOS/Blender"),
+        ("linux", "snap install blender --classic", "/opt/"),
+        ("freebsd", "https://www.blender.org/download/", "/opt/"),
+    ],
+)
+def test_a_missing_blender_is_explained_for_the_system_it_is_missing_on(
+    monkeypatch: pytest.MonkeyPatch, system: str, install: str, example: str
+) -> None:
+    monkeypatch.setattr(setup.sys, "platform", system)
+    monkeypatch.setattr(setup, "USUAL_PLACES", {})
+    monkeypatch.setattr(setup.shutil, "which", lambda _name: None)
+    with pytest.raises(ValueError, match="Blender was not found") as caught:
+        setup.find_blender(None)
+    text = str(caught.value)
+    assert install in text
+    assert example in text
+    assert [other for other in ("winget", "brew", "snap") if other in text] == [
+        word for word in ("winget", "brew", "snap") if word in install
+    ]
+
+
+def test_a_flatpak_is_used_when_there_is_no_other_blender(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    places = [pattern for _, pattern in setup.USUAL_PLACES["linux"]]
+    assert places.count("org.blender.Blender") == 2
+    exports, opt = tmp_path / "exports", tmp_path / "opt"
+    monkeypatch.setattr(
+        setup,
+        "USUAL_PLACES",
+        {sys.platform: ((opt, "blender*/blender"), (exports, "org.blender.Blender"))},
+    )
+    monkeypatch.setattr(setup.shutil, "which", lambda _name: None)
+    flatpak = touch(exports / "org.blender.Blender")
+    assert setup.find_blender(None) == flatpak
+    other = touch(opt / "blender-5.3" / "blender")
+    assert setup.find_blender(None) == other
+
+
 ZIP_VERSION = setup.ADD_ON_VERSION
 
 
