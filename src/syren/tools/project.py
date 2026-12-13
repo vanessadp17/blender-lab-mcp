@@ -92,6 +92,7 @@ def register(
         A scene that was never saved needs a name. folder is an absolute path that replaces the
         projects folder. Another existing project is never replaced. default_profile changes the
         device profile the project remembers; leave it out to keep the current one.
+        A file that syren never changed is saved in place without a manifest.
         """
         if name is None and folder is not None:
             raise ValueError("folder needs a name to save under")
@@ -196,7 +197,10 @@ def _save_as(client: BlenderClient, path: Path) -> dict[str, Any]:
 def _save_in_place(client: BlenderClient, default_profile: str | None = None) -> dict[str, Any]:
     # a default profile makes the file a syren project, a save alone does not
     mark = {} if default_profile is None else {"version": __version__}
-    return _record(_run(client, "save_project", **mark), default_profile)
+    info = _run(client, "save_project", **mark)
+    if info["origin"] is None:
+        return _with_manifest(info, lambda: projects.load_manifest(Path(info["path"])))
+    return _record(info, default_profile)
 
 
 def _run(client: BlenderClient, function: str, **arguments: str) -> dict[str, Any]:
