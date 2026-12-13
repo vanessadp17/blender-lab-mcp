@@ -10,6 +10,7 @@ dependencies = [
     "mcp>=1.2,<2",
     "pillow>=13.0.0",
     "platformdirs>=4",
+    "prompt-toolkit>=3.0.36",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.6,<3",
     "questionary>=2.1.1",

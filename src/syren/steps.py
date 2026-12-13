@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import Self
 
 import questionary
+from prompt_toolkit.formatted_text import StyleAndTextTuples
+from prompt_toolkit.layout import FormattedTextControl, HSplit, Layout, Window
 from rich.console import Console
 from rich.text import Text
 
@@ -21,6 +23,9 @@ PLAIN_WIDTH = 8
 MENU_STYLE = questionary.Style(
     [
         ("qmark", "fg:ansicyan bold"),
+        ("sign", "fg:ansicyan bold"),
+        ("detail", "fg:ansibrightblack"),
+        ("warning", "fg:ansiyellow"),
         ("question", "nobold"),
         ("pointer", "fg:ansigreen bold"),
         ("highlighted", "fg:ansigreen bold"),
@@ -76,19 +81,38 @@ class Steps:
     def working(self, text: str) -> AbstractContextManager[object]:
         return nullcontext() if self.plain else self.console.status(text)
 
-    def choose(self, title: str, details: Sequence[str], choices: Mapping[str, str]) -> str:
-        return questionary.select(
-            "\n".join([title, *(f"{LINE}  {detail}" for detail in details), LINE]),
+    def choose(
+        self,
+        title: str,
+        details: Sequence[str],
+        choices: Mapping[str, str],
+        *,
+        warning: str = "",
+    ) -> str:
+        header: StyleAndTextTuples = [("class:sign", f"{QUESTION}  "), ("", title)]
+        header += [("class:detail", f"\n{LINE}  {detail}") for detail in details]
+        if warning:
+            sign, _ = SIGNS["!"]
+            header += [("class:detail", f"\n{LINE}  "), ("class:warning", f"{sign} {warning}")]
+        question = questionary.select(
+            "",
             [questionary.Choice(text, value) for value, text in choices.items()],
-            qmark=f"{QUESTION} ",
+            qmark=LINE,
             pointer="  >",
             instruction=" ",
-            style=MENU_STYLE,
+            style=questionary.Style(
+                [*MENU_STYLE.style_rules, ("qmark", "fg:ansibrightblack nobold")]
+            ),
             erase_when_done=True,
-        ).unsafe_ask()
+        )
+        # questionary has one style for the whole question, so the coloured lines go above it
+        menu = question.application.layout
+        above = Window(FormattedTextControl(header), dont_extend_height=True, wrap_lines=True)
+        question.application.layout = Layout(HSplit([above, menu.container]), menu.current_window)
+        return question.unsafe_ask()
 
-    def consent(self, title: str, *details: str) -> bool:
-        return self.choose(title, details, {"yes": "Yes", "no": "No"}) == "yes"
+    def consent(self, title: str, *details: str, warning: str = "") -> bool:
+        return self.choose(title, details, {"yes": "Yes", "no": "No"}, warning=warning) == "yes"
 
     def folder(self, title: str, current: str) -> str:
         return questionary.path(

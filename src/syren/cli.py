@@ -107,7 +107,7 @@ def _set_up_blender(steps: Steps, *, yes: bool) -> tuple[setup.AddOnState, list[
     if not state.ready:
         if not yes and not steps.interactive:
             raise ValueError("installing the Blender add-on needs your consent, add --yes")
-        if yes or steps.consent(f"Install the {add_on}?", "Close Blender first"):
+        if yes or steps.consent(f"Install the {add_on}?", warning="Close Blender first"):
             with steps.working(f"Installing the {add_on}"):
                 state = setup.install_add_on(blender)
     left: list[str] = []
@@ -172,7 +172,7 @@ def _set_up_bookmark(steps: Steps, config_dir: Path, *, wanted: bool | None) -> 
             and steps.consent(
                 "Add a Syren bookmark to Blender's file window?",
                 "It opens your projects folder",
-                "Close Blender first",
+                warning="Close Blender first, or it can remove the bookmark again",
             )
         ):
             return
