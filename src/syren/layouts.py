@@ -183,7 +183,10 @@ def _read(name: str) -> dict[str, Any]:
     files = find_files(BUILTIN_DIR, custom_dir())
     if name not in files:
         raise ValueError(f"unknown layout {name!r}; available: {', '.join(sorted(files))}")
-    path = files[name][0]
+    return read_layout(files[name][0])
+
+
+def read_layout(path: Path) -> dict[str, Any]:
     try:
         layout: object = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
