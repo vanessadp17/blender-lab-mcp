@@ -37,7 +37,7 @@ def test_blender_bin_is_used_before_the_path(
 
 def test_a_blender_bin_that_is_gone_is_not_replaced_by_another(usual: Path, tmp_path: Path) -> None:
     touch(usual / "Blender 5.3" / "blender")
-    with pytest.raises(ValueError, match="blender_bin"):
+    with pytest.raises(ValueError, match="syren config set blender_bin"):
         setup.find_blender(tmp_path / "gone")
 
 
@@ -123,7 +123,7 @@ def test_a_program_that_is_not_blender_is_refused(
     monkeypatch.setattr(
         setup.subprocess, "run", lambda command, **_: CompletedProcess(command, 0, "hello", "")
     )
-    with pytest.raises(ValueError, match="hello"):
+    with pytest.raises(ValueError, match=r"hello.*syren config set blender_bin"):
         setup.blender_version(BLENDER)
 
 
@@ -133,6 +133,17 @@ def test_a_blender_that_hangs_is_explained(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(setup.subprocess, "run", hang)
     with pytest.raises(ValueError, match="did not finish"):
+        setup.blender_version(BLENDER)
+
+
+def test_a_blender_that_cannot_be_used_says_how_to_choose_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(_command: list[str], **_kwargs: object) -> None:
+        raise PermissionError("no access")
+
+    monkeypatch.setattr(setup.subprocess, "run", refuse)
+    with pytest.raises(ValueError, match=r"no access.*syren config set blender_bin"):
         setup.blender_version(BLENDER)
 
 

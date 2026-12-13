@@ -15,6 +15,7 @@ ADD_ON_VERSION = "1.0.3"
 ADD_ON_REPO = "user_default"
 OLDEST_BLENDER = [5, 3]
 STATE_MARK = "SYREN_STATE "
+CHOOSE_BLENDER = "syren config set blender_bin <path of the Blender program>"
 TIMEOUT_S = 180
 
 USUAL_PLACES = {
@@ -39,7 +40,10 @@ USUAL_PLACES = {
 def find_blender(configured: Path | None) -> Path:
     if configured is not None:
         if not configured.is_file():
-            raise ValueError(f"blender_bin is set to {configured}, but there is no such file")
+            raise ValueError(
+                f"blender_bin is set to {configured}, but there is no such file. "
+                f"Correct it with: {CHOOSE_BLENDER}"
+            )
         return configured
     on_path = shutil.which("blender")
     if on_path:
@@ -52,7 +56,7 @@ def find_blender(configured: Path | None) -> Path:
     if not found:
         raise ValueError(
             "Blender was not found. Install it from https://www.blender.org/download/, or say "
-            "where it is: syren config set blender_bin <path of the Blender program>"
+            f"where it is: {CHOOSE_BLENDER}"
         )
     return max(found)[1]
 
@@ -72,15 +76,21 @@ class AddOnState(BaseModel):
 
 
 def blender_version(blender: Path) -> str:
-    output = _text(_run(blender, "--version"))
+    try:
+        output = _text(_run(blender, "--version"))
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"{exc}. Use another Blender with: {CHOOSE_BLENDER}") from exc
     match = re.match(r"Blender (\d+\.\d+\S*)", output)
     if match is None:
-        raise ValueError(f"{blender} does not answer like Blender: {output.strip()}")
+        raise ValueError(
+            f"{blender} does not answer like Blender: {output.strip()}. "
+            f"Correct it with: {CHOOSE_BLENDER}"
+        )
     version = match.group(1)
     if _numbers(version) < OLDEST_BLENDER:
         raise ValueError(
             f"Blender {version} at {blender} is too old, syren needs 5.3 or later. If you have "
-            "a newer one, use: syren config set blender_bin <path of the Blender program>"
+            f"a newer one, use: {CHOOSE_BLENDER}"
         )
     return version
 
