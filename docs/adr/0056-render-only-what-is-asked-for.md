@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-12
-- Implemented: Partial
-- Commits: [df47c03](https://github.com/vanessadp17/syren/commit/df47c0340b6a52e014e832748a9722b78aba2de4), [4fed136](https://github.com/vanessadp17/syren/commit/4fed136e008289edef15d122288718ee2d8feaca), [f315259](https://github.com/vanessadp17/syren/commit/f31525986d5fbdfc99a7955b438010e66d6fe7cc), [044e3d4](https://github.com/vanessadp17/syren/commit/044e3d427bc614d42bdbdd74784ecf1cce679d82)
+- Implemented: Yes
+- Commits: [df47c03](https://github.com/vanessadp17/syren/commit/df47c0340b6a52e014e832748a9722b78aba2de4), [4fed136](https://github.com/vanessadp17/syren/commit/4fed136e008289edef15d122288718ee2d8feaca), [f315259](https://github.com/vanessadp17/syren/commit/f31525986d5fbdfc99a7955b438010e66d6fe7cc), [044e3d4](https://github.com/vanessadp17/syren/commit/044e3d427bc614d42bdbdd74784ecf1cce679d82), [04dd914](https://github.com/vanessadp17/syren/commit/04dd91435a42c50fc58e6ef076feefca0f55f4eb)
 
 ## Context
 
