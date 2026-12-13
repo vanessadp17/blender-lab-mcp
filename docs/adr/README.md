@@ -68,3 +68,4 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0062](0062-gpl-3-0-or-later.md) | GPL-3.0-or-later | Accepted | Yes | [fa26b59](https://github.com/vanessadp17/syren/commit/fa26b592c07c58d725dab82dac55c2eb2c3ccc75) |
 | [0063](0063-python-3-11-to-3-14.md) | Python 3.11 to 3.14 | Accepted | Yes | [74d4c42](https://github.com/vanessadp17/syren/commit/74d4c42d06a57d017e525d09d7a219bddd28344b), [4c9c520](https://github.com/vanessadp17/syren/commit/4c9c5209d19d685033bdea399de140228774d50e) |
 | [0064](0064-publish-to-pypi-from-the-release-workflow.md) | Publish to PyPI from the release workflow | Accepted | Yes | [ebb9d3a](https://github.com/vanessadp17/syren/commit/ebb9d3a5b80b9a38a584bf13dffb89a07c760465), [22fafae](https://github.com/vanessadp17/syren/commit/22fafae278535c3dc8cb76ee7c8a94522d1d68d8) |
+| [0065](0065-setup-registers-syren-with-claude-code.md) | Setup registers syren with Claude Code | Accepted | No | none |
