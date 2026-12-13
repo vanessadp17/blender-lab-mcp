@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from syren import __version__, cli
 from syren.cli import app
 from syren.config import Settings
+from syren.layouts import custom_dir
 from tests.unit.fake_blender import FakeBlender, ok
 
 runner = CliRunner()
@@ -222,3 +223,56 @@ def test_dataset_test_fails_with_the_line_of_the_mistake(tmp_path: Path) -> None
     assert result.exit_code == 1
     assert "line 2" in result.stderr
     assert "lables" in result.stderr
+
+
+def test_dataset_layouts_lists_what_can_be_used() -> None:
+    folder = custom_dir()
+    folder.mkdir(parents=True)
+    (folder / "mine.json").write_text('{"extends": "hf_flat", "description": "Ours"}')
+    (folder / "broken.json").write_text("{")
+    result = runner.invoke(app, ["dataset", "layouts"])
+    assert result.exit_code == 0
+    assert "mine (your own): Ours" in result.stdout
+    assert "yolo_detect: YOLO object detection" in result.stdout
+    assert "broken (your own) cannot be used: " in result.stdout
+
+
+def test_dataset_export_takes_a_layout_by_name_or_from_the_settings(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    runner.invoke(app, ["config", "set", "layout", "hf_flat"])
+    runner.invoke(app, ["dataset", "export", "shop", "--name", "a"])
+    args = ["dataset", "export", "shop", "--name", "b", "--layout", "yolo_detect"]
+    assert runner.invoke(app, args).exit_code == 0
+    assert (shop / "a" / "shop_a_img_1.png").is_file()
+    assert (shop / "b" / "images" / "train" / "shop_b_img_1.jpg").is_file()
+
+
+def test_dataset_export_takes_a_layout_or_a_script(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    args = ["dataset", "export", "shop", "--layout", "hf_flat", "--script", "mine.py"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "not both" in result.stderr
+
+
+def test_dataset_test_tries_a_layout_by_name_or_file(tmp_path: Path) -> None:
+    path = tmp_path / "mine.json"
+    path.write_text('{"extends": "yolo_detect", "name": "{#:05d}"}')
+    named = runner.invoke(app, ["dataset", "test", "yolo_detect"])
+    given = runner.invoke(app, ["dataset", "test", str(path)])
+    assert (named.exit_code, given.exit_code) == (0, 0)
+    assert "labels/val/sample_dataset_img_3.txt" in named.stdout
+    assert "labels/val/00003.txt" in given.stdout
+    assert "blender renders: image, object_mask" in given.stdout
+    assert '"val": "images/val"' in given.stdout
+
+
+@pytest.mark.parametrize(
+    ("layout", "message"), [("coco", "available: hf_flat"), ("gone.json", "gone.json")]
+)
+def test_dataset_test_explains_a_layout_that_is_not_there(layout: str, message: str) -> None:
+    result = runner.invoke(app, ["dataset", "test", layout])
+    assert result.exit_code == 1
+    assert message in result.stderr

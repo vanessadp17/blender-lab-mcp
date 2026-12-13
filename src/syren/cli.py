@@ -9,10 +9,11 @@ from typing import Annotated, Any
 
 import typer
 
-from syren import __version__, config, dataset, setup
+from syren import __version__, config, dataset, layout_library, setup
 from syren.bridge.client import BlenderClient, BlenderUnavailable, BridgeError
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
+from syren.layouts import read_layout
 from syren.mcp_server import create_server
 from syren.steps import Steps
 from syren.tools.basic import HINT
@@ -377,26 +378,70 @@ def dataset_export(
     name: Annotated[
         str | None, typer.Option(help="Name of the dataset, <project>_dataset if left out.")
     ] = None,
-    script: Annotated[
-        Path | None, typer.Option(help="Layout script, the layout_script setting if left out.")
+    layout: Annotated[
+        str | None, typer.Option(help="Name of a layout, see syren dataset layouts.")
     ] = None,
+    script: Annotated[Path | None, typer.Option(help="Layout script, instead of a layout.")] = None,
 ) -> None:
-    """Save the plain renders of a project as a new dataset."""
+    """Save the plain renders of a project as a new dataset.
+
+    Without a layout or a script the layout or layout_script setting is used, then the default.
+    """
     settings = Settings()
     with _explained():
-        save = dataset.load_layout(script or settings.layout_script)
+        if script is None:
+            save, rules = layout_library.new_layout(settings, layout)
+        elif layout is None:
+            save, rules = dataset.load_layout(script), None
+        else:
+            raise ValueError("give a layout or a script, not both")
         target, count, skipped = dataset.export(
-            settings.out_dir / project, name or f"{project}_dataset", save
+            settings.out_dir / project, name or f"{project}_dataset", save, rules
         )
     _report_skipped(skipped)
     typer.echo(f"saved {count} images in {target}")
 
 
+@dataset_app.command("layouts")
+def dataset_layouts() -> None:
+    """List the layouts a dataset can have, built in and your own."""
+    for entry in layout_library.list_layouts():
+        name = f"{entry['name']} (your own)" if entry["custom"] else entry["name"]
+        problem = entry.get("problem")
+        typer.echo(
+            f"{name}: {entry['description']}"
+            if problem is None
+            else f"{name} cannot be used: {problem}"
+        )
+
+
 @dataset_app.command("test")
-def dataset_test(script: Path) -> None:
-    """Try a layout script on three made-up images, without Blender and without keeping files."""
+def dataset_test(
+    layout: Annotated[
+        str, typer.Argument(help="Name of a layout, a .json layout file or a .py script.")
+    ],
+) -> None:
+    """Try a layout on three made-up images, without Blender and without keeping files."""
     with _explained():
-        trial = dataset.try_layout(dataset.load_layout(script))
+        if layout.endswith(".py"):
+            _show_script_trial(dataset.try_layout(dataset.load_layout(Path(layout))))
+        else:
+            from_file = layout.endswith(".json")
+            _show_preview(
+                layout_library.preview(read_layout(Path(layout)) if from_file else layout)
+            )
+
+
+def _show_preview(shown: dict[str, Any]) -> None:
+    typer.echo(f"blender renders: {', '.join(shown['renders'])}")
+    typer.echo("the files it wrote:")
+    for file in shown["files"]:
+        typer.echo(f"  {file}")
+    for file, content in shown["contents"].items():
+        typer.echo(f"\n{file}:\n{content.rstrip()}")
+
+
+def _show_script_trial(trial: dataset.Trial) -> None:
     typer.echo("the first render your script received:")
     typer.echo(trial.sample.model_dump_json(indent=2))
     typer.echo("the files it wrote:")
