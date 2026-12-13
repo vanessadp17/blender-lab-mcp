@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from syren.layouts import DATA_SUFFIXES
 from syren.projects import check_name
+from syren.regions import visible_boxes
 
 MAX_LABELS = 255
 LOCK_WAIT_S = 60
@@ -490,25 +491,6 @@ def add_visible_boxes(metadata: Path) -> None:
     for entry in render["objects"]:
         entry["box_px"] = boxes.get(entry["id"])
     _write_json(metadata, render)
-
-
-def visible_boxes(object_mask: Path) -> dict[int, list[int]]:
-    with Image.open(object_mask) as image:
-        rows = _spans(image)
-        columns = _spans(image.transpose(Image.Transpose.TRANSPOSE))
-    return {
-        number: [columns[number][0], top, columns[number][1], bottom]
-        for number, (top, bottom) in rows.items()
-    }
-
-
-def _spans(image: Image.Image) -> dict[int, tuple[int, int]]:
-    pixels = memoryview(image.tobytes()).cast("H")
-    spans: dict[int, tuple[int, int]] = {}
-    for row in range(image.height):
-        for number in set(pixels[row * image.width : (row + 1) * image.width]):
-            spans[number] = spans.get(number, (row, row))[0], row + 1
-    return spans
 
 
 def _ids(path: Path) -> set[int]:
