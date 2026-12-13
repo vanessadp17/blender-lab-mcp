@@ -234,8 +234,13 @@ def test_without_claude_code_the_command_is_printed(
     broken(computer)
     result = run("--register")
     assert result.exit_code == 0
-    assert "claude mcp add --scope user syren -- syren serve" in result.stdout
-    assert 'command "syren", arguments ["serve"]' in result.stdout
+    assert result.stdout.splitlines()[-6:-1] == [
+        "!       Connect your AI client",
+        "        Claude Code:",
+        "          claude mcp add --scope user syren -- syren serve",
+        "        Other clients:",
+        '          command "syren", arguments ["serve"]',
+    ]
 
 
 def test_without_a_flag_or_terminal_no_bookmark_is_added(computer: Computer) -> None:

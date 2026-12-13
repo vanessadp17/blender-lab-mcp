@@ -73,10 +73,8 @@ class Steps:
     def failed(self, title: str, *details: str) -> None:
         self._step(self.errors, "failed", title, details)
 
-    def finish(self, text: str, *after: str) -> None:
+    def finish(self, text: str) -> None:
         self._print(self.console, "" if self.plain else f"{LAST}  ", "dim", text, "bold")
-        for line in after:
-            self._print(self.console, line)
 
     def working(self, text: str) -> AbstractContextManager[object]:
         return nullcontext() if self.plain else self.console.status(text)
