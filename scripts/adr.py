@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 
 ADR_DIR = Path("docs/adr")
-STATUS = re.compile(r"^(Accepted|Deprecated|Superseded by \d{4})$")
+STATUS = re.compile(r"^(Accepted|Partly accepted|Deprecated|Superseded by \d{4})$")
 IMPLEMENTED = ("No", "Partial", "Yes")
 SECTIONS = ("Context", "Decision", "Consequences")
 TITLE = re.compile(r"^# (\d{4})\. (.+)$", re.MULTILINE)
@@ -16,7 +16,7 @@ FIELD = r"^- {name}: (.*)$"
 LINK = re.compile(r"^\[(?P<short>[0-9a-f]{7})\]\((?P<repo>.+)/commit/(?P<sha>[0-9a-f]{40})\)$")
 PREAMBLE = (
     "# Architecture decision records\n\n"
-    "Status is Accepted, Superseded by NNNN, or Deprecated. "
+    "Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. "
     "Implemented is No, Partial or Yes. "
     "Commit hashes are added after the implementing commits land on dev.\n\n"
     "| # | Title | Status | Implemented | Commits |\n|---|---|---|---|---|\n"

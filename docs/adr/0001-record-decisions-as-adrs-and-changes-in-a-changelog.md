@@ -11,7 +11,7 @@ Choices made while building with AI agents are easy to lose, and the reasons beh
 
 ## Decision
 
-Each decision is one file in docs/adr/ with Status, Date, Implemented and Commits fields. CHANGELOG.md is generated at release from Angular commits, and every entry carries its commit hash. Implemented is No, Partial or Yes, and Yes or Partial lists the hashes of the commits that did the work. A replaced decision is marked Superseded by, never deleted. Commit messages never mention ADRs; hashes are pasted into the ADR after the commit lands on dev.
+Each decision is one file in docs/adr/ with Status, Date, Implemented and Commits fields. CHANGELOG.md is generated at release from Angular commits, and every entry carries its commit hash. Implemented is No, Partial or Yes, and Yes or Partial lists the hashes of the commits that did the work. A replaced decision is marked Superseded by, never deleted. A decision with points that still wait for confirmation is marked Partly accepted and lists them under Not confirmed yet. Commit messages never mention ADRs; hashes are pasted into the ADR after the commit lands on dev.
 
 ## Consequences
 
