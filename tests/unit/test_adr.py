@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.adr import check_dir, mark_adr, parse_adr, write_index
+from scripts.adr import check_dir, mark_adr, parse_adr, validate_adr, write_index
 
 REPO = "https://github.com/acme/widget"
 SHA_A = "a" * 40
@@ -119,3 +119,11 @@ def test_mark_rejects_unknown_adr(tmp_path: Path) -> None:
     write_adr(tmp_path)
     with pytest.raises(SystemExit):
         mark_adr(tmp_path, "0042", "Yes", ["a"], repo_url=REPO, resolve=lambda _s: SHA_A)
+
+
+@pytest.mark.parametrize(
+    ("status", "valid"), [("Accepted", True), ("Partly accepted", True), ("Partly", False)]
+)
+def test_a_decision_can_be_partly_accepted(tmp_path: Path, status: str, valid: bool) -> None:
+    problems = validate_adr(parse_adr(write_adr(tmp_path, status=status)))
+    assert (problems == []) is valid

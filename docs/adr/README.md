@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partial or Yes. Commit hashes are added after the implementing commits land on dev.
+Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partial or Yes. Commit hashes are added after the implementing commits land on dev.
 
 | # | Title | Status | Implemented | Commits |
 |---|---|---|---|---|
