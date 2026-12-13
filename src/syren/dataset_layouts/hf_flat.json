@@ -1,0 +1,19 @@
+{
+  "description": "Images beside a metadata.jsonl with boxes, as Hugging Face load_dataset(\"imagefolder\") reads them",
+  "files": {
+    "image": {"path": "{name}.png", "source": "image"},
+    "metadata": {
+      "path": "metadata.jsonl",
+      "body": {
+        "$each": "images",
+        "row": {
+          "file_name": "$file.image",
+          "objects": {
+            "bbox": {"$each": "objects", "row": "$object.box.xywh"},
+            "categories": {"$each": "objects", "row": "$object.label"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -58,6 +58,8 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Datasets (ADR 0046):** `render_camera(dataset=...)` or `syren dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
+**Layout files (ADRs 0057, 0058):** the engine reads, checks and writes datasets from a JSON file, with splits and the built-in `hf_flat` and `yolo_detect`. The tools, commands and setting that use it come with [#146](https://github.com/vanessadp17/syren/issues/146).
+
 **Device profiles (ADRs 0027, 0051):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values. The built-in ones ship in the package and custom ones are kept beside the config file.
 
 **Quality gates (ADRs 0028 to 0032):** merged coverage floor at 80 percent with diff coverage on pull requests into dev, extended ruff rules, lizard for length and duplication, strict typing for `src`.
