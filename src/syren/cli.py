@@ -75,18 +75,16 @@ def setup_computer(
     except (ValueError, OSError) as exc:
         steps.failed("Setup stopped", str(exc))
         raise typer.Exit(1) from exc
-    if _set_up_claude_code(steps, serve, register=register):
-        by_hand: list[str] = []
-    else:
-        left.append("connect your AI client")
-        by_hand = [
-            "",
+    if not _set_up_claude_code(steps, serve, register=register):
+        steps.todo(
+            "Connect your AI client",
             "Claude Code:",
             f"  claude {' '.join(setup.register_arguments(serve))}",
             "Other clients:",
             f'  command "{serve[0]}", arguments {json.dumps(serve[1:])}',
-        ]
-    steps.finish(_summary(left), *by_hand)
+        )
+        left.append("connect your AI client")
+    steps.finish(_summary(left))
 
 
 def _summary(left: list[str]) -> str:
