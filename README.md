@@ -2,7 +2,7 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in a default layout or your own. The phone's image look comes next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in the format of YOLO or Hugging Face, or a layout of your own. The phone's image look comes next.
 
 ## How it fits together
 
@@ -129,9 +129,45 @@ Ask the AI for depth, normals or boxes with a render when you need them. They ar
 
 A box goes around an object and its parts without a label. Parts with their own label have their own box; join them through `parent_id` to get the whole.
 
-### Your own layout
+### Layouts
 
-To choose the folders and files yourself, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
+A layout decides the folders, names and contents of the files. Two come with syren:
+
+| Layout | Makes |
+|---|---|
+| `yolo_detect` | images and label files per split, and the `data.yaml` to train YOLO with |
+| `hf_flat` | images beside a `metadata.jsonl`, as `load_dataset("imagefolder")` of Hugging Face reads them |
+
+Ask the AI for one by name when you start a dataset, or describe what you need: it can write a layout, show you the files it makes and save it. A dataset keeps the layout it was started with. Blender renders only what the layout uses. Pick one for all new datasets, or save plain renders with one:
+
+    uv run syren config set layout yolo_detect
+    uv run syren dataset export shop --layout yolo_detect
+
+Layouts that divide the images into splits, such as 80 % `train` and 20 % `val`, do so as images are added. The first image in `val` is the third, so a dataset needs at least three to train on. Views that look almost the same should be in one split: ask the AI to put them all in `train` or all in `val`.
+
+### Your own layout file
+
+Your own layouts are JSON files in `dataset_layouts/` beside the config file. This one changes the names and shares of `yolo_detect`:
+
+```json
+{
+  "extends": "yolo_detect",
+  "description": "YOLO with numbered files",
+  "name": "{project}_{#:05d}",
+  "split": {"train": 0.7, "val": 0.2, "test": 0.1}
+}
+```
+
+List the layouts, then try one by name or file on three made-up images. It shows the files, what is in them and what Blender has to render:
+
+    uv run syren dataset layouts
+    uv run syren dataset test my_layout.json
+
+`src/syren/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
+
+### Your own layout script
+
+For what a layout file cannot do, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
 
 ```python
 import json
@@ -160,6 +196,8 @@ Try it on three made-up images, then use it for every dataset or for one export:
     uv run syren config set layout_script D:/my_layout.py
     uv run syren dataset export shop --script my_layout.py
 
+`layout` and `layout_script` cannot both be set for new datasets; `syren config unset` clears one.
+
 | Field of `render` | Holds |
 |---|---|
 | `project`, `dataset` | their names |
@@ -171,6 +209,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `all_labels` | every label in the dataset so far with its id |
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |
+| `split` | `None`, only layout files have splits |
 
 `mask` and `object_mask` are `None` for an image without masks. `labels` and `objects` are then `None` too, unless it was rendered with `boxes`. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `syren.dataset` in your function.
 
