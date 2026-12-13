@@ -12,6 +12,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitRequestParams, ElicitResult, TextContent
 
 from syren import __version__
+from syren.projects import record_save
 from tests.mcp_helpers import call, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, error, ok
 
@@ -537,3 +538,38 @@ def test_project_tools_are_described_and_in_the_instructions(tool: str, tmp_path
     tools = {t.name: t.description for t in asyncio.run(server.list_tools())}
     assert tools[tool]
     assert tool in (server.instructions or "")
+
+
+@pytest.mark.parametrize("origin", [None, "edited"])
+def test_only_a_file_that_syren_changed_gets_a_manifest_when_saved_in_place(
+    tmp_path: Path, shop: Path, origin: str | None
+) -> None:
+    with FakeBlender(Scene(write_blend(shop), origin=origin)) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert not failed
+    assert (data["manifest"] is not None) is (origin is not None)
+    assert (shop.parent / "manifest.json").exists() is (origin is not None)
+
+
+@pytest.mark.parametrize("origin", [None, "edited"])
+def test_leaving_a_file_with_save_follows_the_same_rule(
+    tmp_path: Path, shop: Path, origin: str | None
+) -> None:
+    scene = Scene(write_blend(shop), object_count=1, origin=origin)
+    with FakeBlender(scene) as fake:
+        failed, *_ = converse(
+            server_for(fake.port, tmp_path), {"choice": "save"}, "new_project", name="other"
+        )
+    assert not failed
+    assert scene.calls == ["current_project", "save_project", "new_project"]
+    assert (shop.parent / "manifest.json").exists() is (origin is not None)
+
+
+def test_an_older_project_keeps_its_manifest_when_saved_untouched(
+    tmp_path: Path, shop: Path
+) -> None:
+    record_save(write_blend(shop), "5.2.0")
+    before = read_manifest(shop)
+    with FakeBlender(Scene(shop)) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert data["manifest"] == before == read_manifest(shop)
