@@ -4,20 +4,22 @@ import runpy
 import shutil
 import sys
 import traceback
-from collections.abc import Callable, Mapping
-from contextlib import redirect_stdout
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager, redirect_stdout, suppress
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 from syren.projects import check_name
 
 MAX_LABELS = 255
+LOCK_WAIT_S = 60
 VISIBLE = ("objects", "box")
 SAMPLE_CAMERA: dict[str, Any] = {
     "name": "phone",
@@ -141,8 +143,9 @@ def add_render(
     metadata: Path, target: Path, save: Layout, rules: Rules | None = None, split: str | None = None
 ) -> Render:
     rules = rules or Rules()
-    render = _add(metadata, target, save, rules, split)
-    rules.finish()
+    with locked(target):
+        render = _add(metadata, target, save, rules, split)
+        rules.finish()
     return render
 
 
@@ -191,15 +194,16 @@ def export(
     _check_complete(renders, rules.needs)
     names = (name if number == 0 else f"{name}_{number}" for number in count())
     target = next(path for path in (folder / name for name in names) if not path.exists())
-    target.mkdir()
-    try:
-        for path, _ in renders:
-            _add(path, target, save, rules, None)
-        rules.finish()
-    except BaseException:
-        shutil.rmtree(target)
-        _state_path(target).unlink(missing_ok=True)
-        raise
+    with locked(target):
+        target.mkdir()
+        try:
+            for path, _ in renders:
+                _add(path, target, save, rules, None)
+            rules.finish()
+        except BaseException:
+            shutil.rmtree(target)
+            _state_path(target).unlink(missing_ok=True)
+            raise
     return target, len(renders), skipped
 
 
@@ -291,11 +295,37 @@ def _write_samples(folder: Path) -> list[Path]:
     return paths
 
 
+@contextmanager
+def locked(target: Path) -> Generator[None]:
+    path = target.with_name(f".{target.name}.lock")
+    lock = FileLock(path)
+    try:
+        lock.acquire(timeout=LOCK_WAIT_S)
+    except Timeout as exc:
+        raise ValueError(
+            f"the dataset {target.name} is in use by another syren process; try again later"
+        ) from exc
+    try:
+        yield
+    finally:
+        # only safe while the lock is held; on windows filelock deletes it after the release
+        with suppress(PermissionError):
+            path.unlink(missing_ok=True)
+        lock.release()
+
+
 def _state_path(target: Path) -> Path:
     return target.with_name(f"{target.name}.state.json")
 
 
 def load_state(target: Path) -> State | None:
+    if not target.is_dir():
+        return None
+    with locked(target):
+        return _read_state(target)
+
+
+def _read_state(target: Path) -> State | None:
     path = _state_path(target)
     if target.is_dir() and path.is_file():
         return State.model_validate_json(path.read_bytes())
@@ -314,7 +344,7 @@ def _next_split(rules: Rules, counts: Mapping[str, int], chosen: str | None) -> 
 def _take_number(
     target: Path, labels: dict[str, int], rules: Rules, chosen: str | None
 ) -> tuple[State, str | None]:
-    state = load_state(target) or State(layout=rules.layout)
+    state = _read_state(target) or State(layout=rules.layout)
     if state.layout != rules.layout:
         raise ValueError(f"the dataset {target.name} was started with another layout")
     split = _next_split(rules, state.splits, chosen)

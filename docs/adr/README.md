@@ -78,3 +78,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0072](0072-instructions-for-each-system.md) | Instructions for each system | Accepted | Yes | [d381362](https://github.com/vanessadp17/syren/commit/d3813628a1c2c19fd3f59a4432b4dd19c2039eef), [8ab6f65](https://github.com/vanessadp17/syren/commit/8ab6f6536e76d5da4198d525c94cd5c3c7010547) |
 | [0073](0073-what-the-add-on-shows-and-blocks.md) | What the add-on shows and blocks | Partly accepted | No | none |
 | [0074](0074-the-frame-ring-as-a-module.md) | The frame ring as a module | Partly accepted | No | none |
+| [0075](0075-a-lock-for-each-dataset.md) | A lock for each dataset | Accepted | No | none |
