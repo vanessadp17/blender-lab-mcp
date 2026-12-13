@@ -9,7 +9,7 @@ from typing import Annotated, Any
 import typer
 
 from syren import __version__, config, dataset, setup
-from syren.bridge.client import BlenderClient, BlenderUnavailable
+from syren.bridge.client import BlenderClient, BlenderUnavailable, BridgeError
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
 from syren.mcp_server import create_server
@@ -109,13 +109,17 @@ def _set_up_blender(steps: Steps, *, yes: bool) -> list[str]:
         steps.todo(f"{add_on} is not installed", "Run syren setup again to install it")
         left.append("install the add-on")
     if not state.online_access:
-        steps.todo(
-            "Online access is off",
-            "In Blender: Edit > Preferences > System",
-            "Turn on Allow Online Access",
-        )
+        _explain_online_access(steps)
         left.append("turn on online access")
     return left
+
+
+def _explain_online_access(steps: Steps) -> None:
+    steps.todo(
+        "Online access is off",
+        "In Blender: Edit > Preferences > System",
+        "Turn on Allow Online Access",
+    )
 
 
 def _set_up_folders(steps: Steps, flags: dict[str, Path | None]) -> None:
@@ -165,6 +169,99 @@ def _set_up_claude_code(steps: Steps, serve: list[str], *, register: bool | None
         steps.todo("Claude Code did not accept syren", str(exc))
         return False
     steps.done("Claude Code", "syren is registered, restart Claude Code to use it")
+    return True
+
+
+@app.command()
+def doctor() -> None:
+    """Check everything syren needs to reach Blender, and say how to fix what is wrong."""
+    steps = Steps.for_terminal()
+    steps.start("Syren doctor")
+    checks = [_check_package(steps), *_check_with_settings(steps)]
+    if not all(checks):
+        steps.finish("Fix what failed, then run syren doctor again")
+        raise typer.Exit(1)
+    steps.finish("Everything works")
+
+
+def _check_package(steps: Steps) -> bool:
+    try:
+        archive = setup.packaged_add_on()
+    except (ValueError, OSError) as exc:
+        fix = "Run: uv tool install --reinstall syren"
+        steps.failed("The add-on inside syren is damaged", str(exc), fix)
+        return False
+    steps.done(f"Syren {__version__}", f"{archive.name} matches its checksum")
+    return True
+
+
+def _check_with_settings(steps: Steps) -> list[bool]:
+    try:
+        settings = Settings()
+    except ValueError as exc:
+        fix = f"Correct {config.config_path()} or the {ENV_PREFIX} variable"
+        steps.failed("The settings cannot be read", str(exc), fix)
+        return [False]
+    return [_check_blender(steps, settings), _check_connection(steps, settings)]
+
+
+def _check_blender(steps: Steps, settings: Settings) -> bool:
+    try:
+        with steps.working("Looking for Blender"):
+            blender = setup.find_blender(settings.blender_bin)
+            version = setup.blender_version(blender)
+    except ValueError as exc:
+        steps.failed("No Blender to use", str(exc))
+        return False
+    steps.done(f"Blender {version}", str(blender))
+    return _check_add_on(steps, blender)
+
+
+def _check_add_on(steps: Steps, blender: Path) -> bool:
+    try:
+        with steps.working("Reading its add-ons"):
+            state = setup.read_state(blender)
+    except (ValueError, OSError) as exc:
+        fix = "Check that Blender starts, then run: syren setup"
+        steps.failed("The add-ons of Blender cannot be read", str(exc), fix)
+        return False
+    if not state.online_access:
+        _explain_online_access(steps)
+    if state.ready:
+        steps.done(f"Blender Lab add-on {state.version}", "installed and enabled")
+        return True
+    if state.version is None:
+        problem = "is not installed"
+    elif state.version != setup.ADD_ON_VERSION:
+        problem = f"is {state.version}, syren needs {setup.ADD_ON_VERSION}"
+    else:
+        problem = "is turned off"
+    steps.failed(f"Blender Lab add-on {problem}", "Close Blender, then run: syren setup")
+    return False
+
+
+def _check_connection(steps: Steps, settings: Settings) -> bool:
+    address = f"{settings.blender_host}:{settings.blender_port}"
+    client = BlenderClient.from_settings(settings)
+    try:
+        with steps.working("Connecting to Blender"):
+            probed = client.execute(build_call("syren.blender_side.probe", "probe"))
+        version = str(probed.result["blender_version"])
+    except BlenderUnavailable as exc:
+        steps.failed("Blender is not reachable", str(exc), HINT)
+        return False
+    except (BridgeError, ValueError, KeyError) as exc:
+        steps.failed(
+            f"The answer from {address} is not the expected one",
+            str(exc),
+            "Restart Blender. If another program uses this port, give the add-on a free one, then",
+            "run: syren config set blender_port <port>",
+        )
+        return False
+    if setup.is_too_old(version):
+        steps.failed(f"The open Blender is {version}", "Close it and start Blender 5.3 or later")
+        return False
+    steps.done(f"Connected to Blender {version}", address)
     return True
 
 
