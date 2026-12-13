@@ -16,6 +16,7 @@ from syren.dataset import (
     add_visible_boxes,
     check_split,
     remove_object_mask,
+    renders_for,
 )
 from syren.formats import FORMATS, ImageFormat, format_settings
 from syren.layout_library import layout_for
@@ -41,7 +42,7 @@ class RenderOptions:
 def render_image(
     client: BlenderClient, out_dir: Path, options: RenderOptions, timeout: float
 ) -> dict[str, Any]:
-    needs, spec = options.needs, FORMATS[options.format]
+    spec, rendered = FORMATS[options.format], renders_for(options.needs)
     extra = {} if options.camera_name is None else {"camera_name": options.camera_name}
     code = build_call(
         "syren.blender_side.render",
@@ -53,10 +54,10 @@ def render_image(
         engine=ENGINES[options.engine],
         samples=options.samples,
         device=options.device.upper(),
-        object_mask=bool(needs & (MASKS | {"objects", "box"})),
-        depth="depth" in needs,
-        normals="normals" in needs,
-        boxes="full_box" in needs,
+        object_mask="object_mask" in rendered,
+        depth="depth" in rendered,
+        normals="normals" in rendered,
+        boxes="full_box" in options.needs,
         **extra,
     )
     info = client.execute(code, timeout=timeout).result
@@ -64,7 +65,7 @@ def render_image(
         if info.get(key) is not None:
             _check_written(Path(info[key]))
     if info.get("object_mask_path") is not None:
-        _use_object_mask(info, needs)
+        _use_object_mask(info, options.needs)
     return info
 
 

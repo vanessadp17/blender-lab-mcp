@@ -61,6 +61,7 @@ class Context:
 @dataclass(frozen=True)
 class FieldSpec:
     scope: str | None
+    about: str
     get: Callable[[Context], Any]
     needs: frozenset[str] = frozenset()
 
@@ -86,17 +87,24 @@ def _cxcywh_norm(box: list[float], size: tuple[int, int]) -> list[float]:
 
 
 def _box_fields() -> Iterator[tuple[str, FieldSpec]]:
-    for word in ("box", "full_box"):
-        for style, convert in (("xyxy", _xyxy), ("xywh", _xywh), ("cxcywh_norm", _cxcywh_norm)):
+    for word, what in (("box", "visible part"), ("full_box", "whole object")):
+        for style, about, convert in (
+            ("xyxy", "left, top, right, bottom in pixels", _xyxy),
+            ("xywh", "left, top, width, height in pixels", _xywh),
+            ("cxcywh_norm", "centre x, centre y, width, height from 0 to 1", _cxcywh_norm),
+        ):
 
             def get(ctx: Context, key: str = f"{word}_px", convert: Any = convert) -> Any:
                 box = ctx.entry[key]
                 return None if box is None else convert(box, ctx.size)
 
-            yield f"object.{word}.{style}", FieldSpec("object", get, frozenset({word}))
+            yield (
+                f"object.{word}.{style}",
+                FieldSpec("object", f"box of the {what}: {about}", get, frozenset({word})),
+            )
 
 
-def _nested_fields(name: str, sample: dict[str, Any]) -> Iterator[tuple[str, FieldSpec]]:
+def _nested_fields(name: str, sample: Any) -> Iterator[tuple[str, FieldSpec]]:
     first, *keys = name.split(".")
 
     def get(ctx: Context) -> Any:
@@ -105,33 +113,70 @@ def _nested_fields(name: str, sample: dict[str, Any]) -> Iterator[tuple[str, Fie
             value = value.get(key) if is_object(value) else None
         return value
 
-    yield name, FieldSpec("image", get)
+    if not is_object(sample):
+        about = "null when not set" if sample is None else f"such as {json.dumps(sample)}"
+        yield name, FieldSpec("image", about, get)
+        return
+    yield name, FieldSpec("image", f"all {name} values in one object", get)
     for key, value in sample.items():
-        yield from _nested_fields(f"{name}.{key}", value if is_object(value) else {})
+        yield from _nested_fields(f"{name}.{key}", value)
 
 
 FIELDS: dict[str, FieldSpec] = {
-    "project": FieldSpec(None, lambda ctx: ctx.render.project),
-    "dataset": FieldSpec(None, lambda ctx: ctx.render.dataset),
-    "number": FieldSpec("image", lambda ctx: ctx.render.number),
-    "name": FieldSpec("image", lambda ctx: ctx.render.name),
-    "split": FieldSpec("image", lambda ctx: ctx.render.split),
-    "width": FieldSpec("image", lambda ctx: ctx.size[0]),
-    "height": FieldSpec("image", lambda ctx: ctx.size[1]),
-    "labels": FieldSpec("image", lambda ctx: ctx.labels, frozenset({"objects"})),
-    "depth_unit_mm": FieldSpec("image", lambda ctx: ctx.render.depth_unit_mm),
+    "project": FieldSpec(None, "name of the project", lambda ctx: ctx.render.project),
+    "dataset": FieldSpec(None, "name of the dataset", lambda ctx: ctx.render.dataset),
+    "number": FieldSpec(
+        "image", "number of the image in the dataset, from 1", lambda ctx: ctx.render.number
+    ),
+    "name": FieldSpec(
+        "image", "name of the image without its extension", lambda ctx: ctx.render.name
+    ),
+    "split": FieldSpec(
+        "image", "split of the image, null without splits", lambda ctx: ctx.render.split
+    ),
+    "width": FieldSpec("image", "width of the image in pixels", lambda ctx: ctx.size[0]),
+    "height": FieldSpec("image", "height of the image in pixels", lambda ctx: ctx.size[1]),
+    "labels": FieldSpec(
+        "image",
+        "names of the labels visible in the image",
+        lambda ctx: ctx.labels,
+        frozenset({"objects"}),
+    ),
+    "depth_unit_mm": FieldSpec(
+        "image", "millimetres for each step of a depth pixel", lambda ctx: ctx.render.depth_unit_mm
+    ),
     **dict(_nested_fields("camera", SAMPLE_CAMERA)),
     **dict(_nested_fields("target", SAMPLE_TARGET)),
-    "object.id": FieldSpec("object", lambda ctx: ctx.entry["id"]),
-    "object.name": FieldSpec("object", lambda ctx: ctx.entry["name"]),
-    "object.label": FieldSpec("object", lambda ctx: ctx.entry["label"]),
-    "object.label_id": FieldSpec("object", lambda ctx: _label_id(ctx, ctx.entry["label"])),
-    "object.class_index": FieldSpec("object", lambda ctx: _label_id(ctx, ctx.entry["label"]) - 1),
-    "object.parent_id": FieldSpec("object", lambda ctx: ctx.entry["parent_id"]),
+    "object.id": FieldSpec(
+        "object", "id of the object in the object mask of its image", lambda ctx: ctx.entry["id"]
+    ),
+    "object.name": FieldSpec(
+        "object", "name of the object in Blender", lambda ctx: ctx.entry["name"]
+    ),
+    "object.label": FieldSpec("object", "label of the object", lambda ctx: ctx.entry["label"]),
+    "object.label_id": FieldSpec(
+        "object",
+        "id of its label in the whole dataset, from 1",
+        lambda ctx: _label_id(ctx, ctx.entry["label"]),
+    ),
+    "object.class_index": FieldSpec(
+        "object", "label id counted from 0", lambda ctx: _label_id(ctx, ctx.entry["label"]) - 1
+    ),
+    "object.parent_id": FieldSpec(
+        "object",
+        "id of the labelled object it belongs to, or null",
+        lambda ctx: ctx.entry["parent_id"],
+    ),
     **dict(_box_fields()),
-    "label.id": FieldSpec("label", lambda ctx: _label_id(ctx, ctx.label)),
-    "label.name": FieldSpec("label", lambda ctx: ctx.label),
-    "label.class_index": FieldSpec("label", lambda ctx: _label_id(ctx, ctx.label) - 1),
+    "label.id": FieldSpec(
+        "label",
+        "id of the label in the whole dataset, from 1",
+        lambda ctx: _label_id(ctx, ctx.label),
+    ),
+    "label.name": FieldSpec("label", "the label itself", lambda ctx: ctx.label),
+    "label.class_index": FieldSpec(
+        "label", "label id counted from 0", lambda ctx: _label_id(ctx, ctx.label) - 1
+    ),
 }
 
 

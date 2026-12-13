@@ -1,9 +1,12 @@
+import json
 from pathlib import Path
+from typing import Any
 
 from syren.config import Settings
-from syren.dataset import Layout, Rules, load_layout, load_state
+from syren.dataset import Layout, Rules, load_layout, load_state, renders_for, try_layout
 from syren.layout_writer import compile_layout
-from syren.layouts import load
+from syren.layouts import BUILTIN_DIR, custom_dir, load, resolve
+from syren.profiles import PLAIN_NAME, find_files
 
 
 def new_layout(settings: Settings, name: str | None = None) -> tuple[Layout, Rules]:
@@ -33,3 +36,55 @@ def layout_for(target: Path, name: str | None, settings: Settings) -> tuple[Layo
     if stored is None:
         return load_layout(settings.layout_script), Rules()
     return compile_layout(stored.name, stored.layout)
+
+
+def list_layouts() -> list[dict[str, Any]]:
+    files = find_files(BUILTIN_DIR, custom_dir())
+    return [
+        {"name": name, "custom": custom, **_summary(name)}
+        for name, (_, custom) in sorted(files.items())
+    ]
+
+
+def _summary(name: str) -> dict[str, Any]:
+    try:
+        layout = load(name)
+        rules = compile_layout(name, layout)[1]
+    except (ValueError, OSError) as exc:
+        return {"problem": str(exc)}
+    return {
+        "description": layout.get("description", ""),
+        "splits": dict(rules.splits),
+        "renders": renders_for(rules.needs),
+    }
+
+
+def preview(layout: str | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(layout, str):
+        return _preview(layout, load(layout))
+    return _preview("draft", resolve(layout))
+
+
+def _preview(name: str, resolved: dict[str, Any]) -> dict[str, Any]:
+    save, rules = compile_layout(name, resolved)
+    trial = try_layout(save, rules)
+    return {
+        "layout": resolved,
+        "renders": renders_for(rules.needs),
+        "files": trial.files,
+        "contents": trial.contents,
+    }
+
+
+def save_layout(name: str, layout: dict[str, Any], replace: bool = False) -> Path:
+    if not PLAIN_NAME.fullmatch(name):
+        raise ValueError(f"layout name {name!r} must be lowercase letters, digits and underscores")
+    path = custom_dir() / f"{name}.json"
+    if (BUILTIN_DIR / path.name).exists() and not path.exists():
+        raise ValueError(f"{name!r} is a built in layout, pick another name")
+    if path.exists() and not replace:
+        raise ValueError(f"the layout {name} already exists; pass replace to overwrite it")
+    _preview(name, resolve(layout, (name,)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(layout, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
