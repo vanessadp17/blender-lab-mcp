@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ClientCapabilities, ElicitationCapability
 from pydantic import BaseModel, Field
 
-from syren import profiles, projects
+from syren import __version__, profiles, projects
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
@@ -62,7 +62,7 @@ def register(
         await _leave_open_scene(ctx, client, settings, open_scene)
         # the scene that was just saved may have taken the name
         _refuse_existing(path)
-        info = _run(client, "new_project", path=str(path))
+        info = _run(client, "new_project", path=str(path), version=__version__)
         return _record(info, default_profile)
 
     @server.tool()
@@ -74,6 +74,9 @@ def register(
         Scripts stored in the file do not run. The user is asked what to do with the scene that is
         open. open_scene is the user's own answer, only for clients that cannot show the question:
         save keeps the open scene, discard loses its unsaved changes.
+
+        origin is created when syren made the file, edited when it changed a file that was there
+        before, and null for a normal Blender file.
         """
         path = _existing_path(project, settings)
         await _leave_open_scene(ctx, client, settings, open_scene)
@@ -99,8 +102,8 @@ def register(
             raise ValueError("the open scene was never saved, give it a name")
         source = None if open_path is None else Path(open_path)
         if target is None or target == source:
-            return _record(_run(client, "save_project"), default_profile)
-        info = _run(client, "save_project", path=str(_refuse_existing(target)))
+            return _save_in_place(client, default_profile)
+        info = _save_as(client, _refuse_existing(target))
         return _record(info, default_profile, copied_from=source)
 
 
@@ -161,10 +164,10 @@ async def _leave_open_scene(
     if choice == "discard":
         return
     if scene["path"] is not None:
-        _record(_run(client, "save_project"))
+        _save_in_place(client)
     elif name:
         path = _refuse_existing(_project_path(name, None, settings))
-        _record(_run(client, "save_project", path=str(path)))
+        _record(_save_as(client, path))
     else:
         raise ValueError(
             "the open scene needs a name, save it with save_project first, nothing was changed"
@@ -184,6 +187,16 @@ def _warning(open_name: str | None) -> str:
     if open_name is None:
         return "The open scene has never been saved and will be lost."
     return f"The project {open_name!r} is open and may have unsaved changes."
+
+
+def _save_as(client: BlenderClient, path: Path) -> dict[str, Any]:
+    return _run(client, "save_project", path=str(path), version=__version__)
+
+
+def _save_in_place(client: BlenderClient, default_profile: str | None = None) -> dict[str, Any]:
+    # a default profile makes the file a syren project, a save alone does not
+    mark = {} if default_profile is None else {"version": __version__}
+    return _record(_run(client, "save_project", **mark), default_profile)
 
 
 def _run(client: BlenderClient, function: str, **arguments: str) -> dict[str, Any]:
