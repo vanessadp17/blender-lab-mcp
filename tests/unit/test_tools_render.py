@@ -1,7 +1,7 @@
-import ast
 import json
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mcp.server.fastmcp import FastMCP
@@ -11,7 +11,14 @@ from syren.bridge.client import BlenderClient
 from syren.config import Settings
 from syren.mcp_server import create_server
 from tests.mcp_helpers import call, call_text, server_for
-from tests.unit.fake_blender import FakeBlender, error, ok
+from tests.unit.fake_blender import (
+    FakeBlender,
+    arguments,
+    asks_for_the_project,
+    error,
+    ok,
+    renders_a_chair,
+)
 
 
 def render_info(tmp_path: Path, name: str = "0001.png") -> dict[str, object]:
@@ -144,38 +151,8 @@ def test_render_camera_fails_when_a_file_is_not_on_disk(tmp_path: Path, key: str
     assert failed
 
 
-def renders_into_its_out_dir(request: dict[str, object]) -> list[bytes]:
-    code = str(request["code"])
-    out_dir = Path(ast.literal_eval(code[code.rindex("(**{") + 3 : code.rindex(")")])["out_dir"])
-    folder = out_dir / "shop"
-    folder.mkdir(parents=True)
-    Image.new("RGB", (2, 1)).save(folder / "0001.png")
-    Image.frombytes("I;16", (2, 1), bytes([0, 0, 1, 0])).save(folder / "0001_objects.png")
-    render = {
-        "image": "0001.png",
-        "mask": None,
-        "object_mask": "0001_objects.png",
-        "camera": {},
-        "labels": {"chair": 1},
-        "objects": [{"id": 1, "name": "chair", "label": "chair", "parent_id": None}],
-    }
-    (folder / "0001.json").write_text(json.dumps(render))
-    info = {
-        "image_path": str(folder / "0001.png"),
-        "mask_path": None,
-        "object_mask_path": str(folder / "0001_objects.png"),
-        "metadata_path": str(folder / "0001.json"),
-        "number": 1,
-        "project": "shop",
-        "format": "PNG",
-        "engine": "CYCLES",
-        "resolution_px": [2, 1],
-    }
-    return ok(info)(request)
-
-
 def test_render_camera_saves_into_a_dataset_and_keeps_no_second_copy(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         server = server_for(fake.port, tmp_path)
         call(server, "render_camera", dataset="chairs")
         failed, data = call(server, "render_camera", dataset="chairs")
@@ -198,7 +175,7 @@ def test_render_camera_saves_into_a_dataset_and_keeps_no_second_copy(tmp_path: P
 
 
 def test_render_camera_adds_the_label_mask(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         failed, data = call(server_for(fake.port, tmp_path), "render_camera")
     assert not failed
     folder = tmp_path / "out" / "shop"
@@ -217,7 +194,7 @@ def layout_server(port: int, tmp_path: Path, body: str) -> FastMCP:
 
 def test_render_camera_uses_the_layout_script_of_the_settings(tmp_path: Path) -> None:
     body = "def save(render, out):\n    (out / render.name).touch()\n"
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         failed, _ = call(
             layout_server(fake.port, tmp_path, body), "render_camera", dataset="chairs"
         )
@@ -228,7 +205,7 @@ def test_render_camera_uses_the_layout_script_of_the_settings(tmp_path: Path) ->
 
 def test_render_camera_keeps_the_render_when_the_layout_fails(tmp_path: Path) -> None:
     body = "def save(render, out):\n    render.lables\n"
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         server = layout_server(fake.port, tmp_path, body)
         failed, message = call_text(server, "render_camera", dataset="chairs")
     assert failed
@@ -241,25 +218,29 @@ def test_render_camera_keeps_the_render_when_the_layout_fails(tmp_path: Path) ->
 @pytest.mark.parametrize(
     ("dataset", "body"), [("../chairs", "def save(r, o): ..."), ("chairs", "def save(")]
 )
-def test_render_camera_checks_the_dataset_before_calling_blender(
+def test_render_camera_checks_the_dataset_before_rendering(
     tmp_path: Path, dataset: str, body: str
 ) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         failed, _ = call(layout_server(fake.port, tmp_path, body), "render_camera", dataset=dataset)
     assert failed
-    assert fake.requests == []
+    assert all(asks_for_the_project(request) for request in fake.requests)
     assert not (tmp_path / "out").exists()
 
 
 def test_a_render_that_fails_in_blender_leaves_no_staging_folder(tmp_path: Path) -> None:
-    with FakeBlender(error("no camera")) as fake:
+    def fails(request: dict[str, Any]) -> list[bytes]:
+        known = asks_for_the_project(request)
+        return renders_a_chair(request) if known else error("no camera")(request)
+
+    with FakeBlender(fails) as fake:
         failed, _ = call(server_for(fake.port, tmp_path), "render_camera", dataset="chairs")
     assert failed
     assert list((tmp_path / "out").iterdir()) == []
 
 
 def test_render_camera_passes_the_switches_and_adds_the_visible_boxes(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         server = server_for(fake.port, tmp_path)
         failed, data = call(server, "render_camera", depth=True, normals=True, boxes=True)
     assert not failed
@@ -278,7 +259,7 @@ def test_without_masks_or_boxes_blender_renders_no_object_mask(tmp_path: Path) -
 
 
 def test_boxes_without_masks_leave_no_mask_behind(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         server = server_for(fake.port, tmp_path)
         failed, data = call(server, "render_camera", masks=False, boxes=True)
     assert not failed
@@ -292,7 +273,7 @@ def test_boxes_without_masks_leave_no_mask_behind(tmp_path: Path) -> None:
 
 
 def test_boxes_without_masks_reach_a_dataset(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         server = server_for(fake.port, tmp_path)
         _, data = call(server, "render_camera", dataset="chairs", masks=False, boxes=True)
     assert data["labels"] == ["chair"]
@@ -304,7 +285,112 @@ def test_boxes_without_masks_reach_a_dataset(tmp_path: Path) -> None:
 
 
 def test_boxes_reach_a_dataset(tmp_path: Path) -> None:
-    with FakeBlender(renders_into_its_out_dir) as fake:
+    with FakeBlender(renders_a_chair) as fake:
         call(server_for(fake.port, tmp_path), "render_camera", dataset="chairs", boxes=True)
     row = json.loads((tmp_path / "out" / "shop" / "chairs" / "metadata.jsonl").read_text())
     assert row["objects"][0]["box_px"] == [1, 0, 2, 1]
+
+
+def rendered(fake: FakeBlender) -> dict[str, Any]:
+    (request,) = (r for r in fake.requests if not asks_for_the_project(r))
+    return arguments(request)
+
+
+def test_a_layout_decides_what_is_rendered_and_saved(tmp_path: Path) -> None:
+    with FakeBlender(renders_a_chair) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, data = call(server, "render_camera", dataset="chairs", layout="yolo_detect")
+    assert not failed
+    sent = rendered(fake)
+    assert sent["object_mask"] is True
+    assert (sent["depth"], sent["normals"], sent["boxes"]) == (False, False, False)
+    target = tmp_path / "out" / "shop" / "chairs"
+    assert data == {
+        "project": "shop",
+        "dataset": "chairs",
+        "dataset_path": str(target),
+        "number": 1,
+        "name": "shop_chairs_img_1",
+        "labels": ["chair"],
+        "layout": "yolo_detect",
+        "split": "train",
+        "engine": "CYCLES",
+        "resolution_px": [2, 1],
+    }
+    assert sorted(p.relative_to(target).as_posix() for p in target.rglob("*.*")) == [
+        "data.yaml",
+        "images/train/shop_chairs_img_1.jpg",
+        "labels/train/shop_chairs_img_1.txt",
+    ]
+
+
+def test_a_dataset_keeps_its_layout_and_takes_a_split_by_hand(tmp_path: Path) -> None:
+    with FakeBlender(renders_a_chair) as fake:
+        server = server_for(fake.port, tmp_path)
+        call(server, "render_camera", dataset="chairs", layout="yolo_detect")
+        _, data = call(server, "render_camera", dataset="chairs", split="val")
+    assert (data["layout"], data["split"], data["number"]) == ("yolo_detect", "val", 2)
+
+
+def test_the_layout_of_the_settings_is_used_for_new_datasets(tmp_path: Path) -> None:
+    with FakeBlender(renders_a_chair) as fake:
+        client = BlenderClient("127.0.0.1", fake.port, 1.0)
+        server = create_server(Settings(layout="hf_flat"), client)
+        _, data = call(server, "render_camera", dataset="chairs")
+    assert data["layout"] == "hf_flat"
+    assert "split" not in data
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"layout": "hf_flat"}, "uses the layout yolo_detect"),
+        ({"split": "test"}, "unknown split 'test'; train, val"),
+        ({"format": "png", "masks": False, "depth": True}, "leave out format, masks, depth"),
+        ({"quality": 80, "normals": True, "boxes": True}, "leave out quality, normals, boxes"),
+    ],
+)
+def test_what_does_not_fit_the_dataset_fails_before_rendering(
+    tmp_path: Path, args: dict[str, Any], message: str
+) -> None:
+    with FakeBlender(renders_a_chair) as fake:
+        server = server_for(fake.port, tmp_path)
+        call(server, "render_camera", dataset="chairs", layout="yolo_detect")
+        failed, text = call_text(server, "render_camera", dataset="chairs", **args)
+    assert failed
+    assert message in text
+    assert rendered(fake)
+
+
+@pytest.mark.parametrize("args", [{"layout": "hf_flat"}, {"split": "val"}])
+def test_layout_and_split_need_a_dataset(tmp_path: Path, args: dict[str, Any]) -> None:
+    with FakeBlender(renders_a_chair) as fake:
+        failed, text = call_text(server_for(fake.port, tmp_path), "render_camera", **args)
+    assert failed
+    assert "need a dataset" in text
+    assert fake.requests == []
+
+
+def test_a_layout_that_needs_objects_warns_about_a_scene_without_labels(tmp_path: Path) -> None:
+    with FakeBlender(lambda request: renders_a_chair(request, label=None)) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, data = call(server, "render_camera", dataset="chairs", layout="hf_flat")
+        _, plain = call(server, "render_camera", dataset="plain")
+    assert not failed
+    assert "no object in the scene has a label" in data["warning"]
+    assert "warning" not in plain
+
+
+def test_a_project_opened_while_rendering_gets_no_image(tmp_path: Path) -> None:
+    def another(request: dict[str, Any]) -> list[bytes]:
+        if asks_for_the_project(request):
+            return ok({"name": None, "path": None, "object_count": 0})(request)
+        return renders_a_chair(request)
+
+    with FakeBlender(another) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, text = call_text(server, "render_camera", dataset="chairs")
+    assert failed
+    assert "from untitled to shop" in text
+    (staging,) = (tmp_path / "out").iterdir()
+    assert str(staging) in text
