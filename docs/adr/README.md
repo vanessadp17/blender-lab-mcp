@@ -72,5 +72,9 @@ Status is Accepted, Superseded by NNNN, or Deprecated. Implemented is No, Partia
 | [0066](0066-patch-releases-by-choice.md) | Patch releases by choice | Accepted | Yes | [41fc217](https://github.com/vanessadp17/syren/commit/41fc2174b903aa2ca25529ffad1d7a284843fc64) |
 | [0067](0067-a-pause-between-the-steps-of-setup.md) | A pause between the steps of setup | Accepted | No | none |
 | [0068](0068-what-syren-doctor-checks.md) | What syren doctor checks | Accepted | Yes | [494e69c](https://github.com/vanessadp17/syren/commit/494e69c5f162bc39fc49544792468de642658e04), [c512665](https://github.com/vanessadp17/syren/commit/c512665df443bcbf74ce62cc400411945a4168c5) |
+| [0069](0069-an-add-on-of-our-own.md) | An add-on of our own | Accepted | No | none |
+| [0070](0070-a-server-and-a-client-for-programs.md) | A server and a client for programs | Accepted | No | none |
 | [0071](0071-syren-mcp-serve.md) | syren mcp serve | Accepted | Yes | [d744ae3](https://github.com/vanessadp17/syren/commit/d744ae3b60a281dce54931e591fa842a12e85328), [dc610a6](https://github.com/vanessadp17/syren/commit/dc610a65661f96dcd9656ad786fdb09e0e51d9ee) |
 | [0072](0072-instructions-for-each-system.md) | Instructions for each system | Accepted | No | none |
+| [0073](0073-what-the-add-on-shows-and-blocks.md) | What the add-on shows and blocks | Accepted | No | none |
+| [0074](0074-the-frame-ring-as-a-module.md) | The frame ring as a module | Accepted | No | none |
