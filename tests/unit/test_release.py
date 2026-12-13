@@ -9,6 +9,7 @@ from scripts.release import (
     check_release,
     entries_since,
     last_tag,
+    main,
     next_version,
     prepend_changelog,
     render_section,
@@ -52,6 +53,23 @@ def test_release_and_adr_marker_commits_do_not_drive_bumps() -> None:
 
 def test_next_version_can_force_major() -> None:
     assert next_version("0.4.2", [entry("fix: x")], force_major=True) == "1.0.0"
+
+
+def test_next_version_can_force_patch() -> None:
+    assert next_version("0.5.0", [entry("feat(cli): add setup")], force_patch=True) == "0.5.1"
+
+
+def test_prepare_takes_the_patch_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.5.0"\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("scripts.release.last_tag", lambda: "v0.5.0")
+    monkeypatch.setattr("scripts.release.entries_since", lambda _tag: [entry("feat: add setup")])
+    monkeypatch.setattr("scripts.release.repo_url", lambda: REPO)
+
+    assert main(["prepare", "--dry-run", "--patch"]) == 0
+    assert capsys.readouterr().out.startswith("chore(release): v0.5.1\n")
 
 
 def test_section_groups_entries_with_linked_hashes() -> None:

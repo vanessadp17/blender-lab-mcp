@@ -46,12 +46,16 @@ def _version(text: str) -> tuple[int, int, int]:
     return major, minor, patch
 
 
-def next_version(current: str, entries: list[Entry], *, force_major: bool = False) -> str:
+def next_version(
+    current: str, entries: list[Entry], *, force_major: bool = False, force_patch: bool = False
+) -> str:
     if not entries:
         raise ValueError("nothing to release")
     major, minor, patch = _version(current)
     if force_major:
         return f"{major + 1}.0.0"
+    if force_patch:
+        return f"{major}.{minor}.{patch + 1}"
     parsed = [m for e in entries if not _skipped(e.subject) and (m := _parse(e.subject))]
     if any(m["bang"] for m in parsed):
         return f"{major + 1}.0.0" if major > 0 else f"{major}.{minor + 1}.0"
@@ -134,11 +138,11 @@ def entries_since(tag: str | None) -> list[Entry]:
     return [Entry(*line.split("\x1f", 1)) for line in log.splitlines() if line]
 
 
-def prepare(*, dry_run: bool, force_major: bool) -> int:
+def prepare(*, dry_run: bool, force_major: bool, force_patch: bool) -> int:
     tag = last_tag()
     current = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
     entries = entries_since(tag)
-    version = next_version(current, entries, force_major=force_major)
+    version = next_version(current, entries, force_major=force_major, force_patch=force_patch)
     section = render_section(version, date.today().isoformat(), entries, repo_url())
     if not dry_run:
         PYPROJECT.write_text(bump_pyproject(PYPROJECT.read_text(), version))
@@ -170,13 +174,15 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     prep = sub.add_parser("prepare")
     prep.add_argument("--dry-run", action="store_true")
-    prep.add_argument("--major", action="store_true")
+    bump = prep.add_mutually_exclusive_group()
+    bump.add_argument("--major", action="store_true")
+    bump.add_argument("--patch", action="store_true")
     chk = sub.add_parser("check")
     chk.add_argument("--title", required=True)
     chk.add_argument("--verify-git", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "prepare":
-        return prepare(dry_run=args.dry_run, force_major=args.major)
+        return prepare(dry_run=args.dry_run, force_major=args.major, force_patch=args.patch)
     return check(args.title, verify_git=args.verify_git)
 
 

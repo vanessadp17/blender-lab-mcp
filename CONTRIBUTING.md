@@ -80,7 +80,7 @@ A pull request into `dev` has an Angular title and a body with one short bullet 
 
 Every pull request from `dev` to `main` is a release.
 
-1. On `dev`: `uv run python -m scripts.release prepare` computes the next MAJOR.MINOR.PATCH from the commits since the last tag, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md`, and prints the pull request title and body. Use `--dry-run` to preview and `--major` to force a major bump.
+1. On `dev`: `uv run python -m scripts.release prepare` computes the next MAJOR.MINOR.PATCH from the commits since the last tag, updates `pyproject.toml`, `uv.lock` and `CHANGELOG.md`, and prints the pull request title and body. Use `--dry-run` to preview `--major` to force a major bump, and `--patch` to force a patch when the release only finishes something the last one should have included.
 2. Commit the result directly to `dev` as `chore(release): vX.Y.Z`.
 3. Open the pull request from `dev` to `main` with that title and the printed changelog as the body.
 4. CI runs the full suite. Merge with a merge commit. The release workflow builds the package, tests it once installed, tags `vX.Y.Z` and publishes the GitHub release.
