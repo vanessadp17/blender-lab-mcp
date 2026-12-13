@@ -1,6 +1,6 @@
 # Project status
 
-Last updated 2026-12-08, at v0.3.0. Planned work lives in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2); this page summarises and links them. How to pick up work is in [CONTRIBUTING](../CONTRIBUTING.md#picking-up-work).
+Last updated 2026-12-13, at v0.5.1. Planned work lives in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2); this page summarises and links them. How to pick up work is in [CONTRIBUTING](../CONTRIBUTING.md#picking-up-work).
 
 Goal: an AI builds true-scale scenes in Blender and renders them through virtual cameras modelled on real phones, with pose and lens data saved beside every image, so the output can become a labelled dataset.
 
@@ -35,7 +35,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 ## Done
 
-**Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates). `main` is at v0.3.0; `dev` has only documentation and CI changes since.
+**Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates), v0.4.0 (scene inspection and editing, projects, masks, datasets), v0.5.0 (the syren name, licence, PyPI), v0.5.1 (`syren setup`). `main` is at v0.5.1. Not released yet, on `dev`: `syren doctor`, the Syren bookmark, the `masks` switch and the layout file engine.
 
 **Project foundation (ADRs 0001 to 0019)**
 - uv environment on Python 3.13, unit tests on 3.11 to 3.14, ruff, basedpyright, four pytest tiers (unit, bpy, integration, live), pre-commit and pre-push hooks.
@@ -43,6 +43,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 - Repository checks: `scripts.check_conventions`, `scripts.check_text`, `scripts.release`.
 - Reusable CI workflows, Dependabot through dev, branch rulesets for dev and main.
 - The Blender Lab add-on 1.0.3 is in the package with its checksum, and `syren setup` installs it (ADRs 0016, 0052, 0065).
+- `syren setup` also offers a Syren bookmark to the projects folder in Blender's file window (ADR 0054), and `syren doctor` checks the whole setup and prints a fix for each failure (ADR 0068).
 
 **Blender connection (ADR 0011):** socket client for the add-on, a snippet builder for self-contained blender-side modules, and the `ping`, `blender_status` and `execute_blender_code` tools.
 
@@ -64,7 +65,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Quality gates (ADRs 0028 to 0032):** merged coverage floor at 80 percent with diff coverage on pull requests into dev, extended ruff rules, lizard for length and duplication, strict typing for `src`.
 
-**Verification (2026-12-08, `dev`):** 339 unit and bpy tests pass. The 10 integration tests were skipped in that run because no Blender binary was on the path; they last passed against a local Blender 5.3 before v0.3.0.
+**Verification (2026-12-13, `dev`):** 979 unit and bpy tests pass, and all 27 integration tests pass against a local Blender 5.3.
 
 ## Priorities
 
@@ -85,15 +86,15 @@ Focus order:
 | Feature | Priority | Issue | ADRs | Status |
 |---|---|---|---|---|
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/syren/issues/18) | 0033 | Done |
-| Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/syren/issues/26) | 0034 | In review |
+| Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/syren/issues/26) | 0034 | Done |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/syren/issues/32) | 0024, 0026, 0044 to 0049 | Done |
 | Dataset layouts as files: [#144](https://github.com/vanessadp17/syren/issues/144), [#145](https://github.com/vanessadp17/syren/issues/145), [#146](https://github.com/vanessadp17/syren/issues/146) | P1 | [#143](https://github.com/vanessadp17/syren/issues/143) | 0056 to 0058 | In progress |
-| Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/syren/issues/45) | 0020 to 0024 | Not started |
+| Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/syren/issues/45) | 0020 to 0024 | Done |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/syren/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/syren/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/syren/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/syren/issues/76) | 0011 to 0013 | Not started |
-| Packaging: PyPI, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/syren/issues/88) | 0009, 0016, 0051, 0052, 0064, 0065, 0068 | On PyPI, with `syren setup` and `syren doctor` |
+| Packaging: PyPI, `syren setup`, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/syren/issues/88) | 0009, 0016, 0051, 0052, 0054, 0064, 0065, 0068 | Done |
 | COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
 | Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/syren/issues/149) | 0059 | Can start now |
 | Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
