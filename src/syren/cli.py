@@ -56,14 +56,22 @@ def setup_computer(
         bool | None,
         typer.Option("--register/--no-register", help="Add syren to Claude Code, or do not."),
     ] = None,
+    bookmark: Annotated[
+        bool | None,
+        typer.Option(
+            "--bookmark/--no-bookmark",
+            help="Add the projects folder to Blender's file window, or do not.",
+        ),
+    ] = None,
 ) -> None:
     """Connect syren to Blender and to your AI client. Safe to run again."""
     steps = Steps.for_terminal()
     steps.start("Syren setup")
     serve = setup.serve_command()
     try:
-        left = _set_up_blender(steps, yes=yes)
+        state, left = _set_up_blender(steps, yes=yes)
         _set_up_folders(steps, {"projects_dir": projects_dir, "out_dir": out_dir})
+        _set_up_bookmark(steps, state.config_dir, wanted=bookmark)
     except (ValueError, OSError) as exc:
         steps.failed("Setup stopped", str(exc))
         raise typer.Exit(1) from exc
@@ -88,7 +96,7 @@ def _summary(left: list[str]) -> str:
     return f"Almost ready. {start}: {', '.join(left)}"
 
 
-def _set_up_blender(steps: Steps, *, yes: bool) -> list[str]:
+def _set_up_blender(steps: Steps, *, yes: bool) -> tuple[setup.AddOnState, list[str]]:
     with steps.working("Looking for Blender"):
         blender = setup.find_blender(Settings().blender_bin)
         version = setup.blender_version(blender)
@@ -111,7 +119,7 @@ def _set_up_blender(steps: Steps, *, yes: bool) -> list[str]:
     if not state.online_access:
         _explain_online_access(steps)
         left.append("turn on online access")
-    return left
+    return state, left
 
 
 def _explain_online_access(steps: Steps) -> None:
@@ -152,6 +160,28 @@ def _folder_lines() -> list[str]:
 def _short(path: Path) -> str:
     home = Path.home()
     return str(Path("~") / path.relative_to(home)) if path.is_relative_to(home) else str(path)
+
+
+def _set_up_bookmark(steps: Steps, config_dir: Path, *, wanted: bool | None) -> None:
+    folder = Settings().projects_dir
+    if wanted is False:
+        return
+    if not setup.is_bookmarked(config_dir, folder):
+        if wanted is None and not (
+            steps.interactive
+            and steps.consent(
+                "Add a Syren bookmark to Blender's file window?",
+                "It opens your projects folder",
+                "Close Blender first",
+            )
+        ):
+            return
+        try:
+            setup.add_bookmark(config_dir, folder)
+        except OSError as exc:
+            steps.todo("The bookmark was not added", str(exc))
+            return
+    steps.done("Syren bookmark", f"{_short(folder)} is in Blender's file window")
 
 
 def _set_up_claude_code(steps: Steps, serve: list[str], *, register: bool | None) -> bool:

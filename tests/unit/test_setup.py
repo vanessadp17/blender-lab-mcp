@@ -72,7 +72,12 @@ class FakeRun:
 
     def __init__(self, version: str = "5.3.0") -> None:
         self.version = version
-        self.state: dict[str, Any] = {"version": None, "enabled": False, "online_access": True}
+        self.state: dict[str, Any] = {
+            "version": None,
+            "enabled": False,
+            "online_access": True,
+            "config_dir": "config",
+        }
         self.after_install: dict[str, Any] = {"version": ZIP_VERSION, "enabled": True}
         self.calls: list[list[str]] = []
 
@@ -149,7 +154,9 @@ def test_a_blender_that_cannot_be_used_says_how_to_choose_another(
 
 def test_the_state_is_found_between_the_other_output(blender: FakeRun) -> None:
     state = setup.read_state(BLENDER)
-    assert state == setup.AddOnState(version=None, enabled=False, online_access=True)
+    assert state == setup.AddOnState(
+        version=None, enabled=False, online_access=True, config_dir=Path("config")
+    )
     assert not state.ready
 
 
@@ -247,3 +254,53 @@ def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> Non
     )
     with pytest.raises(ValueError, match="no access"):
         setup.register_claude_code(Path("claude"), ["syren", "serve"])
+
+
+@pytest.fixture
+def bookmarks(tmp_path: Path) -> Path:
+    path = tmp_path / "config" / "bookmarks.txt"
+    path.parent.mkdir()
+    return path
+
+
+def test_the_first_bookmark_makes_its_file_and_folder(tmp_path: Path) -> None:
+    config_dir, folder = tmp_path / "new" / "config", tmp_path / "Scenes"
+    assert not setup.is_bookmarked(config_dir, folder)
+    setup.add_bookmark(config_dir, folder)
+    assert setup.is_bookmarked(config_dir, folder)
+    assert folder.is_dir()
+    text = (config_dir / "bookmarks.txt").read_text(encoding="utf-8")
+    assert text == f"[Bookmarks]\n!Syren\n{folder}\n"
+
+
+def test_other_bookmarks_and_recent_folders_are_kept(bookmarks: Path, tmp_path: Path) -> None:
+    kept = "[Bookmarks]\n!Own\n/a/Syren/\n/b/Caf\U000000e9\n"
+    recent = "[Recent]\n/c/Syren\n"
+    bookmarks.write_text(kept + recent, encoding="utf-8")
+    setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text(encoding="utf-8") == f"{kept}!Syren\n{tmp_path}\n{recent}"
+
+
+# Blender leaves out a name that is the same as the folder name, and adds a separator
+@pytest.mark.parametrize("old", ["!Syren\n/old/Scenes\n", "/old/Syren/\n", "/old/Syren"])
+def test_a_changed_folder_replaces_our_bookmark(bookmarks: Path, tmp_path: Path, old: str) -> None:
+    bookmarks.write_text(f"[Bookmarks]\n{old}")
+    assert not setup.is_bookmarked(bookmarks.parent, tmp_path)
+    for _ in range(2):
+        setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text() == f"[Bookmarks]\n!Syren\n{tmp_path}\n"
+
+
+def test_our_bookmark_is_recognised_after_blender_saved_it(bookmarks: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "Syren"
+    bookmarks.write_text(f"[Bookmarks]\n{folder}{os.sep}\n[Recent]\n")
+    assert setup.is_bookmarked(bookmarks.parent, folder)
+
+
+def test_a_folder_the_user_bookmarked_is_not_added_twice(bookmarks: Path, tmp_path: Path) -> None:
+    own = f"[Bookmarks]\n!Mine\n{tmp_path}\n"
+    bookmarks.write_text(own + "!Syren\n/old\n")
+    assert not setup.is_bookmarked(bookmarks.parent, tmp_path)
+    setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text() == own
+    assert setup.is_bookmarked(bookmarks.parent, tmp_path)

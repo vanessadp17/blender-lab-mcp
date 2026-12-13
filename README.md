@@ -20,7 +20,7 @@ Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.1
 
     syren setup
 
-It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
+It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, offers a bookmark to your projects in Blender's file window, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
 
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
@@ -28,7 +28,7 @@ When something does not work, `syren doctor` checks Blender, the add-on and the 
 
 If Blender is not found, say where it is with `syren config set blender_bin <path>`. In a script, where nothing can be asked, use flags:
 
-    syren setup --yes --register --projects-dir D:/Scenes --out-dir D:/Renders
+    syren setup --yes --register --bookmark --projects-dir D:/Scenes --out-dir D:/Renders
 
 The commands below start with `uv run` because they are for a checkout. Leave it out when syren is installed.
 

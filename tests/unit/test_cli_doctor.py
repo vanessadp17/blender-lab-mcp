@@ -9,7 +9,9 @@ from syren.cli import app
 from syren.setup import AddOnState
 from tests.unit.fake_blender import FakeBlender, error, ok
 
-READY = AddOnState(version=setup.ADD_ON_VERSION, enabled=True, online_access=True)
+READY = AddOnState(
+    version=setup.ADD_ON_VERSION, enabled=True, online_access=True, config_dir=Path("config")
+)
 
 
 def raising(message: str) -> Callable[..., None]:
