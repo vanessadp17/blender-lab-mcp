@@ -340,6 +340,12 @@ def add_label_mask(metadata: Path) -> Path | None:
     return path
 
 
+def remove_object_mask(metadata: Path) -> None:
+    render = json.loads(metadata.read_bytes())
+    _write_json(metadata, render | {"object_mask": None})
+    metadata.with_name(render["object_mask"]).unlink()
+
+
 def add_visible_boxes(metadata: Path) -> None:
     render = json.loads(metadata.read_bytes())
     if render["object_mask"] is None:

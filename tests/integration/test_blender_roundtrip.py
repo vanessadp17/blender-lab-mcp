@@ -267,6 +267,12 @@ def test_masks_match_the_labels_of_a_box_and_a_cylinder(
             assert image.size == (80, 60)
             row = [image.getpixel((x, 30)) for x in (2, 30, 50, 77)]
         assert row == [0, 1, 2, 0]
+    failed, bare = call(server, "render_camera", samples=1, masks=False, boxes=True)
+    assert not failed
+    assert (bare["mask_path"], bare["object_mask_path"]) == (None, None)
+    files = Path(bare["metadata_path"]).parent.glob("0002*")
+    assert sorted(p.name for p in files) == ["0002.json", "0002.png"]
+    assert all(o["box_px"] for o in json.loads(Path(bare["metadata_path"]).read_text())["objects"])
 
 
 def test_depth_normals_and_boxes_match_a_crate_of_known_size(

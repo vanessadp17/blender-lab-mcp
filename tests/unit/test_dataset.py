@@ -16,6 +16,7 @@ from syren.dataset import (
     default_layout,
     export,
     load_layout,
+    remove_object_mask,
     try_layout,
 )
 
@@ -377,6 +378,15 @@ def test_a_render_without_masks_has_no_boxes_to_add(shop: Path) -> None:
     path = add_plain(shop, 1, object_mask=None, objects=[])
     add_visible_boxes(path)
     assert json.loads(path.read_text())["objects"] == []
+
+
+def test_removing_the_object_mask_keeps_the_boxes_read_from_it(shop: Path) -> None:
+    path = add_masked(shop, 1)
+    add_visible_boxes(path)
+    boxed = json.loads(path.read_text())
+    remove_object_mask(path)
+    assert json.loads(path.read_text()) == boxed | {"object_mask": None}
+    assert not (shop / "0001_objects.png").exists()
 
 
 def visible(path: Path) -> tuple[list[str] | None, list[str] | None]:

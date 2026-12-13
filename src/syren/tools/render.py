@@ -10,7 +10,14 @@ from mcp.server.fastmcp import FastMCP
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
-from syren.dataset import Layout, add_label_mask, add_render, add_visible_boxes, load_layout
+from syren.dataset import (
+    Layout,
+    add_label_mask,
+    add_render,
+    add_visible_boxes,
+    load_layout,
+    remove_object_mask,
+)
 from syren.formats import FORMATS, ImageFormat, format_settings
 from syren.projects import check_name
 from syren.tools import Px
@@ -20,7 +27,7 @@ render_camera renders through a camera and saves the image under out/<project>/ 
 file with a json of the camera pose, optics and aim beside it. Pick the image format, the engine
 and the device; cycles on the cpu is the default. When objects have labels it also saves two masks,
 NNNN_mask.png with the label of each pixel and NNNN_objects.png with the object, and the json maps
-their ids to names.
+their ids to names. Pass masks=False to leave them out, such as while you check framing and light.
 
 To build a training dataset, label the objects first, then pass the same dataset name to every
 render_camera call that belongs in it. Leave dataset out while you check framing and light, so
@@ -77,6 +84,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         device: Literal["cpu", "gpu"] = "cpu",
         quality: int | None = None,
         dataset: str | None = None,
+        masks: bool = True,
         depth: bool = False,
         normals: bool = False,
         boxes: bool = False,
@@ -91,7 +99,8 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         When the scene has labelled objects, two masks of the same size are saved beside the image:
         mask_path is 8-bit grey with the label id of each pixel, object_mask_path is 16-bit grey
         with the object id, and 0 is background in both. The json holds labels as {label: id} and
-        objects with their id, name, label and parent_id. Both paths are null without labels.
+        objects with their id, name, label and parent_id. Both paths are null without labels
+        or with masks=False, and masks cannot be added later without rendering again.
 
         depth saves depth_path, 16-bit grey: the pixel value times depth_unit_mm in the json is
         the distance along the viewing direction, and 0 is no surface or farther than 32.77 m.
@@ -99,13 +108,15 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         the camera, stored as (n + 1) / 2. boxes adds two boxes to each labelled object in the
         json as [left, top, right, bottom] in pixels: box_px around the pixels you can see, null
         when there are none, and full_box_px around the whole object, also where it is hidden or
-        outside the image. depth and normals work without labels. Each adds one quick render.
+        outside the image. depth and normals work without labels and add one quick render each. The
+        masks share one, which boxes need too: with masks=False they still cost it, but no mask
+        is kept.
 
         With dataset, the image is added to out/<project>/<dataset>/ instead and no numbered files
         are written. The user's layout script decides the files there. Without one the image is
         images/<name>.png or .jpg under dataset_path, with its masks in masks/ and object_masks/,
         depth/ and normals/ if asked for, and a row in metadata.jsonl. labels lists what is
-        visible, or is null without labels.
+        visible, or is null without labels or when both masks and boxes are off.
         """
         options = format_settings(format, {"quality": quality})
         spec = FORMATS[format]
@@ -122,6 +133,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
                 engine=ENGINES[engine],
                 samples=samples,
                 device=device.upper(),
+                object_mask=masks or boxes,
                 depth=depth,
                 normals=normals,
                 boxes=boxes,
@@ -132,10 +144,14 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
                 if info.get(key) is not None:
                     _check_written(Path(info[key]))
             metadata = Path(info["metadata_path"])
-            if info.get("object_mask_path") is not None:
+            has_mask = info.get("object_mask_path") is not None
+            if has_mask and masks:
                 info["mask_path"] = str(add_label_mask(metadata))
             if boxes:
                 add_visible_boxes(metadata)
+            if has_mask and not masks:
+                remove_object_mask(metadata)
+                info["object_mask_path"] = None
             return info
 
         if dataset is None:
