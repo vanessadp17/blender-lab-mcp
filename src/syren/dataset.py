@@ -306,14 +306,23 @@ def _read_plain(path: Path) -> PlainRender:
 def _visible(
     path: Path, plain: PlainRender
 ) -> tuple[list[str] | None, list[dict[str, Any]] | None]:
-    labels = objects = None
+    labels, objects = None, _visible_objects(path, plain)
     if plain.mask is not None:
         ids = _ids(path.with_name(plain.mask))
         labels = [label for label, number in plain.labels.items() if number in ids]
+    elif objects is not None:
+        seen = {entry["label"] for entry in objects}
+        labels = [label for label in plain.labels if label in seen]
+    return labels, objects
+
+
+def _visible_objects(path: Path, plain: PlainRender) -> list[dict[str, Any]] | None:
     if plain.object_mask is not None:
         ids = _ids(path.with_name(plain.object_mask))
-        objects = [entry for entry in plain.objects if entry["id"] in ids]
-    return labels, objects
+        return [entry for entry in plain.objects if entry["id"] in ids]
+    if plain.objects and all("box_px" in entry for entry in plain.objects):
+        return [entry for entry in plain.objects if entry["box_px"] is not None]
+    return None
 
 
 def add_label_mask(metadata: Path) -> Path | None:
