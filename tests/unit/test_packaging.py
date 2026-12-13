@@ -1,11 +1,12 @@
 import hashlib
+import tomllib
 from importlib.metadata import metadata
 from pathlib import Path
+from zipfile import ZipFile
 
-import syren
+from syren.setup import ADD_ON_DIR, ADD_ON_VERSION
 
 LICENSE = Path(__file__).parents[2] / "LICENSE"
-ADD_ON = Path(syren.__file__).parent / "vendor" / "blender-lab-mcp"
 
 
 def test_the_package_metadata_names_the_licence_in_the_repository() -> None:
@@ -16,6 +17,9 @@ def test_the_package_metadata_names_the_licence_in_the_repository() -> None:
 
 
 def test_the_package_has_the_unmodified_blender_add_on_and_its_notice() -> None:
-    checksum, name = (ADD_ON / "SHA256SUMS").read_text().split()
-    assert hashlib.sha256((ADD_ON / name).read_bytes()).hexdigest() == checksum
-    assert "GPL-3.0-or-later" in (ADD_ON / "README.md").read_text()
+    checksum, name = (ADD_ON_DIR / "SHA256SUMS").read_text().split()
+    assert hashlib.sha256((ADD_ON_DIR / name).read_bytes()).hexdigest() == checksum
+    assert "GPL-3.0-or-later" in (ADD_ON_DIR / "README.md").read_text()
+    with ZipFile(ADD_ON_DIR / name) as archive:
+        manifest = tomllib.loads(archive.read("blender_manifest.toml").decode())
+    assert manifest["version"] == ADD_ON_VERSION
