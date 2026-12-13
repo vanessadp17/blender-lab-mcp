@@ -79,3 +79,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0073](0073-what-the-add-on-shows-and-blocks.md) | What the add-on shows and blocks | Partly accepted | No | none |
 | [0074](0074-the-frame-ring-as-a-module.md) | The frame ring as a module | Partly accepted | No | none |
 | [0075](0075-a-lock-for-each-dataset.md) | A lock for each dataset | Accepted | No | none |
+| [0076](0076-rendering-shared-by-every-way-in.md) | Rendering shared by every way in | Accepted | No | none |

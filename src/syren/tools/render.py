@@ -1,25 +1,13 @@
-import shutil
-from collections.abc import Callable
-from contextlib import suppress
-from pathlib import Path
-from tempfile import mkdtemp
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
 from syren.bridge.client import BlenderClient
-from syren.bridge.snippets import build_call
 from syren.config import Settings
-from syren.dataset import (
-    Layout,
-    add_label_mask,
-    add_render,
-    add_visible_boxes,
-    load_layout,
-    remove_object_mask,
-)
-from syren.formats import FORMATS, ImageFormat, format_settings
+from syren.dataset import load_layout
+from syren.formats import ImageFormat
 from syren.projects import check_name
+from syren.rendering import BOXES, MASKS, RenderOptions, render_image, render_into_dataset
 from syren.tools import Px
 
 INSTRUCTIONS = """\
@@ -36,42 +24,6 @@ test renders stay out of it.
 depth, normals and boxes add more ground truth to a render: the distance of each pixel, the
 direction of each surface, and where each labelled object is in the image. Ask for them when the
 user wants them, and then for every image of that dataset."""
-
-ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
-
-
-def _check_written(image: Path) -> None:
-    if not image.is_file() or image.stat().st_size == 0:
-        raise ValueError(f"blender reported {image} but it is missing or empty")
-
-
-def _render_into_dataset(
-    render: Callable[[Path], dict[str, Any]], out_dir: Path, dataset: str, save: Layout
-) -> dict[str, Any]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    staging = Path(mkdtemp(prefix="staging-", dir=out_dir))
-    try:
-        info = render(staging)
-    except Exception:
-        # blender may still be writing after a timeout, so only an unused folder goes
-        with suppress(OSError):
-            staging.rmdir()
-        raise
-    target = out_dir / info["project"] / dataset
-    try:
-        added = add_render(Path(info["metadata_path"]), target, save)
-    except Exception as exc:
-        raise ValueError(f"{exc}\nthe render was kept in {staging}") from exc
-    shutil.rmtree(staging, ignore_errors=True)
-    return {
-        "project": added.project,
-        "dataset": added.dataset,
-        "dataset_path": str(target),
-        "number": added.number,
-        "name": added.name,
-        "labels": None if added.labels is None else list(added.labels),
-        **{key: info[key] for key in ("format", "engine", "resolution_px")},
-    }
 
 
 def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
@@ -118,44 +70,25 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         depth/ and normals/ if asked for, and a row in metadata.jsonl. labels lists what is
         visible, or is null without labels or when both masks and boxes are off.
         """
-        options = format_settings(format, {"quality": quality})
-        spec = FORMATS[format]
-        extra = {} if camera_name is None else {"camera_name": camera_name}
-
-        def render(out_dir: Path) -> dict[str, Any]:
-            code = build_call(
-                "syren.blender_side.render",
-                "render_image",
-                out_dir=str(out_dir),
-                file_format=spec.blender_format,
-                extension=spec.extension,
-                settings=options,
-                engine=ENGINES[engine],
-                samples=samples,
-                device=device.upper(),
-                object_mask=masks or boxes,
-                depth=depth,
-                normals=normals,
-                boxes=boxes,
-                **extra,
-            )
-            info = client.execute(code, timeout=settings.render_timeout).result
-            for key in ("image_path", "object_mask_path", "depth_path", "normals_path"):
-                if info.get(key) is not None:
-                    _check_written(Path(info[key]))
-            metadata = Path(info["metadata_path"])
-            has_mask = info.get("object_mask_path") is not None
-            if has_mask and masks:
-                info["mask_path"] = str(add_label_mask(metadata))
-            if boxes:
-                add_visible_boxes(metadata)
-            if has_mask and not masks:
-                remove_object_mask(metadata)
-                info["object_mask_path"] = None
-            return info
-
+        needs = {
+            *(MASKS if masks else ()),
+            *(BOXES if boxes else ()),
+            *(("depth",) if depth else ()),
+            *(("normals",) if normals else ()),
+        }
+        options = RenderOptions(
+            camera_name=camera_name,
+            format=format,
+            quality=quality,
+            engine=engine,
+            samples=samples,
+            device=device,
+            needs=frozenset(needs),
+        )
         if dataset is None:
-            return render(settings.out_dir)
+            return render_image(client, settings.out_dir, options, settings.render_timeout)
         check_name("dataset", dataset)
         save = load_layout(settings.layout_script)
-        return _render_into_dataset(render, settings.out_dir, dataset, save)
+        return render_into_dataset(
+            client, settings.out_dir, dataset, save, options, settings.render_timeout
+        )
