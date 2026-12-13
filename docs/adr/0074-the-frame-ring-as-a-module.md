@@ -1,6 +1,6 @@
 # 0074. The frame ring as a module
 
-- Status: Accepted
+- Status: Partly accepted
 - Date: 2026-12-13
 - Implemented: No
 - Commits: none
@@ -21,6 +21,12 @@ It carries frames only. Commands stay on the private channel (0069), where they 
 - Two kinds of reader: those that get every frame and hold the run back, and those that only take the latest and never do.
 - A reader of the latest frame can tell that it was overwritten while it was read.
 - Several images in a slot, for masks, depth and normals, and a block for objects and labels.
+
+## Not confirmed yet
+
+Proposed, and to be confirmed before they are built:
+
+- The ring as a module of its own, and not a part of the server or the client.
 
 ## Consequences
 

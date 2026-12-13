@@ -1,6 +1,6 @@
 # 0070. A server and a client for programs
 
-- Status: Accepted
+- Status: Partly accepted
 - Date: 2026-12-13
 - Implemented: No
 - Commits: none
@@ -50,6 +50,16 @@ On the same machine `frames()` reads the ring in shared memory (0074), and elsew
 The server runs on granian, which is written in Rust, with the Starlette that the MCP library already brings. It is an optional extra, `syren[server]`, so a local install stays as it is. Our client asks for a large HTTP/2 window.
 
 The server listens on this computer unless told otherwise. Encryption, login and permissions are settled in an ADR of their own, and the server does not listen on a network before they exist.
+
+## Not confirmed yet
+
+Proposed, and to be confirmed before they are built:
+
+- Syren always runs beside Blender, and every other machine is a client.
+- The command name `syren host`, and its stop command.
+- The defaults in the table, and `auto` as a value of `http`.
+- Granian, and the server as the optional extra `syren[server]`.
+- `Client()` without an address for the Blender on the same machine.
 
 ## Consequences
 
