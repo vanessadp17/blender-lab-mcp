@@ -75,7 +75,7 @@ def computer(monkeypatch: pytest.MonkeyPatch) -> Computer:
     monkeypatch.setattr(setup, "register_claude_code", fake.register)
     monkeypatch.setattr(setup, "is_bookmarked", lambda _config, folder: folder == fake.bookmark)
     monkeypatch.setattr(setup, "add_bookmark", fake.add_bookmark)
-    monkeypatch.setattr(setup, "serve_command", lambda: ["syren", "serve"])
+    monkeypatch.setattr(setup, "serve_command", lambda: ["syren", "mcp", "serve"])
     monkeypatch.setattr(cli.shutil, "which", lambda _name: fake.claude)
     monkeypatch.delenv("SYREN_PROJECTS_DIR")
     monkeypatch.delenv("SYREN_OUT_DIR")
@@ -128,7 +128,7 @@ def test_without_a_flag_or_terminal_claude_code_is_not_changed(computer: Compute
     result = run()
     assert result.exit_code == 0
     assert computer.registered == 0
-    assert "claude mcp add --scope user syren -- syren serve" in result.stdout
+    assert "claude mcp add --scope user syren -- syren mcp serve" in result.stdout
     assert "Almost ready" in result.stdout
 
 
@@ -237,9 +237,9 @@ def test_without_claude_code_the_command_is_printed(
     assert result.stdout.splitlines()[-6:-1] == [
         "!       Connect your AI client",
         "        Claude Code:",
-        "          claude mcp add --scope user syren -- syren serve",
+        "          claude mcp add --scope user syren -- syren mcp serve",
         "        Other clients:",
-        '          command "syren", arguments ["serve"]',
+        '          command "syren", arguments ["mcp", "serve"]',
     ]
 
 

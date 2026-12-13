@@ -216,36 +216,76 @@ def test_an_installed_syren_is_registered_by_its_name(script_dirs: tuple[Path, P
     program(own, "syren")
     program(shared, "syren")
     program(shared, "uvx")
-    assert setup.serve_command() == ["syren", "serve"]
+    assert setup.serve_command() == ["syren", "mcp", "serve"]
 
 
 def test_a_temporary_syren_is_registered_through_uvx(script_dirs: tuple[Path, Path]) -> None:
     own, shared = script_dirs
     program(own, "syren")
     program(shared, "uvx")
-    assert setup.serve_command() == ["uvx", "syren", "serve"]
+    assert setup.serve_command() == ["uvx", "syren", "mcp", "serve"]
 
 
 def test_without_uvx_the_name_is_all_there_is(script_dirs: tuple[Path, Path]) -> None:
     program(script_dirs[0], "syren")
-    assert setup.serve_command() == ["syren", "serve"]
+    assert setup.serve_command() == ["syren", "mcp", "serve"]
 
 
-@pytest.mark.parametrize(
-    ("code", "error"), [(0, ""), (1, "MCP server syren already exists in user config")]
-)
-def test_claude_code_is_registered_once(
-    monkeypatch: pytest.MonkeyPatch, code: int, error: str
+SERVE = ["syren", "mcp", "serve"]
+ADD = ["claude", "mcp", "add", "--scope", "user", "syren", "--", *SERVE]
+GET = ["claude", "mcp", "get", "syren"]
+REMOVE = ["claude", "mcp", "remove", "--scope", "user", "syren"]
+
+
+class FakeClaude:
+    """Stands in for Claude Code, with the registration it already holds."""
+
+    def __init__(self, held: str | None) -> None:
+        self.held = held
+        self.calls: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_kwargs: object) -> CompletedProcess[str]:
+        self.calls.append(command)
+        if command == ADD and self.held is not None:
+            return CompletedProcess(
+                command, 1, "", "MCP server syren already exists in user config"
+            )
+        if command == REMOVE:
+            self.held = None
+        return CompletedProcess(command, 0, self.held or "", "")
+
+
+def registered(monkeypatch: pytest.MonkeyPatch, held: str | None) -> list[list[str]]:
+    claude = FakeClaude(held)
+    monkeypatch.setattr(setup.subprocess, "run", claude)
+    setup.register_claude_code(Path("claude"), SERVE)
+    return claude.calls
+
+
+def test_claude_code_is_registered(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert registered(monkeypatch, None) == [ADD]
+
+
+@pytest.mark.parametrize("arguments", ["mcp serve", "syren mcp serve", "run syren serve"])
+def test_any_other_registration_is_kept(monkeypatch: pytest.MonkeyPatch, arguments: str) -> None:
+    held = f"syren:\n  Command: syren\n  Args: {arguments}\n"
+    assert registered(monkeypatch, held) == [ADD, GET]
+
+
+@pytest.mark.parametrize("arguments", ["serve", "syren serve"])
+def test_a_registration_of_the_old_command_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, arguments: str
 ) -> None:
-    calls: list[list[str]] = []
+    held = f"syren:\n  Command: syren\n  Args: {arguments}\n"
+    assert registered(monkeypatch, held) == [ADD, GET, REMOVE, ADD]
 
-    def run(command: list[str], **_kwargs: object) -> CompletedProcess[str]:
-        calls.append(command)
-        return CompletedProcess(command, code, "", error)
 
-    monkeypatch.setattr(setup.subprocess, "run", run)
-    setup.register_claude_code(Path("claude"), ["syren", "serve"])
-    assert calls == [["claude", "mcp", "add", "--scope", "user", "syren", "--", "syren", "serve"]]
+def test_an_old_registration_with_settings_is_left_to_the_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held = "syren:\n  Args: serve\n  Environment:\n    SYREN_OUT_DIR=D:/x\n"
+    with pytest.raises(ValueError, match="syren mcp serve"):
+        registered(monkeypatch, held)
 
 
 def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,7 +293,7 @@ def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> Non
         setup.subprocess, "run", lambda command, **_: CompletedProcess(command, 1, "", "no access")
     )
     with pytest.raises(ValueError, match="no access"):
-        setup.register_claude_code(Path("claude"), ["syren", "serve"])
+        setup.register_claude_code(Path("claude"), SERVE)
 
 
 @pytest.fixture
