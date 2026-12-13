@@ -16,7 +16,16 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `new_project` | empty project in its own folder, asks before leaving the open scene |
 | `open_project` | project by name or any `.blend` by path, scripts in the file do not run |
 | `save_project` | save in place or under a new name, never over another project |
-| `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
+| `list_objects` | every object with its type, parent and label |
+| `get_object` | size in mm, world location and rotation, parent and label of one object |
+| `list_cameras` | every camera with its optics, pose, profile and aim |
+| `create_object` | box, cylinder, sphere or plane in mm, with `parent_name` and `label`, size read back |
+| `import_model` | obj, gltf or glb from `assets/models/` at true size, checked against `expected_size_mm` |
+| `move_object`, `rotate_object` | set the world location in mm or the world rotation in degrees |
+| `delete_object` | one object, or its children too with `with_children` |
+| `clear_scene` | remove every object and keep the scene settings |
+| `set_material` | a base colour, or a texture from `assets/textures/` with a real repeat size in mm |
+| `add_light` | point, area or sun light with real power, aimed at an object or point |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
 | `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `masks=False` leaves the masks out; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
 | `list_profiles` | built-in and custom device profiles with their lenses |
@@ -95,9 +104,9 @@ Focus order:
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/syren/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/syren/issues/76) | 0011 to 0013 | Not started |
 | Packaging: PyPI, `syren setup`, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/syren/issues/88) | 0009, 0016, 0051, 0052, 0054, 0064, 0065, 0068 | Done |
-| COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
+| COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Waits for [#149](https://github.com/vanessadp17/syren/issues/149) |
 | Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/syren/issues/149) | 0059 | Can start now |
-| Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
+| Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Can start now |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
