@@ -157,3 +157,22 @@ def test_a_normal_file_changed_by_a_tool_is_edited(
     assert not call(server, "move_object", name="Cube", location_mm=[1, 2, 3])[0]
     blender_client.execute(SAVE_FROM_THE_MENU)
     assert reopened_origin(server, path) == "edited"
+
+
+CODE = "import bpy\nresult = {'objects': len(bpy.data.objects)}  # no newline"
+
+
+@pytest.mark.parametrize(("changes_scene", "origin"), [(True, "edited"), (False, None)])
+def test_code_marks_a_file_when_it_says_it_changes_the_scene(
+    server: FastMCP,
+    blender_client: BlenderClient,
+    tmp_path: Path,
+    changes_scene: bool,
+    origin: str | None,
+) -> None:
+    path = office(blender_client, tmp_path)
+    failed, ran = call(server, "execute_blender_code", code=CODE, changes_scene=changes_scene)
+    assert not failed
+    assert ran["result"] == {"objects": 3}
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) == origin

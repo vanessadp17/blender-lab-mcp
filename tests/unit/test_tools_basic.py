@@ -35,17 +35,29 @@ def test_blender_status_unreachable_explains_how_to_fix(tmp_path: Path) -> None:
 
 def test_execute_blender_code_returns_result_and_output(tmp_path: Path) -> None:
     with FakeBlender(ok({"n": 3}, stdout="printed")) as fake:
-        failed, data = call(server_for(fake.port, tmp_path), "execute_blender_code", code="x")
+        failed, data = call(
+            server_for(fake.port, tmp_path), "execute_blender_code", code="x", changes_scene=False
+        )
     assert not failed
     assert data["result"] == {"n": 3}
     assert data["stdout"] == "printed"
     assert fake.requests[0]["strict_json"] is False
+    assert fake.requests[0]["code"] == "x"
 
 
 def test_execute_blender_code_surfaces_blender_errors(tmp_path: Path) -> None:
     with FakeBlender(error("Traceback: boom")) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "execute_blender_code", code="x", changes_scene=True
+        )
+    assert failed
+
+
+def test_execute_blender_code_must_say_whether_it_changes_the_scene(tmp_path: Path) -> None:
+    with FakeBlender(ok({})) as fake:
         failed, _ = call(server_for(fake.port, tmp_path), "execute_blender_code", code="x")
     assert failed
+    assert fake.requests == []
 
 
 def test_the_server_introduces_itself_as_syren(tmp_path: Path) -> None:

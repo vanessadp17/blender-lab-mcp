@@ -11,6 +11,7 @@ from tests.unit.fake_blender import FakeBlender, ok
 MARKED = f"\nmark_scene({__version__!r})\n"
 TABLE = {"name": "table"}
 CHANGING: list[tuple[str, dict[str, Any]]] = [
+    ("execute_blender_code", {"code": "\nresult = {}", "changes_scene": True}),
     ("create_object", {**TABLE, "size_mm": [1, 1, 1]}),
     ("import_model", {**TABLE, "path": "box_mm.obj", "file_unit": "mm"}),
     ("move_object", {**TABLE, "location_mm": [1, 1, 1]}),
@@ -31,6 +32,7 @@ CHANGING: list[tuple[str, dict[str, Any]]] = [
     ),
 ]
 READING: list[tuple[str, dict[str, Any]]] = [
+    ("execute_blender_code", {"code": "\nresult = {}", "changes_scene": False}),
     ("blender_status", {}),
     ("list_objects", {}),
     ("get_object", TABLE),

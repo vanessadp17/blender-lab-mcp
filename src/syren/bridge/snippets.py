@@ -16,7 +16,7 @@ def build_change(module: str, function: str, **kwargs: object) -> str:
 
 def with_mark(code: str) -> str:
     # the mark runs last, so code that fails leaves the scene without one
-    return f"{code}\n\n{_source(PROJECT)}\nmark_scene({__version__!r})\n"
+    return f"{code}\n{_source(PROJECT)}\nmark_scene({__version__!r})\n"
 
 
 def _source(module: str) -> str:
