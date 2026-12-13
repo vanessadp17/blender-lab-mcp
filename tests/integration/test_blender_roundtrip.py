@@ -312,6 +312,48 @@ def test_depth_normals_and_boxes_match_a_crate_of_known_size(
         assert image.getpixel((45, 30)) == pytest.approx((127.5, 127.5, 255), abs=1)
 
 
+def test_a_yolo_dataset_is_made_from_real_renders(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    blender_client.execute(
+        "import bpy\n"
+        "bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True)\n"
+        "result = {}"
+    )
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
+    call(server, "create_object", name="crate", size_mm=[1000, 1000, 1000], label="box")
+    call(
+        server,
+        "create_camera",
+        name="cam",
+        focal_length_mm=6,
+        sensor_width_mm=9,
+        resolution_px=[90, 60],
+        location_mm=[0, -2500, 500],
+        look_at_mm=[0, 0, 500],
+    )
+    render = {"samples": 1, "dataset": "crates"}
+    failed, data = call(server, "render_camera", **render, layout="yolo_detect")
+    assert not failed
+    for _ in range(2):
+        failed, data = call(server, "render_camera", **render)
+        assert not failed
+    assert (data["split"], data["labels"]) == ("val", ["box"])
+    target = Path(data["dataset_path"])
+    splits = enumerate(("train", "train", "val"), 1)
+    stems = [f"{split}/untitled_crates_img_{number}" for number, split in splits]
+    assert sorted(p.relative_to(target).as_posix() for p in target.rglob("*.*")) == [
+        "data.yaml",
+        *(f"images/{stem}.jpg" for stem in stems),
+        *(f"labels/{stem}.txt" for stem in stems),
+    ]
+    # the front face fills 30 of 90 and 30 of 60 px, in the middle
+    text = (target / "labels" / f"{stems[0]}.txt").read_text()
+    assert text == "0 0.5 0.5 0.333333 0.5\n"
+    assert sorted(p.name for p in target.parent.iterdir()) == ["crates", "crates.state.json"]
+    assert [p.name for p in target.parent.parent.iterdir()] == ["untitled"]
+
+
 def test_set_material_colours_an_object_through_blender(blender_client: BlenderClient) -> None:
     server = create_server(client=blender_client)
     _, crate = call(server, "create_object", name="crate", size_mm=[600, 600, 600])
