@@ -33,6 +33,7 @@ class Computer:
         self.answers: dict[str, str] = {}
         self.folders: dict[str, str] = {}
         self.asked: list[str] = []
+        self.warnings: list[str] = []
 
     def install(self, _blender: Path) -> AddOnState:
         self.installed += 1
@@ -49,8 +50,11 @@ class Computer:
             raise PermissionError(self.bookmark_error)
         self.bookmark = folder
 
-    def choose(self, title: str, _details: Any, choices: dict[str, str]) -> str:
+    def choose(
+        self, title: str, _details: Any, choices: dict[str, str], *, warning: str = ""
+    ) -> str:
         self.asked.append(title)
+        self.warnings.append(warning)
         for part, answer in self.answers.items():
             if part in title:
                 return answer
@@ -172,6 +176,12 @@ def test_the_menus_install_and_register(menus: Computer) -> None:
     assert (menus.installed, menus.registered) == (1, 1)
     assert menus.bookmark == Settings().projects_dir
     assert len(menus.asked) == 4
+    assert [text.startswith("Close Blender first") for text in menus.warnings] == [
+        True,
+        False,
+        True,
+        False,
+    ]
 
 
 def test_declining_changes_nothing_and_says_what_is_left(menus: Computer) -> None:

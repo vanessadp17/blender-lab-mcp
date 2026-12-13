@@ -3,8 +3,10 @@ from io import BytesIO, StringIO, TextIOWrapper
 
 import pytest
 from prompt_toolkit.application import create_app_session
+from prompt_toolkit.data_structures import Size
 from prompt_toolkit.input import PipeInput, create_pipe_input
-from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.output import ColorDepth, DummyOutput
+from prompt_toolkit.output.vt100 import Vt100_Output
 from rich.console import Console
 
 from syren.steps import Steps
@@ -103,6 +105,22 @@ def test_consent_is_a_menu(keys: PipeInput, pressed: str, expected: bool) -> Non
     steps, _ = drawn(plain=False)
     keys.send_text(pressed)
     assert steps.consent("Install?", "Close Blender first") is expected
+
+
+def test_a_menu_has_grey_details_and_a_yellow_warning() -> None:
+    steps, _ = drawn(plain=False)
+    screen = StringIO()
+    size = Size(rows=20, columns=60)
+    output = Vt100_Output(screen, lambda: size, default_color_depth=ColorDepth.DEPTH_4_BIT)
+    with create_pipe_input() as pipe, create_app_session(input=pipe, output=output):
+        pipe.send_text(ENTER)
+        steps.consent("Install?", "In Blender", warning="Close it first")
+    shown = screen.getvalue()
+    grey, yellow = "\x1b[0;90m", "\x1b[0;33m"
+    assert f"{grey}{LINE}  In Blender" in shown
+    assert f"{grey}{LINE}  {yellow}{TODO} Close it first" in shown
+    assert f"{grey}{LINE}\x1b" in shown
+    assert shown.index("Install?") < shown.index("In Blender") < shown.index("Yes")
 
 
 @pytest.mark.parametrize(("typed", "expected"), [("", "start"), ("/more", "start/more")])
