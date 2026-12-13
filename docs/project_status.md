@@ -12,9 +12,9 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 |---|---|
 | `ping` | server version and the assets and output directories |
 | `blender_status` | connection check, Blender version, scene units |
-| `execute_blender_code` | run arbitrary Python in Blender, returns `result`, stdout, stderr |
+| `execute_blender_code` | run arbitrary Python in Blender, returns `result`, stdout, stderr; `changes_scene` says whether the code changes the file |
 | `new_project` | empty project in its own folder, asks before leaving the open scene |
-| `open_project` | project by name or any `.blend` by path, scripts in the file do not run |
+| `open_project` | project by name or any `.blend` by path, scripts in the file do not run; `origin` says whether syren created or edited the file |
 | `save_project` | save in place or under a new name, never over another project |
 | `list_objects` | every object with its type, parent and label |
 | `get_object` | size in mm, world location and rotation, parent and label of one object |
@@ -39,7 +39,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `SYREN_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT`, `LAYOUT_SCRIPT`, `BLENDER_BIN`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
-**Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Syren`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
+**Projects (ADRs 0042, 0043, 0054):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Syren`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`). Every tool that changes a scene marks it as `created` or `edited` with syren, so a project is recognised after it is moved or renamed. A file that syren never changed is saved without a mark or a manifest.
 
 **Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries), `dataset` (index, export, adding an image), `layouts`, `layout_writer` and `layout_library` (layout files) and `config`. `rendering` renders an image and adds it to a dataset without MCP, for every way in (ADR 0076).
 
