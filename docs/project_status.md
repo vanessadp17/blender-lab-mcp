@@ -86,9 +86,9 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | P3 Someday | Needs data, an ADR or a decision first | The decision is recorded |
 
 Focus order:
-1. [#18](https://github.com/vanessadp17/syren/issues/18): split `mcp_server.py` into per-domain tool modules. Done.
-2. Then, in parallel, the P1 paths: masks [#33](https://github.com/vanessadp17/syren/issues/33), dataset index [#39](https://github.com/vanessadp17/syren/issues/39), scene read tools [#46](https://github.com/vanessadp17/syren/issues/46), projects [#57](https://github.com/vanessadp17/syren/issues/57), batch shots [#63](https://github.com/vanessadp17/syren/issues/63) and the real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70).
-3. Work that does not wait for the split can start now: [#34](https://github.com/vanessadp17/syren/issues/34), [#40](https://github.com/vanessadp17/syren/issues/40), [#41](https://github.com/vanessadp17/syren/issues/41), [#64](https://github.com/vanessadp17/syren/issues/64), [#71](https://github.com/vanessadp17/syren/issues/71), [#72](https://github.com/vanessadp17/syren/issues/72).
+1. Finish dataset layouts with [#146](https://github.com/vanessadp17/syren/issues/146), so that the layout files already on `dev` can be used.
+2. Batch shots [#63](https://github.com/vanessadp17/syren/issues/63), starting with the shot-list schema [#64](https://github.com/vanessadp17/syren/issues/64).
+3. The real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70), starting with the capture protocol [#71](https://github.com/vanessadp17/syren/issues/71).
 
 ## Roadmap
 
@@ -114,19 +114,16 @@ Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vaness
 
 ## Parallel work
 
-After [#18](https://github.com/vanessadp17/syren/issues/18), each feature mostly owns its own modules:
+These can be worked on at the same time, because each one mostly owns its own modules:
 
 | Work | Owns |
 |---|---|
-| Masks [#33](https://github.com/vanessadp17/syren/issues/33) | `blender_side/render.py`, `tools/render.py` |
-| Dataset index [#39](https://github.com/vanessadp17/syren/issues/39) | new `dataset.py`, `cli.py` |
-| Read tools [#46](https://github.com/vanessadp17/syren/issues/46) | new `blender_side/inspect.py`, `tools/inspect.py` |
-| Edit tools [#50](https://github.com/vanessadp17/syren/issues/50) | `blender_side/objects.py`, `tools/objects.py` |
-| Projects [#57](https://github.com/vanessadp17/syren/issues/57) | new `blender_side/project.py`, `tools/project.py` |
+| Tools and commands for layouts [#146](https://github.com/vanessadp17/syren/issues/146) | new `tools/layouts.py`, `tools/render.py`, `mcp_server.py`, `cli.py`, `config.py` |
 | Batch shots [#63](https://github.com/vanessadp17/syren/issues/63) | new `blender_side/batch.py`, `tools/batch.py` |
-| Real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70) | `docs/accuracy.md`, `scripts/compare_photo.py` |
+| Real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70) | new `docs/accuracy.md`, `scripts/compare_photo.py` |
+| Find visible boxes faster [#149](https://github.com/vanessadp17/syren/issues/149) | new `regions.py`, `dataset.py` |
 
-Known overlaps: masks and [#60](https://github.com/vanessadp17/syren/issues/60) both touch `render.py`, and edit tools and more shapes [#55](https://github.com/vanessadp17/syren/issues/55) both touch `objects.py`. Run those one after the other.
+Known overlaps: spatial fields [#154](https://github.com/vanessadp17/syren/issues/154) touch `tools/render.py`, as [#146](https://github.com/vanessadp17/syren/issues/146) does, and `dataset.py`, as [#149](https://github.com/vanessadp17/syren/issues/149) does. Do them after both.
 
 ## Open decisions
 
