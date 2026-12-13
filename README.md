@@ -8,7 +8,7 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
     AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
-The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
+The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `src/syren/vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
 ## Install
 
@@ -16,7 +16,7 @@ Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.1
 
     uv tool install syren
 
-`pip install syren` works too. Then download the [Blender Lab add-on](https://github.com/vanessadp17/syren/raw/main/vendor/blender-lab-mcp/mcp-1.0.3.zip) and install it into Blender from the folder you saved it in:
+`pip install syren` works too. Then download the [Blender Lab add-on](https://github.com/vanessadp17/syren/raw/main/src/syren/vendor/blender-lab-mcp/mcp-1.0.3.zip) and install it into Blender from the folder you saved it in:
 
     blender --background --command extension install-file -r user_default -e mcp-1.0.3.zip
 
@@ -30,7 +30,7 @@ The commands below start with `uv run` because they are for a checkout. Leave it
 
     uv sync
     uv run pre-commit install
-    blender --background --command extension install-file -r user_default -e vendor/blender-lab-mcp/mcp-1.0.3.zip
+    blender --background --command extension install-file -r user_default -e src/syren/vendor/blender-lab-mcp/mcp-1.0.3.zip
 
 Enable online access in Blender, then start Blender normally. The add-on listens on localhost:9876 and starts by itself. Headless:
 
@@ -149,4 +149,4 @@ Contributing rules are in CONTRIBUTING.md.
 
 ## Licence
 
-GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `vendor/` is by its own authors, under the same licence.
+GPL-3.0-or-later, see [LICENSE](https://github.com/vanessadp17/syren/blob/dev/LICENSE). The Blender Lab add-on in `src/syren/vendor/` is by its own authors, under the same licence.
