@@ -66,6 +66,16 @@ def test_the_old_serve_command_is_gone() -> None:
     assert "serve" in runner.invoke(app, ["mcp", "--help"]).stdout
 
 
+def test_a_person_who_starts_the_server_is_told_what_it_waits_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "_started_by_hand", lambda: True)
+    with FakeBlender(ok({"blender_version": "5.3.0"})) as fake:
+        result = invoke_serve(fake.port)
+    assert "Waiting for an AI client" in result.stderr
+    assert result.stdout == ""
+
+
 def test_config_set_is_remembered(config_file: Path) -> None:
     result = runner.invoke(app, ["config", "set", "blender_port", "4321"])
     assert result.exit_code == 0

@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -41,7 +42,17 @@ def serve() -> None:
         client.execute(build_call("syren.blender_side.probe", "probe"))
     except BlenderUnavailable as exc:
         typer.echo(f"blender is not reachable: {exc}\n{HINT}", err=True)
+    if _started_by_hand():
+        typer.echo(
+            "Waiting for an AI client. You do not need to run this yourself: "
+            "syren setup tells your client to. Press Ctrl+C to stop.",
+            err=True,
+        )
     create_server(settings, client).run()
+
+
+def _started_by_hand() -> bool:
+    return sys.stdin.isatty()
 
 
 @app.command("setup")
