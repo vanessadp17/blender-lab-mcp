@@ -9,10 +9,18 @@ from prompt_toolkit.output import ColorDepth, DummyOutput
 from prompt_toolkit.output.vt100 import Vt100_Output
 from rich.console import Console
 
+from syren import steps as steps_module
 from syren.steps import Steps
 
 DOWN, ENTER = "\x1b[B", "\r"
 LINE, DONE, TODO, FAILED = "\U00002502", "\U000025cf", "\U000025b2", "\U000025a0"
+
+
+@pytest.fixture(autouse=True)
+def pauses(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    taken: list[float] = []
+    monkeypatch.setattr(steps_module, "sleep", taken.append, raising=False)
+    return taken
 
 
 @pytest.fixture
@@ -65,6 +73,15 @@ def test_plain_steps_are_ascii_and_start_with_a_word() -> None:
         "        second",
         "Ready",
     ]
+
+
+@pytest.mark.parametrize(("plain", "expected"), [(False, [0.5] * 4), (True, [])])
+def test_only_drawn_steps_are_half_a_second_apart(
+    pauses: list[float], plain: bool, expected: list[float]
+) -> None:
+    steps, _ = drawn(plain=plain)
+    show_all(steps)
+    assert pauses == expected
 
 
 def test_a_long_path_is_not_broken() -> None:
