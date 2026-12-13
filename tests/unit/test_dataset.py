@@ -302,6 +302,7 @@ def test_export_refuses_a_bad_name_or_an_empty_project(shop: Path) -> None:
 
 def test_trying_a_layout_shows_the_render_and_the_files(tmp_path: Path) -> None:
     report = try_layout(default_layout)
+    assert "metadata.jsonl" in report.contents
     assert report.sample.depth_unit_mm == 0.5
     assert all("full_box_px" in o and "box_px" in o for o in report.sample.objects or [])
     assert "depth/sample_dataset_img_1.png" in report.files
@@ -438,3 +439,8 @@ def test_the_default_layout_saves_depth_and_normals(shop: Path) -> None:
     assert first["depth_unit_mm"] == 0.5
     keys = ("depth_file_name", "normals_file_name", "depth_unit_mm")
     assert [second[key] for key in keys] == [None] * 3
+
+
+def test_a_script_may_write_text_in_another_encoding(tmp_path: Path) -> None:
+    body = "def save(r, out):\n    (out / 'a.txt').write_bytes(bytes([0x43, 0xe9]))\n"
+    assert try_layout(load_layout(script(tmp_path, body))).files == ["a.txt"]

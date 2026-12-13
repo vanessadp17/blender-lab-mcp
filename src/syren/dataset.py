@@ -16,6 +16,7 @@ from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from syren.layouts import DATA_SUFFIXES
 from syren.projects import check_name
 
 MAX_LABELS = 255
@@ -207,6 +208,15 @@ def export(
     return target, len(renders), skipped
 
 
+def renders_for(needs: frozenset[str]) -> list[str]:
+    masked = not needs.isdisjoint({"mask", "object_mask", *VISIBLE})
+    return [
+        "image",
+        *(["object_mask"] if masked else []),
+        *(kind for kind in ("depth", "normals") if kind in needs),
+    ]
+
+
 def _check_complete(renders: list[tuple[Path, PlainRender]], needs: frozenset[str]) -> None:
     lacking = [(path.name, _lacks(plain, needs)) for path, plain in renders]
     if any(words for _, words in lacking):
@@ -232,6 +242,7 @@ def _lacks(plain: PlainRender, needs: frozenset[str]) -> list[str]:
 class Trial:
     sample: Render
     files: list[str]
+    contents: dict[str, str]
     unsaved: list[str]
 
 
@@ -245,6 +256,11 @@ def try_layout(save: Layout, rules: Rules | None = None) -> Trial:
         return Trial(
             sample=samples[0],
             files=[path.relative_to(target).as_posix() for path in files],
+            contents={
+                path.relative_to(target).as_posix(): path.read_text("utf-8", errors="replace")
+                for path in files
+                if path.suffix in DATA_SUFFIXES
+            },
             unsaved=[s.name for s in samples if s.image.read_bytes() not in saved],
         )
 
