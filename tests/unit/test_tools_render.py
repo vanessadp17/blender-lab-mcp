@@ -62,6 +62,7 @@ def test_render_camera_defaults_to_a_cpu_cycles_png(tmp_path: Path) -> None:
     assert "'engine': 'CYCLES'" in code
     assert "'device': 'CPU'" in code
     assert "'settings': {}" in code
+    assert "'object_mask': True" in code
     for switch in ("depth", "normals", "boxes"):
         assert f"'{switch}': False" in code
 
@@ -267,6 +268,39 @@ def test_render_camera_passes_the_switches_and_adds_the_visible_boxes(tmp_path: 
         assert f"'{switch}': True" in code
     (entry,) = json.loads(Path(data["metadata_path"]).read_text())["objects"]
     assert entry["box_px"] == [1, 0, 2, 1]
+
+
+def test_without_masks_or_boxes_blender_renders_no_object_mask(tmp_path: Path) -> None:
+    with FakeBlender(ok(render_info(tmp_path))) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "render_camera", masks=False)
+    assert not failed
+    assert "'object_mask': False" in fake.requests[0]["code"]
+
+
+def test_boxes_without_masks_leave_no_mask_behind(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, data = call(server, "render_camera", masks=False, boxes=True)
+    assert not failed
+    assert "'object_mask': True" in fake.requests[0]["code"]
+    assert (data["mask_path"], data["object_mask_path"]) == (None, None)
+    folder = tmp_path / "out" / "shop"
+    assert sorted(p.name for p in folder.iterdir()) == ["0001.json", "0001.png"]
+    meta = json.loads((folder / "0001.json").read_text())
+    assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert meta["objects"][0]["box_px"] == [1, 0, 2, 1]
+
+
+def test_boxes_without_masks_reach_a_dataset(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        server = server_for(fake.port, tmp_path)
+        _, data = call(server, "render_camera", dataset="chairs", masks=False, boxes=True)
+    assert data["labels"] == ["chair"]
+    target = tmp_path / "out" / "shop" / "chairs"
+    assert sorted(p.name for p in target.iterdir()) == ["images", "labels.json", "metadata.jsonl"]
+    row = json.loads((target / "metadata.jsonl").read_text())
+    assert (row["mask_file_name"], row["object_mask_file_name"]) == (None, None)
+    assert row["objects"][0]["box_px"] == [1, 0, 2, 1]
 
 
 def test_boxes_reach_a_dataset(tmp_path: Path) -> None:

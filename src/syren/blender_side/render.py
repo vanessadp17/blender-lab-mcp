@@ -23,6 +23,7 @@ def render_image(
     samples: int,
     device: str,
     camera_name: str | None = None,
+    object_mask: bool = True,
     depth: bool = False,
     normals: bool = False,
     boxes: bool = False,
@@ -32,8 +33,7 @@ def render_image(
     camera = _find_camera(scene, camera_name)
     labels, numbers = _label_ids(scene)
     project, image_path, number = _next_image(out_dir, extension)
-    width_px, height_px = (int(v) for v in camera.get("resolution_px", _scene_size(scene)))
-    size = (width_px, height_px)
+    size = _image_size(scene, camera)
     saved = _snapshot(scene, settings)
     try:
         _configure(scene, camera, image_path, size, (file_format, settings), engine)
@@ -42,7 +42,7 @@ def render_image(
         files = {
             # the server makes the label mask from the object mask
             "mask": None,
-            "object_mask": _write_object_mask(scene, image_path, numbers),
+            "object_mask": _write_object_mask(scene, image_path, numbers) if object_mask else None,
             "depth": _write_depth(scene, image_path) if depth else None,
             "normals": _write_normals(scene, image_path) if normals else None,
         }
@@ -58,7 +58,7 @@ def render_image(
         "samples": samples,
         "device": device,
         "blender_version": bpy.app.version_string,
-        "camera": _describe(camera, width_px, height_px),
+        "camera": _describe(camera, *size),
         "target": _target(camera),
         **{key: path and path.name for key, path in files.items()},
         "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
@@ -74,7 +74,7 @@ def render_image(
         "project": project,
         "format": file_format,
         "engine": engine,
-        "resolution_px": [width_px, height_px],
+        "resolution_px": list(size),
     }
 
 
@@ -345,12 +345,14 @@ def _find_camera(scene: Any, name: str | None) -> Any:
     return camera
 
 
-def _scene_size(scene: Any) -> tuple[int, int]:
+def _image_size(scene: Any, camera: Any) -> tuple[int, int]:
     render = scene.render
-    return (
+    scene_size = (
         render.resolution_x * render.resolution_percentage // 100,
         render.resolution_y * render.resolution_percentage // 100,
     )
+    width, height = camera.get("resolution_px", scene_size)
+    return int(width), int(height)
 
 
 def _use_gpu() -> None:

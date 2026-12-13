@@ -18,7 +18,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `save_project` | save in place or under a new name, never over another project |
 | `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
-| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
+| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `masks=False` leaves the masks out; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
 | `list_profiles` | built-in and custom device profiles with their lenses |
 | `profile_from_photo` | custom lens from a jpeg's EXIF |
 | `save_profile` | custom lens from typed values |
@@ -52,7 +52,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Rendering (ADR 0026):** `out/<project>/NNNN.<ext>` plus `NNNN.json` with pose, optics, intrinsics and aim. PNG and JPEG, engine and device as arguments.
 
-**Masks (ADR 0044):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json.
+**Masks (ADRs 0044, 0056):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json. Blender renders the object mask and the server makes the label mask from it.
 
 **Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.
 
@@ -85,7 +85,7 @@ Focus order:
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/syren/issues/18) | 0033 | Done |
 | Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/syren/issues/26) | 0034 | In review |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/syren/issues/32) | 0024, 0026, 0044 to 0049 | Done |
-| Dataset layouts as files: [#144](https://github.com/vanessadp17/syren/issues/144), [#145](https://github.com/vanessadp17/syren/issues/145), [#146](https://github.com/vanessadp17/syren/issues/146) | P1 | [#143](https://github.com/vanessadp17/syren/issues/143) | 0056 to 0058 | Not started |
+| Dataset layouts as files: [#144](https://github.com/vanessadp17/syren/issues/144), [#145](https://github.com/vanessadp17/syren/issues/145), [#146](https://github.com/vanessadp17/syren/issues/146) | P1 | [#143](https://github.com/vanessadp17/syren/issues/143) | 0056 to 0058 | In progress |
 | Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/syren/issues/45) | 0020 to 0024 | Not started |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/syren/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/syren/issues/62) | 0025, 0027 | Not started |

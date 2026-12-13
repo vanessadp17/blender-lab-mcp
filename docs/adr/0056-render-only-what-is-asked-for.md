@@ -17,6 +17,8 @@ Blender renders the object mask only. The server makes the label mask from it by
 
 `render_camera` gets a `masks` switch beside `depth`, `normals` and `boxes`. It is on by default, so a plain render keeps the files it has now.
 
+The visible boxes can only be read from the object mask. With `boxes` on and `masks` off, the object mask is rendered, the boxes are read from it and the file is deleted, so each switch decides only what is kept. An object with a visible box then counts as visible in a dataset. With both off nothing tells what is visible, and a dataset gets no labels and objects for that image.
+
 A dataset with a layout file (0057) does not use these switches. The layout says which files and fields it writes, and only what those need is rendered. A layout that uses boxes but no masks gets an object mask to read them from, which is not saved.
 
 ## Consequences

@@ -313,6 +313,17 @@ def test_blender_renders_one_mask_and_not_the_label_mask(
     assert rendered == ["0001_objects.png"]
 
 
+def test_the_object_mask_can_be_left_out(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    info = render(tmp_path, object_mask=False)
+    assert (info["mask_path"], info["object_mask_path"]) == (None, None)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert meta["labels"] == {"bin": 1, "chair": 2}
+    assert [o["name"] for o in meta["objects"]] == ["bin", "chair a", "chair b"]
+    assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
+
+
 def test_an_unlabelled_part_counts_as_its_labelled_parent(tmp_path: Path) -> None:
     bpy.data.objects["table"]["label"] = "table"
     create_box("top", (1200, 750, 40), (0, 0, 740), parent_name="table")
