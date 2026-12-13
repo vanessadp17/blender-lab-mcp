@@ -1,6 +1,6 @@
 [project]
 name = "syren"
-version = "0.5.1"
+version = "0.6.0"
 description = "MCP server for true-scale Blender scenes and real-device camera renders"
 readme = "README.md"
 license = "GPL-3.0-or-later"
