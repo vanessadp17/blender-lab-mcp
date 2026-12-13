@@ -10,6 +10,7 @@ from syren.dataset import (
     Rules,
     StoredLayout,
     add_render,
+    choose_split,
     default_layout,
     export,
     load_state,
@@ -71,6 +72,30 @@ def test_an_unknown_split_is_an_error_and_adds_nothing(
     with pytest.raises(ValueError, match=message):
         add_render(add_plain(shop, 1), shop / "chairs", nothing, Rules(splits=splits), split="test")
     assert not (shop / "chairs").exists()
+
+
+def test_a_group_of_images_gets_one_split(shop: Path) -> None:
+    rules, target = Rules(splits={"train": 0.8, "val": 0.2}), shop / "chairs"
+    chosen: list[str | None] = []
+    for _ in range(5):
+        chosen.append(choose_split(target, rules, 4))
+        for number in range(1, 5):
+            add_render(add_plain(shop, number), target, nothing, rules, chosen[-1])
+    assert chosen == ["train", "train", "val", "train", "train"]
+    state = load_state(target)
+    assert state is not None
+    assert state.splits == {"train": 16, "val": 4}
+
+
+def test_one_image_at_a_time_a_group_gets_the_split_it_would_have_had(shop: Path) -> None:
+    rules, target = Rules(splits={"train": 0.8, "val": 0.2}), shop / "chairs"
+    for number in range(1, 11):
+        expected = choose_split(target, rules)
+        assert add_render(add_plain(shop, number), target, nothing, rules).split == expected
+
+
+def test_without_splits_a_group_has_none(shop: Path) -> None:
+    assert choose_split(shop / "chairs", Rules(), 4) is None
 
 
 def test_without_rules_there_is_no_split(shop: Path) -> None:
