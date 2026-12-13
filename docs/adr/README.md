@@ -81,3 +81,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0075](0075-a-lock-for-each-dataset.md) | A lock for each dataset | Accepted | Yes | [3aa0269](https://github.com/vanessadp17/syren/commit/3aa02698ccf64c9849d50673dfa5d9fa598aa1b4) |
 | [0076](0076-rendering-shared-by-every-way-in.md) | Rendering shared by every way in | Accepted | Yes | [ae08004](https://github.com/vanessadp17/syren/commit/ae080046e993b65b25b53301273b7003c8133f02), [04dd914](https://github.com/vanessadp17/syren/commit/04dd91435a42c50fc58e6ef076feefca0f55f4eb) |
 | [0077](0077-layout-tools-for-the-ai.md) | Layout tools for the AI | Accepted | Yes | [157c932](https://github.com/vanessadp17/syren/commit/157c9329d5c3ec77dd33d72610592f45c4653ba7) |
+| [0078](0078-blender-tiers-by-changed-files.md) | Blender tiers by changed files | Accepted | No | none |
