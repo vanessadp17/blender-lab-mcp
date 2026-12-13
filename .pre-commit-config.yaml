@@ -26,7 +26,6 @@ repos:
         entry: uv run python -m scripts.check_text
         language: system
         types: [text]
-        exclude: ^vendor/
       - id: adr
         name: adr records
         entry: uv run python -m scripts.adr check

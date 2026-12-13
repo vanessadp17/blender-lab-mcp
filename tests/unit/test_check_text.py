@@ -60,18 +60,18 @@ def test_problem_reports_line_column_and_codepoint() -> None:
     assert "U+200B" in str(problem)
 
 
-def test_check_files_reports_path_and_skips_vendor_and_binary(tmp_path: Path) -> None:
+def test_check_files_reports_path_and_skips_installed_and_binary(tmp_path: Path) -> None:
     good = tmp_path / "good.md"
     good.write_text("fine\n", encoding="utf-8")
     bad = tmp_path / "bad.md"
     bad.write_text(f"x{ZWSP}\n", encoding="utf-8")
-    vendor = tmp_path / "vendor" / "lib.py"
-    vendor.parent.mkdir()
-    vendor.write_text(f"x{ZWSP}\n", encoding="utf-8")
+    installed = tmp_path / ".venv" / "lib.py"
+    installed.parent.mkdir()
+    installed.write_text(f"x{ZWSP}\n", encoding="utf-8")
     binary = tmp_path / "image.png"
     binary.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
 
-    problems = check_files([good, bad, vendor, binary], root=tmp_path)
+    problems = check_files([good, bad, installed, binary], root=tmp_path)
 
     assert len(problems) == 1
     assert str(bad) in problems[0]
