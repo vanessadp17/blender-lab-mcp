@@ -121,16 +121,19 @@ def test_instructions_mention_render_camera(tmp_path: Path) -> None:
     assert "render_camera" in server.instructions
 
 
-FILE_KEYS = ["mask_path", "object_mask_path", "depth_path", "normals_path"]
+FILE_KEYS = ["object_mask_path", "depth_path", "normals_path"]
 
 
 @pytest.mark.parametrize("key", FILE_KEYS)
 def test_render_camera_fails_when_a_file_is_not_on_disk(tmp_path: Path, key: str) -> None:
     info = render_info(tmp_path)
+    metadata = Path(str(info["metadata_path"]))
     for name in FILE_KEYS:
-        mask = tmp_path / f"{name}.png"
-        mask.write_bytes(b"image")
-        info[name] = str(mask)
+        file = metadata.with_name(f"{name}.png")
+        Image.new("I;16", (2, 1)).save(file)
+        info[name] = str(file)
+    render = {"object_mask": "object_mask_path.png", "labels": {}, "objects": []}
+    metadata.write_text(json.dumps(render))
     with FakeBlender(ok(info)) as fake:
         failed, data = call(server_for(fake.port, tmp_path), "render_camera")
         assert not failed
@@ -146,11 +149,10 @@ def renders_into_its_out_dir(request: dict[str, object]) -> list[bytes]:
     folder = out_dir / "shop"
     folder.mkdir(parents=True)
     Image.new("RGB", (2, 1)).save(folder / "0001.png")
-    Image.frombytes("L", (2, 1), bytes([0, 1])).save(folder / "0001_mask.png")
     Image.frombytes("I;16", (2, 1), bytes([0, 0, 1, 0])).save(folder / "0001_objects.png")
     render = {
         "image": "0001.png",
-        "mask": "0001_mask.png",
+        "mask": None,
         "object_mask": "0001_objects.png",
         "camera": {},
         "labels": {"chair": 1},
@@ -159,7 +161,7 @@ def renders_into_its_out_dir(request: dict[str, object]) -> list[bytes]:
     (folder / "0001.json").write_text(json.dumps(render))
     info = {
         "image_path": str(folder / "0001.png"),
-        "mask_path": str(folder / "0001_mask.png"),
+        "mask_path": None,
         "object_mask_path": str(folder / "0001_objects.png"),
         "metadata_path": str(folder / "0001.json"),
         "number": 1,
@@ -192,6 +194,17 @@ def test_render_camera_saves_into_a_dataset_and_keeps_no_second_copy(tmp_path: P
     assert len(list((target / "images").iterdir())) == 2
     assert [p.name for p in (tmp_path / "out").iterdir()] == ["shop"]
     assert sorted(p.name for p in target.parent.iterdir()) == ["chairs", "chairs.state.json"]
+
+
+def test_render_camera_adds_the_label_mask(tmp_path: Path) -> None:
+    with FakeBlender(renders_into_its_out_dir) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "render_camera")
+    assert not failed
+    folder = tmp_path / "out" / "shop"
+    assert data["mask_path"] == str(folder / "0001_mask.png")
+    assert json.loads((folder / "0001.json").read_text())["mask"] == "0001_mask.png"
+    with Image.open(folder / "0001_mask.png") as image:
+        assert list(image.tobytes()) == [0, 1]
 
 
 def layout_server(port: int, tmp_path: Path, body: str) -> FastMCP:

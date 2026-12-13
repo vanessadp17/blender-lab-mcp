@@ -40,7 +40,9 @@ def render_image(
         _set_samples(scene, engine, samples, device)
         bpy.ops.render.render(write_still=True)
         files = {
-            **_write_masks(scene, image_path, labels, numbers),
+            # the server makes the label mask from the object mask
+            "mask": None,
+            "object_mask": _write_object_mask(scene, image_path, numbers),
             "depth": _write_depth(scene, image_path) if depth else None,
             "normals": _write_normals(scene, image_path) if normals else None,
         }
@@ -136,30 +138,25 @@ def _pixel_box(points: list[Any], size: tuple[int, int]) -> list[float] | None:
     return [round(value, 2) for value in (min(xs), min(ys), max(xs), max(ys))]
 
 
-def _write_masks(
-    scene: Any, image_path: Path, labels: dict[str, int], numbers: dict[Any, int]
-) -> dict[str, Path | None]:
-    if not labels:
-        return {"mask": None, "object_mask": None}
+def _write_object_mask(scene: Any, image_path: Path, numbers: dict[Any, int]) -> Path | None:
+    if not numbers:
+        return None
     owners = {obj: _owner(obj, numbers) for obj in scene.objects}
-    label_ids = {obj: labels[str(owner["label"])] for obj, owner in owners.items() if owner}
-    object_ids = {obj: numbers[owner] for obj, owner in owners.items() if owner}
-    paths = _beside(image_path, "mask"), _beside(image_path, "objects")
+    ids = {obj: numbers[owner] for obj, owner in owners.items() if owner}
+    path = _beside(image_path, "objects")
     kept = {obj: obj.pass_index for obj in bpy.data.objects}
     try:
         with _exact_scene(scene) as (exact, tree, layers):
             exact.view_layers[0].use_pass_object_index = True
-            divide = _maths(tree, "DIVIDE", layers.outputs["Object Index"], 1)
+            divide = _maths(tree, "DIVIDE", layers.outputs["Object Index"], 65535)
             _connect_output(tree, divide.outputs[0])
-            for path, ids, depth in zip(paths, (label_ids, object_ids), (8, 16), strict=True):
-                for obj in kept:
-                    obj.pass_index = ids.get(obj, 0)
-                divide.inputs[1].default_value = 2**depth - 1
-                _render_png(exact, path, "BW", depth)
+            for obj in kept:
+                obj.pass_index = ids.get(obj, 0)
+            _render_png(exact, path, "BW", 16)
     finally:
         for obj, index in kept.items():
             obj.pass_index = index
-    return dict(zip(("mask", "object_mask"), paths, strict=True))
+    return path
 
 
 def _write_depth(scene: Any, image_path: Path) -> Path:
