@@ -10,7 +10,7 @@ from mcp.server.fastmcp import FastMCP
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
-from syren.dataset import Layout, add_render, add_visible_boxes, load_layout
+from syren.dataset import Layout, add_label_mask, add_render, add_visible_boxes, load_layout
 from syren.formats import FORMATS, ImageFormat, format_settings
 from syren.projects import check_name
 from syren.tools import Px
@@ -128,17 +128,14 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
                 **extra,
             )
             info = client.execute(code, timeout=settings.render_timeout).result
-            for key in (
-                "image_path",
-                "mask_path",
-                "object_mask_path",
-                "depth_path",
-                "normals_path",
-            ):
+            for key in ("image_path", "object_mask_path", "depth_path", "normals_path"):
                 if info.get(key) is not None:
                     _check_written(Path(info[key]))
+            metadata = Path(info["metadata_path"])
+            if info.get("object_mask_path") is not None:
+                info["mask_path"] = str(add_label_mask(metadata))
             if boxes:
-                add_visible_boxes(Path(info["metadata_path"]))
+                add_visible_boxes(metadata)
             return info
 
         if dataset is None:

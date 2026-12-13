@@ -316,6 +316,21 @@ def _visible(
     return labels, objects
 
 
+def add_label_mask(metadata: Path) -> Path | None:
+    render = json.loads(metadata.read_bytes())
+    if render["object_mask"] is None:
+        return None
+    table = [0] * 65536
+    for entry in render["objects"]:
+        table[entry["id"]] = render["labels"][entry["label"]]
+    path = metadata.with_name(f"{metadata.stem}_mask.png")
+    with Image.open(metadata.with_name(render["object_mask"])) as image:
+        image.convert("I").point(table, "L").save(path)
+    render["mask"] = path.name
+    _write_json(metadata, render)
+    return path
+
+
 def add_visible_boxes(metadata: Path) -> None:
     render = json.loads(metadata.read_bytes())
     if render["object_mask"] is None:

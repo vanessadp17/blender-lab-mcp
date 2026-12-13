@@ -9,6 +9,7 @@ from PIL import Image
 from syren.dataset import (
     LayoutError,
     Render,
+    add_label_mask,
     add_render,
     add_visible_boxes,
     build_index,
@@ -333,6 +334,29 @@ def test_the_script_in_the_readme_groups_renders_by_label(tmp_path: Path) -> Non
         assert f"{label}/metadata.json" in report.files
     assert "chair/masks/objects/sample_dataset_img_2_objects.png" in report.files
     assert "table/images/sample_dataset_img_2.png" not in report.files
+
+
+def test_the_label_mask_is_made_from_the_object_mask(shop: Path) -> None:
+    ids = {"chair": 1, "lamp": 254, "table": 255}
+    objects = [*OBJECTS[:2], {**OBJECTS[2], "id": 32767}, OBJECTS[3]]
+    path = add_plain(
+        shop, 1, mask=None, object_mask="0001_objects.png", labels=ids, objects=objects
+    )
+    wide = b"".join(n.to_bytes(2, "little") for n in (0, 1, 2, 32767, 4, 4, 0, 1))
+    Image.frombytes("I;16", SIZE, wide).save(shop / "0001_objects.png")
+    made = shop / "0001_mask.png"
+    assert add_label_mask(path) == made
+    with Image.open(made) as image:
+        assert (image.mode, image.size) == ("L", SIZE)
+    assert pixels(made) == [0, 1, 1, 255, 254, 254, 0, 1]
+    assert json.loads(path.read_text())["mask"] == "0001_mask.png"
+
+
+def test_a_render_without_an_object_mask_gets_no_label_mask(shop: Path) -> None:
+    path = add_plain(shop, 1, mask=None, object_mask=None, labels={}, objects=[])
+    assert add_label_mask(path) is None
+    assert json.loads(path.read_text())["mask"] is None
+    assert not (shop / "0001_mask.png").exists()
 
 
 def test_visible_boxes_go_around_the_pixels_of_each_object(shop: Path) -> None:
