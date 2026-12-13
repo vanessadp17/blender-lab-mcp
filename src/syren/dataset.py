@@ -334,7 +334,8 @@ def add_label_mask(metadata: Path) -> Path | None:
         table[entry["id"]] = render["labels"][entry["label"]]
     path = metadata.with_name(f"{metadata.stem}_mask.png")
     with Image.open(metadata.with_name(render["object_mask"])) as image:
-        image.convert("I").point(table, "L").save(path)
+        ids: Any = image.convert("I")
+        ids.point(table, "L").save(path)
     render["mask"] = path.name
     _write_json(metadata, render)
     return path
