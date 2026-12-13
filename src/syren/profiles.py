@@ -62,16 +62,16 @@ class Profile(BaseModel):
     lenses: dict[str, Lens] = Field(min_length=1)
 
 
-def _files(profiles_dir: Path) -> dict[str, tuple[Path, bool]]:
+def find_files(builtin_dir: Path, custom_dir: Path) -> dict[str, tuple[Path, bool]]:
     found: dict[str, tuple[Path, bool]] = {}
-    for folder, custom in ((BUILTIN_DIR, False), (profiles_dir / CUSTOM_DIR, True)):
+    for folder, custom in ((builtin_dir, False), (custom_dir, True)):
         if folder.is_dir():
             found.update({p.stem: (p, custom) for p in sorted(folder.glob("*.json"))})
     return found
 
 
 def load_profile(profiles_dir: Path, slug: str) -> Profile:
-    files = _files(profiles_dir)
+    files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
     if slug not in files:
         raise ValueError(f"unknown profile {slug!r}; available: {', '.join(sorted(files))}")
     return Profile.model_validate_json(files[slug][0].read_text(encoding="utf-8"))
@@ -79,7 +79,8 @@ def load_profile(profiles_dir: Path, slug: str) -> Profile:
 
 def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
     listed: list[dict[str, Any]] = []
-    for slug, (path, custom) in sorted(_files(profiles_dir).items()):
+    files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
+    for slug, (path, custom) in sorted(files.items()):
         profile = Profile.model_validate_json(path.read_text(encoding="utf-8"))
         listed.append(
             {
