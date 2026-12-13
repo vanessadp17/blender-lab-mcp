@@ -29,7 +29,7 @@ def dummy_server(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def invoke_serve(port: int) -> Any:
-    return runner.invoke(app, ["serve"], env={"SYREN_BLENDER_PORT": str(port)})
+    return runner.invoke(app, ["mcp", "serve"], env={"SYREN_BLENDER_PORT": str(port)})
 
 
 def test_the_package_installs_one_command_with_its_own_name() -> None:
@@ -60,10 +60,16 @@ def test_serve_is_quiet_when_blender_is_reachable() -> None:
     assert DummyServer.ran
 
 
+def test_the_old_serve_command_is_gone() -> None:
+    assert runner.invoke(app, ["serve"]).exit_code == 2
+    assert "serve" not in runner.invoke(app, ["--help"]).stdout
+    assert "serve" in runner.invoke(app, ["mcp", "--help"]).stdout
+
+
 def test_config_set_is_remembered(config_file: Path) -> None:
     result = runner.invoke(app, ["config", "set", "blender_port", "4321"])
     assert result.exit_code == 0
-    assert "restart syren serve" in result.stdout
+    assert "restart syren mcp serve" in result.stdout
     assert json.loads(config_file.read_text()) == {"blender_port": 4321}
     assert Settings().blender_port == 4321
 

@@ -19,6 +19,8 @@ from syren.tools.basic import HINT
 FOLDERS = {"projects_dir": "Projects", "out_dir": "Renders"}
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+mcp_app = typer.Typer(no_args_is_help=True, help="Connect AI clients to syren.")
+app.add_typer(mcp_app, name="mcp")
 config_app = typer.Typer(no_args_is_help=True, help="Read and change the settings kept for you.")
 app.add_typer(config_app, name="config")
 dataset_app = typer.Typer(no_args_is_help=True, help="Turn renders into a dataset.")
@@ -30,8 +32,9 @@ def version() -> None:
     typer.echo(__version__)
 
 
-@app.command()
+@mcp_app.command("serve")
 def serve() -> None:
+    """Start the server for one AI client, which normally runs this by itself."""
     settings = Settings()
     client = BlenderClient.from_settings(settings)
     try:
@@ -303,7 +306,7 @@ def config_set(key: str, value: str) -> None:
         path = _store(key, value)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    typer.echo(f"saved {key} in {path}; restart syren serve to use it")
+    typer.echo(f"saved {key} in {path}; restart syren mcp serve to use it")
 
 
 def _store(key: str, value: str) -> Path:

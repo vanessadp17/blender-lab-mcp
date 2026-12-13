@@ -6,7 +6,7 @@ Status: early. The server can check its connection to Blender, run code in it, c
 
 ## How it fits together
 
-    AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
+    AI client  <-- MCP over stdio -->  syren mcp serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
 The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `src/syren/vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
@@ -21,6 +21,8 @@ Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.1
     syren setup
 
 It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, offers a bookmark to your projects in Blender's file window, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
+
+The command that starts the server was `syren serve` up to version 0.5.1 and is now `syren mcp serve`. Run `syren setup` after upgrading to correct Claude Code. In another client, change the arguments to `mcp serve`.
 
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
@@ -45,7 +47,7 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 ## Use
 
     uv run syren version
-    uv run syren serve
+    uv run syren mcp serve
 
 `.mcp.json` registers the server for Claude Code in this folder.
 

@@ -173,8 +173,8 @@ def serve_command() -> list[str]:
     folders = os.environ.get("PATH", "").split(os.pathsep)
     others = os.pathsep.join(folder for folder in folders if Path(folder) != own_scripts)
     if shutil.which("syren", path=others) is None and shutil.which("uvx", path=others):
-        return ["uvx", "syren", "serve"]
-    return ["syren", "serve"]
+        return ["uvx", "syren", "mcp", "serve"]
+    return ["syren", "mcp", "serve"]
 
 
 def register_arguments(serve: list[str]) -> list[str]:
@@ -183,8 +183,24 @@ def register_arguments(serve: list[str]) -> list[str]:
 
 def register_claude_code(claude: Path, serve: list[str]) -> None:
     done = _run(claude, *register_arguments(serve))
-    if done.returncode != 0 and "already exists" not in _text(done):
+    if "already exists" in _text(done):
+        if not _starts_removed_command(claude):
+            return
+        _run(claude, "mcp", "remove", "--scope", "user", "syren")
+        done = _run(claude, *register_arguments(serve))
+    if done.returncode != 0:
         raise ValueError(_text(done).strip())
+
+
+def _starts_removed_command(claude: Path) -> bool:
+    held = _text(_run(claude, "mcp", "get", "syren"))
+    old = re.search(r"^\s*Args: (syren )?serve\s*$", held, re.MULTILINE) is not None
+    if old and "Environment:" in held:
+        raise ValueError(
+            "Its registration has settings of your own and still starts syren serve. "
+            "Change that to syren mcp serve"
+        )
+    return old
 
 
 def _text(done: subprocess.CompletedProcess[str]) -> str:
