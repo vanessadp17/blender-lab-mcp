@@ -110,7 +110,7 @@ Focus order:
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
-Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/syren/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (closed, see Open decisions).
+Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (closed, see Open decisions).
 
 ## Parallel work
 
@@ -143,5 +143,4 @@ Each needs an ADR before its code starts (label `needs-adr`):
 
 ## Housekeeping
 
-- Dependabot pull request #3 has been open since v0.1.0 ([#29](https://github.com/vanessadp17/syren/issues/29)).
 - On Windows, `uv sync` fails while an MCP client holds `syren.exe` ([#30](https://github.com/vanessadp17/syren/issues/30)).
