@@ -175,6 +175,8 @@ def _add(metadata: Path, target: Path, save: Layout, rules: Rules, split: str | 
             # stdout carries the mcp protocol
             with redirect_stdout(sys.stderr):
                 save(render, target)
+        except LayoutError:
+            raise
         except (Exception, SystemExit) as exc:
             raise LayoutError(f"the layout failed:\n{traceback.format_exc()}") from exc
     return render
@@ -429,15 +431,20 @@ def add_visible_boxes(metadata: Path) -> None:
     render = json.loads(metadata.read_bytes())
     if render["object_mask"] is None:
         return
-    with Image.open(metadata.with_name(render["object_mask"])) as image:
+    boxes = visible_boxes(metadata.with_name(render["object_mask"]))
+    for entry in render["objects"]:
+        entry["box_px"] = boxes.get(entry["id"])
+    _write_json(metadata, render)
+
+
+def visible_boxes(object_mask: Path) -> dict[int, list[int]]:
+    with Image.open(object_mask) as image:
         rows = _spans(image)
         columns = _spans(image.transpose(Image.Transpose.TRANSPOSE))
-    for entry in render["objects"]:
-        entry["box_px"] = None
-        if entry["id"] in rows:
-            (left, right), (top, bottom) = columns[entry["id"]], rows[entry["id"]]
-            entry["box_px"] = [left, top, right, bottom]
-    _write_json(metadata, render)
+    return {
+        number: [columns[number][0], top, columns[number][1], bottom]
+        for number, (top, bottom) in rows.items()
+    }
 
 
 def _spans(image: Image.Image) -> dict[int, tuple[int, int]]:
