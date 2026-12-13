@@ -379,6 +379,29 @@ def test_a_render_without_masks_has_no_boxes_to_add(shop: Path) -> None:
     assert json.loads(path.read_text())["objects"] == []
 
 
+def visible(path: Path) -> tuple[list[str] | None, list[str] | None]:
+    render = add_render(path, path.parent / "chairs", default_layout)
+    labels = None if render.labels is None else list(render.labels)
+    return labels, None if render.objects is None else [o["name"] for o in render.objects]
+
+
+def test_without_a_label_mask_the_labels_are_those_of_the_visible_objects(shop: Path) -> None:
+    path = add_masked(shop, 1)
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"mask": None}))
+    assert visible(path) == (["chair", "table"], ["chair a", "chair b", "table"])
+
+
+def test_without_masks_an_object_with_a_visible_box_is_visible(shop: Path) -> None:
+    boxes = ([0, 0, 1, 1], None, [1, 0, 2, 1], None)
+    objects = [entry | {"box_px": box} for entry, box in zip(OBJECTS, boxes, strict=True)]
+    path = add_plain(shop, 1, labels=SCENE, objects=objects)
+    assert visible(path) == (["chair", "table"], ["chair a", "table"])
+
+
+def test_without_masks_or_boxes_nothing_is_known_to_be_visible(shop: Path) -> None:
+    assert visible(add_plain(shop, 1, labels=SCENE, objects=OBJECTS)) == (None, None)
+
+
 def add_with_depth(folder: Path, number: int) -> Path:
     names = {kind: f"{number:04d}_{kind}.png" for kind in ("depth", "normals")}
     path = add_plain(folder, number, depth_unit_mm=0.5, **names)
