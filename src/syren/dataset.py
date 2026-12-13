@@ -332,12 +332,20 @@ def _read_state(target: Path) -> State | None:
     return None
 
 
-def _next_split(rules: Rules, counts: Mapping[str, int], chosen: str | None) -> str | None:
-    if chosen is not None and chosen not in rules.splits:
-        raise ValueError(f"unknown split {chosen!r}; {', '.join(rules.splits) or 'no splits here'}")
-    if chosen is not None or not rules.splits:
-        return chosen
-    total = sum(counts.values()) + 1
+def check_split(rules: Rules, split: str | None) -> None:
+    if split is not None and split not in rules.splits:
+        raise ValueError(f"unknown split {split!r}; {', '.join(rules.splits) or 'no splits here'}")
+
+
+def choose_split(target: Path, rules: Rules, images: int = 1) -> str | None:
+    state = load_state(target) or State()
+    return _next_split(rules, state.splits, images)
+
+
+def _next_split(rules: Rules, counts: Mapping[str, int], images: int = 1) -> str | None:
+    if not rules.splits:
+        return None
+    total = sum(counts.values()) + images
     return max(rules.splits, key=lambda name: rules.splits[name] * total - counts.get(name, 0))
 
 
@@ -347,7 +355,8 @@ def _take_number(
     state = _read_state(target) or State(layout=rules.layout)
     if state.layout != rules.layout:
         raise ValueError(f"the dataset {target.name} was started with another layout")
-    split = _next_split(rules, state.splits, chosen)
+    check_split(rules, chosen)
+    split = chosen or _next_split(rules, state.splits)
     if split is not None:
         state.splits[split] = state.splits.get(split, 0) + 1
     for label in labels:

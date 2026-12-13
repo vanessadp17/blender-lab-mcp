@@ -17,7 +17,7 @@ Splits are off unless a layout file (0057) has a `split` with names and ratios, 
 
 Each image goes to the split that is furthest below its ratio, counted over the images added so far. Ten images at 80 and 20 percent give 8 and 2, and the ratios hold while a dataset grows. Nothing is random, so the same renders always give the same dataset. The counts are kept in the state file of the dataset.
 
-`render_camera(split="val")` puts an image in a split by hand, and it counts like any other. Once a list of shots can be rendered in one call, its images stay in one split unless the list says otherwise.
+`render_camera(split="val")` puts an image in a split by hand, and it counts like any other. Once a list of shots can be rendered in one call, its images stay in one split unless the list says otherwise. That split is chosen once, before the first image: the one that is furthest below its ratio with the whole group counted in, so a large group does not end up in a small split early on.
 
 A layout uses the split in a path as `{split}` and in data as `$split`. Scripts read it as `render.split`, which is None without splits.
 
