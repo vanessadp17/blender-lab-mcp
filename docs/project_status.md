@@ -110,7 +110,7 @@ Focus order:
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
-Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/syren/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (P3).
+Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vanessadp17/syren/issues/27) (P2), README walkthrough [#28](https://github.com/vanessadp17/syren/issues/28) (P2), Dependabot and ADR text [#29](https://github.com/vanessadp17/syren/issues/29) (P2), Windows `uv sync` note [#30](https://github.com/vanessadp17/syren/issues/30) (P2), Git LFS [#31](https://github.com/vanessadp17/syren/issues/31) (closed, see Open decisions).
 
 ## Parallel work
 
@@ -132,7 +132,8 @@ Each needs an ADR before its code starts (label `needs-adr`):
 - Planes, metadata and readers of the frame ring ([#150](https://github.com/vanessadp17/syren/issues/150)).
 - MCP over the network: login, permissions and what stays off ([#83](https://github.com/vanessadp17/syren/issues/83)).
 - Running blender tiers on dev pull requests, after #11 was dropped ([#27](https://github.com/vanessadp17/syren/issues/27)).
-- Config file format, phone image look and Git LFS (P3, later).
+- Config file format and phone image look (P3, later).
+- Git LFS ([#31](https://github.com/vanessadp17/syren/issues/31)): not needed until we ship real meshes or textures. Then choose between pointer files on PyPI with the real files downloaded after, and a separate install for the assets.
 
 ## Risks
 
