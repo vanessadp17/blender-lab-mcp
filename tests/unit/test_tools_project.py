@@ -11,6 +11,7 @@ from mcp.shared.context import RequestContext
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitRequestParams, ElicitResult, TextContent
 
+from syren import __version__
 from tests.mcp_helpers import call, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, error, ok
 
@@ -20,9 +21,12 @@ Answer = dict[str, Any] | str
 class Scene:
     """Answers like the blender-side project module and writes the files it would write."""
 
-    def __init__(self, path: Path | None = None, object_count: int = 0) -> None:
+    def __init__(
+        self, path: Path | None = None, object_count: int = 0, origin: str | None = None
+    ) -> None:
         self.path = path
         self.object_count = object_count
+        self.origin = origin
         self.calls: list[str] = []
 
     def __call__(self, request: dict[str, Any]) -> list[bytes]:
@@ -33,14 +37,18 @@ class Scene:
         if function == "current_project":
             name = self.path.stem if self.path else None
             path = str(self.path) if self.path else None
-            return ok({"name": name, "path": path, "object_count": self.object_count})(request)
+            info = {"name": name, "path": path, "origin": self.origin}
+            return ok({**info, "object_count": self.object_count})(request)
         if "path" in values:
             self.path = Path(values["path"])
+        if "version" in values:
+            assert values["version"] == __version__
+            self.origin = self.origin or "created"
         assert self.path is not None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_bytes(b"blend")
         info = {"name": self.path.stem, "path": str(self.path), "blender_version": "5.3.0"}
-        return ok(info)(request)
+        return ok({**info, "origin": self.origin})(request)
 
 
 def converse(
@@ -410,6 +418,33 @@ def test_save_project_needs_a_name_to_use_another_folder(tmp_path: Path, shop: P
         )
     assert failed
     assert scene.calls == []
+
+
+def test_the_project_tools_return_the_origin(tmp_path: Path, shop: Path) -> None:
+    with FakeBlender(Scene()) as fake:
+        server = server_for(fake.port, tmp_path)
+        calls = [("new_project", {"name": "shop"}), ("save_project", {})]
+        for tool, arguments in [*calls, ("open_project", {"project": "shop"})]:
+            assert call(server, tool, **arguments)[1]["origin"] == "created"
+
+
+def test_saving_under_a_new_name_marks_the_project(tmp_path: Path) -> None:
+    with FakeBlender(Scene(tmp_path / "office.blend")) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project", name="shop")
+    assert data["origin"] is not None
+
+
+def test_saving_in_place_does_not_mark_the_file(tmp_path: Path) -> None:
+    with FakeBlender(Scene(tmp_path / "office.blend")) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert data["origin"] is None
+
+
+def test_setting_a_default_profile_marks_the_file(tmp_path: Path, shop: Path) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(Scene(shop)) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project", default_profile="phone_one")
+    assert data["origin"] is not None
 
 
 def read_manifest(blend: Path) -> dict[str, Any]:
