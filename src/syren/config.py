@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     )
     projects_dir: LocalPath = Field(default_factory=lambda: user_documents_path() / "Syren")
     layout_script: LocalPath | None = None
+    blender_bin: LocalPath | None = None
     blender_host: str = "localhost"
     blender_port: int = 9876
     blender_timeout: float = 30.0
