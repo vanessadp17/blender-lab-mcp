@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from syren import __version__, cli
 from syren.cli import app
 from syren.config import Settings
+from syren.layouts import custom_dir
 from tests.unit.fake_blender import FakeBlender, ok
 
 runner = CliRunner()
@@ -29,7 +30,7 @@ def dummy_server(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def invoke_serve(port: int) -> Any:
-    return runner.invoke(app, ["serve"], env={"SYREN_BLENDER_PORT": str(port)})
+    return runner.invoke(app, ["mcp", "serve"], env={"SYREN_BLENDER_PORT": str(port)})
 
 
 def test_the_package_installs_one_command_with_its_own_name() -> None:
@@ -60,10 +61,26 @@ def test_serve_is_quiet_when_blender_is_reachable() -> None:
     assert DummyServer.ran
 
 
+def test_the_old_serve_command_is_gone() -> None:
+    assert runner.invoke(app, ["serve"]).exit_code == 2
+    assert "serve" not in runner.invoke(app, ["--help"]).stdout
+    assert "serve" in runner.invoke(app, ["mcp", "--help"]).stdout
+
+
+def test_a_person_who_starts_the_server_is_told_what_it_waits_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "_started_by_hand", lambda: True)
+    with FakeBlender(ok({"blender_version": "5.3.0"})) as fake:
+        result = invoke_serve(fake.port)
+    assert "Waiting for an AI client" in result.stderr
+    assert result.stdout == ""
+
+
 def test_config_set_is_remembered(config_file: Path) -> None:
     result = runner.invoke(app, ["config", "set", "blender_port", "4321"])
     assert result.exit_code == 0
-    assert "restart syren serve" in result.stdout
+    assert "restart syren mcp serve" in result.stdout
     assert json.loads(config_file.read_text()) == {"blender_port": 4321}
     assert Settings().blender_port == 4321
 
@@ -206,3 +223,56 @@ def test_dataset_test_fails_with_the_line_of_the_mistake(tmp_path: Path) -> None
     assert result.exit_code == 1
     assert "line 2" in result.stderr
     assert "lables" in result.stderr
+
+
+def test_dataset_layouts_lists_what_can_be_used() -> None:
+    folder = custom_dir()
+    folder.mkdir(parents=True)
+    (folder / "mine.json").write_text('{"extends": "hf_flat", "description": "Ours"}')
+    (folder / "broken.json").write_text("{")
+    result = runner.invoke(app, ["dataset", "layouts"])
+    assert result.exit_code == 0
+    assert "mine (your own): Ours" in result.stdout
+    assert "yolo_detect: YOLO object detection" in result.stdout
+    assert "broken (your own) cannot be used: " in result.stdout
+
+
+def test_dataset_export_takes_a_layout_by_name_or_from_the_settings(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    runner.invoke(app, ["config", "set", "layout", "hf_flat"])
+    runner.invoke(app, ["dataset", "export", "shop", "--name", "a"])
+    args = ["dataset", "export", "shop", "--name", "b", "--layout", "yolo_detect"]
+    assert runner.invoke(app, args).exit_code == 0
+    assert (shop / "a" / "shop_a_img_1.png").is_file()
+    assert (shop / "b" / "images" / "train" / "shop_b_img_1.jpg").is_file()
+
+
+def test_dataset_export_takes_a_layout_or_a_script(tmp_path: Path) -> None:
+    shop = tmp_path / "out" / "shop"
+    plain_render(shop, 1)
+    args = ["dataset", "export", "shop", "--layout", "hf_flat", "--script", "mine.py"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "not both" in result.stderr
+
+
+def test_dataset_test_tries_a_layout_by_name_or_file(tmp_path: Path) -> None:
+    path = tmp_path / "mine.json"
+    path.write_text('{"extends": "yolo_detect", "name": "{#:05d}"}')
+    named = runner.invoke(app, ["dataset", "test", "yolo_detect"])
+    given = runner.invoke(app, ["dataset", "test", str(path)])
+    assert (named.exit_code, given.exit_code) == (0, 0)
+    assert "labels/val/sample_dataset_img_3.txt" in named.stdout
+    assert "labels/val/00003.txt" in given.stdout
+    assert "blender renders: image, object_mask" in given.stdout
+    assert '"val": "images/val"' in given.stdout
+
+
+@pytest.mark.parametrize(
+    ("layout", "message"), [("coco", "available: hf_flat"), ("gone.json", "gone.json")]
+)
+def test_dataset_test_explains_a_layout_that_is_not_there(layout: str, message: str) -> None:
+    result = runner.invoke(app, ["dataset", "test", layout])
+    assert result.exit_code == 1
+    assert message in result.stderr

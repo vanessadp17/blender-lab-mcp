@@ -2,31 +2,61 @@
 
 An MCP server that lets an AI build true-scale scenes in Blender and render them through virtual cameras modelled on real devices, with camera pose and lens data saved beside every image.
 
-Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in a default layout or your own. The phone's image look comes next.
+Status: early. The server can check its connection to Blender, run code in it, create, open and save projects, build true-size boxes and cylinders, add cameras aimed at a target with the real lens and aperture of a phone (device profiles, or your own made from a photo's EXIF), and render them to png or jpeg with a metadata file beside each image, and masks of the labelled objects. Renders can be saved as a training dataset, in the format of YOLO or Hugging Face, or a layout of your own. The phone's image look comes next.
 
 ## How it fits together
 
-    AI client  <-- MCP over stdio -->  syren serve  <-- TCP socket -->  Blender (Blender Lab add-on)
+    AI client  <-- MCP over stdio -->  syren mcp serve  <-- TCP socket -->  Blender (Blender Lab add-on)
 
 The AI talks to one MCP server. It reaches Blender through the Blender Lab add-on, which is vendored in `src/syren/vendor/blender-lab-mcp/`. Decisions and their reasons are in `docs/adr/`.
 
 ## Install
 
-Syren is on PyPI from version 0.5.0. It needs Blender 5.3 and Python 3.11 to 3.14. [uv](https://docs.astral.sh/uv/) downloads a suitable Python if you have none:
+Syren needs Blender 5.3 or later and [uv](https://docs.astral.sh/uv/), which also downloads a suitable Python (3.11 to 3.14). Install both for your system, then open a new terminal.
+
+**Windows**, in PowerShell:
+
+    winget install --id BlenderFoundation.Blender -e
+    winget install --id astral-sh.uv -e
+
+**macOS**, with [Homebrew](https://brew.sh):
+
+    brew install --cask blender
+    brew install uv
+
+**Linux**, where the snap is for x86-64 only:
+
+    sudo snap install blender --classic
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+Blender from [blender.org](https://www.blender.org/download/) works on all three. On Linux, unpack it in `/opt` or your home folder, where syren looks for it, or use the Flatpak `org.blender.Blender`.
+
+Then, on every system, close Blender and run:
 
     uv tool install syren
-
-`pip install syren` works too. Then close Blender and run:
-
     syren setup
 
-It finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
+If the terminal does not know `syren`, run `uv tool update-shell` and open a new one. `pip install syren` works too, but many Linux distributions and Homebrew only allow it in a virtual environment.
+
+Setup finds Blender, installs the Blender Lab add-on into it, asks where to keep your projects and renders, offers a bookmark to your projects in Blender's file window, and offers to add syren to Claude Code. For another AI client it prints the command to register. Run it again after an upgrade, because a new version can bring a newer add-on.
+
+The command that starts the server was `syren serve` up to version 0.5.1 and is now `syren mcp serve`. Run `syren setup` after upgrading to correct Claude Code. In another client, change the arguments to `mcp serve`.
 
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
-If Blender is not found, say where it is with `syren config set blender_bin <path>`. In a script, where nothing can be asked, use flags:
+When something does not work, `syren doctor` checks Blender, the add-on and the connection, and prints a fix for each problem.
 
-    syren setup --yes --register --projects-dir D:/Scenes --out-dir D:/Renders
+If Blender is not found, say where it is. The path is that of the program itself:
+
+| System | Command |
+|---|---|
+| Windows | `syren config set blender_bin "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"` |
+| macOS | `syren config set blender_bin /Applications/Blender.app/Contents/MacOS/Blender` |
+| Linux | `syren config set blender_bin /opt/blender-5.3/blender` |
+
+In a script, where nothing can be asked, use flags:
+
+    syren setup --yes --register --bookmark --projects-dir D:/Scenes --out-dir D:/Renders
 
 The commands below start with `uv run` because they are for a checkout. Leave it out when syren is installed.
 
@@ -40,10 +70,12 @@ Enable online access in Blender, then start Blender normally. The add-on listens
 
     blender --background --online-mode --command blender_mcp
 
+When `blender` is not on the path, as is usual on Windows and macOS, use the full path of the program.
+
 ## Use
 
     uv run syren version
-    uv run syren serve
+    uv run syren mcp serve
 
 `.mcp.json` registers the server for Claude Code in this folder.
 
@@ -53,7 +85,15 @@ Settings are kept for you in a config file. `SYREN_` environment variables, for 
     uv run syren config set out_dir D:/Renders
     uv run syren config unset out_dir
 
-Renders go to `out/` beside the config file unless `out_dir` says otherwise, for example `%LOCALAPPDATA%\syren\out` on Windows. `syren config show` prints both paths. To keep using the `out/` folder of a checkout, set `out_dir` to it.
+Renders go to `out/` beside the config file unless `out_dir` says otherwise. `syren config show` prints both paths. The config file is in:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\syren` |
+| macOS | `~/Library/Application Support/syren` |
+| Linux | `~/.config/syren` |
+
+To keep using the `out/` folder of a checkout, set `out_dir` to it.
 
 Projects are kept apart from renders, each in its own folder with a small manifest, by default `Documents/Syren/<name>/<name>.blend`. To keep them somewhere else:
 
@@ -89,9 +129,45 @@ Ask the AI for depth, normals or boxes with a render when you need them. They ar
 
 A box goes around an object and its parts without a label. Parts with their own label have their own box; join them through `parent_id` to get the whole.
 
-### Your own layout
+### Layouts
 
-To choose the folders and files yourself, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
+A layout decides the folders, names and contents of the files. Two come with syren:
+
+| Layout | Makes |
+|---|---|
+| `yolo_detect` | images and label files per split, and the `data.yaml` to train YOLO with |
+| `hf_flat` | images beside a `metadata.jsonl`, as `load_dataset("imagefolder")` of Hugging Face reads them |
+
+Ask the AI for one by name when you start a dataset, or describe what you need: it can write a layout, show you the files it makes and save it. A dataset keeps the layout it was started with. Blender renders only what the layout uses. Pick one for all new datasets, or save plain renders with one:
+
+    uv run syren config set layout yolo_detect
+    uv run syren dataset export shop --layout yolo_detect
+
+Layouts that divide the images into splits, such as 80 % `train` and 20 % `val`, do so as images are added. The first image in `val` is the third, so a dataset needs at least three to train on. Views that look almost the same should be in one split: ask the AI to put them all in `train` or all in `val`.
+
+### Your own layout file
+
+Your own layouts are JSON files in `dataset_layouts/` beside the config file. This one changes the names and shares of `yolo_detect`:
+
+```json
+{
+  "extends": "yolo_detect",
+  "description": "YOLO with numbered files",
+  "name": "{project}_{#:05d}",
+  "split": {"train": 0.7, "val": 0.2, "test": 0.1}
+}
+```
+
+List the layouts, then try one by name or file on three made-up images. It shows the files, what is in them and what Blender has to render:
+
+    uv run syren dataset layouts
+    uv run syren dataset test my_layout.json
+
+`src/syren/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
+
+### Your own layout script
+
+For what a layout file cannot do, write a Python file with a function called `save`. It is called once per image, instead of the default layout, with everything known about the image and the folder of the dataset. This one makes a folder per label, each with its own `metadata.json`:
 
 ```python
 import json
@@ -120,6 +196,8 @@ Try it on three made-up images, then use it for every dataset or for one export:
     uv run syren config set layout_script D:/my_layout.py
     uv run syren dataset export shop --script my_layout.py
 
+`layout` and `layout_script` cannot both be set for new datasets; `syren config unset` clears one.
+
 | Field of `render` | Holds |
 |---|---|
 | `project`, `dataset` | their names |
@@ -131,13 +209,14 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `all_labels` | every label in the dataset so far with its id |
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |
+| `split` | `None`, only layout files have splits |
 
-`mask`, `object_mask`, `labels` and `objects` are `None` for an image without masks. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `syren.dataset` in your function.
+`mask` and `object_mask` are `None` for an image without masks. `labels` and `objects` are then `None` too, unless it was rendered with `boxes`. Copy files, do not move them: an export reads your original renders. While rendering, an image your function does not save is lost. A script runs with your permissions, so only use one you trust. To keep the default files and add to them, call `default_layout(render, out)` from `syren.dataset` in your function.
 
 ## Directories
 
 - `src/syren/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
-- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
+- `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels and masks are not turned off, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/syren/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
 - `tests/` unit, bpy, integration and live tiers

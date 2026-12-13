@@ -9,12 +9,14 @@ from PIL import Image
 from syren.dataset import (
     LayoutError,
     Render,
+    add_label_mask,
     add_render,
     add_visible_boxes,
     build_index,
     default_layout,
     export,
     load_layout,
+    remove_object_mask,
     try_layout,
 )
 
@@ -300,6 +302,7 @@ def test_export_refuses_a_bad_name_or_an_empty_project(shop: Path) -> None:
 
 def test_trying_a_layout_shows_the_render_and_the_files(tmp_path: Path) -> None:
     report = try_layout(default_layout)
+    assert "metadata.jsonl" in report.contents
     assert report.sample.depth_unit_mm == 0.5
     assert all("full_box_px" in o and "box_px" in o for o in report.sample.objects or [])
     assert "depth/sample_dataset_img_1.png" in report.files
@@ -335,6 +338,29 @@ def test_the_script_in_the_readme_groups_renders_by_label(tmp_path: Path) -> Non
     assert "table/images/sample_dataset_img_2.png" not in report.files
 
 
+def test_the_label_mask_is_made_from_the_object_mask(shop: Path) -> None:
+    ids = {"chair": 1, "lamp": 254, "table": 255}
+    objects = [*OBJECTS[:2], {**OBJECTS[2], "id": 32767}, OBJECTS[3]]
+    path = add_plain(
+        shop, 1, mask=None, object_mask="0001_objects.png", labels=ids, objects=objects
+    )
+    wide = b"".join(n.to_bytes(2, "little") for n in (0, 1, 2, 32767, 4, 4, 0, 1))
+    Image.frombytes("I;16", SIZE, wide).save(shop / "0001_objects.png")
+    made = shop / "0001_mask.png"
+    assert add_label_mask(path) == made
+    with Image.open(made) as image:
+        assert (image.mode, image.size) == ("L", SIZE)
+    assert pixels(made) == [0, 1, 1, 255, 254, 254, 0, 1]
+    assert json.loads(path.read_text())["mask"] == "0001_mask.png"
+
+
+def test_a_render_without_an_object_mask_gets_no_label_mask(shop: Path) -> None:
+    path = add_plain(shop, 1, mask=None, object_mask=None, labels={}, objects=[])
+    assert add_label_mask(path) is None
+    assert json.loads(path.read_text())["mask"] is None
+    assert not (shop / "0001_mask.png").exists()
+
+
 def test_visible_boxes_go_around_the_pixels_of_each_object(shop: Path) -> None:
     path = add_masked(shop, 1, objects=(0, 1, 1, 0, 300, 0, 1, 2))
     add_visible_boxes(path)
@@ -353,6 +379,38 @@ def test_a_render_without_masks_has_no_boxes_to_add(shop: Path) -> None:
     path = add_plain(shop, 1, object_mask=None, objects=[])
     add_visible_boxes(path)
     assert json.loads(path.read_text())["objects"] == []
+
+
+def test_removing_the_object_mask_keeps_the_boxes_read_from_it(shop: Path) -> None:
+    path = add_masked(shop, 1)
+    add_visible_boxes(path)
+    boxed = json.loads(path.read_text())
+    remove_object_mask(path)
+    assert json.loads(path.read_text()) == boxed | {"object_mask": None}
+    assert not (shop / "0001_objects.png").exists()
+
+
+def visible(path: Path) -> tuple[list[str] | None, list[str] | None]:
+    render = add_render(path, path.parent / "chairs", default_layout)
+    labels = None if render.labels is None else list(render.labels)
+    return labels, None if render.objects is None else [o["name"] for o in render.objects]
+
+
+def test_without_a_label_mask_the_labels_are_those_of_the_visible_objects(shop: Path) -> None:
+    path = add_masked(shop, 1)
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"mask": None}))
+    assert visible(path) == (["chair", "table"], ["chair a", "chair b", "table"])
+
+
+def test_without_masks_an_object_with_a_visible_box_is_visible(shop: Path) -> None:
+    boxes = ([0, 0, 1, 1], None, [1, 0, 2, 1], None)
+    objects = [entry | {"box_px": box} for entry, box in zip(OBJECTS, boxes, strict=True)]
+    path = add_plain(shop, 1, labels=SCENE, objects=objects)
+    assert visible(path) == (["chair", "table"], ["chair a", "table"])
+
+
+def test_without_masks_or_boxes_nothing_is_known_to_be_visible(shop: Path) -> None:
+    assert visible(add_plain(shop, 1, labels=SCENE, objects=OBJECTS)) == (None, None)
 
 
 def add_with_depth(folder: Path, number: int) -> Path:
@@ -381,3 +439,8 @@ def test_the_default_layout_saves_depth_and_normals(shop: Path) -> None:
     assert first["depth_unit_mm"] == 0.5
     keys = ("depth_file_name", "normals_file_name", "depth_unit_mm")
     assert [second[key] for key in keys] == [None] * 3
+
+
+def test_a_script_may_write_text_in_another_encoding(tmp_path: Path) -> None:
+    body = "def save(r, out):\n    (out / 'a.txt').write_bytes(bytes([0x43, 0xe9]))\n"
+    assert try_layout(load_layout(script(tmp_path, body))).files == ["a.txt"]

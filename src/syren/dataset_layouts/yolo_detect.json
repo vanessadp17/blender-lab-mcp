@@ -1,0 +1,19 @@
+{
+  "description": "YOLO object detection: images and label files per split, and the data.yaml to train with",
+  "split": {"train": 0.8, "val": 0.2},
+  "files": {
+    "image": {"path": "images/{split}/{name}.jpg", "source": "image", "quality": 95},
+    "labels": {
+      "path": "labels/{split}/{name}.txt",
+      "body": {"$each": "objects", "row": ["$object.class_index", "$object.box.cxcywh_norm"]}
+    },
+    "data": {
+      "path": "data.yaml",
+      "body": {
+        "train": "images/train",
+        "val": "images/val",
+        "names": {"$each": "labels", "row": "$label.name"}
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated 2026-12-08, at v0.3.0. Planned work lives in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2); this page summarises and links them. How to pick up work is in [CONTRIBUTING](../CONTRIBUTING.md#picking-up-work).
+Last updated 2026-12-13, at v0.5.1. Planned work lives in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2); this page summarises and links them. How to pick up work is in [CONTRIBUTING](../CONTRIBUTING.md#picking-up-work).
 
 Goal: an AI builds true-scale scenes in Blender and renders them through virtual cameras modelled on real phones, with pose and lens data saved beside every image, so the output can become a labelled dataset.
 
@@ -16,26 +16,36 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `new_project` | empty project in its own folder, asks before leaving the open scene |
 | `open_project` | project by name or any `.blend` by path, scripts in the file do not run |
 | `save_project` | save in place or under a new name, never over another project |
-| `create_object` | box or cylinder in mm, with `parent_name` and `label`, size read back |
+| `list_objects` | every object with its type, parent and label |
+| `get_object` | size in mm, world location and rotation, parent and label of one object |
+| `list_cameras` | every camera with its optics, pose, profile and aim |
+| `create_object` | box, cylinder, sphere or plane in mm, with `parent_name` and `label`, size read back |
+| `import_model` | obj, gltf or glb from `assets/models/` at true size, checked against `expected_size_mm` |
+| `move_object`, `rotate_object` | set the world location in mm or the world rotation in degrees |
+| `delete_object` | one object, or its children too with `with_children` |
+| `clear_scene` | remove every object and keep the scene settings |
+| `set_material` | a base colour, or a texture from `assets/textures/` with a real repeat size in mm |
+| `add_light` | point, area or sun light with real power, aimed at an object or point |
 | `create_camera` | real optics from a profile or typed values, aimed at an object or point, `frame_offset_pct`, `f_number`, `focus_mm` |
-| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout |
+| `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `masks=False` leaves the masks out; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout, and `layout` and `split` choose them |
+| `list_layouts`, `preview_layout`, `save_layout` | the dataset layouts with their fields, a trial on made-up images, and a layout of your own |
 | `list_profiles` | built-in and custom device profiles with their lenses |
 | `profile_from_photo` | custom lens from a jpeg's EXIF |
 | `save_profile` | custom lens from typed values |
 
 **Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
 
-**CLI (`syren`):** `setup`, `serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `export`, `test`. No command runs a render or a scene without an AI client.
+**CLI (`syren`):** `setup`, `doctor`, `mcp serve`, `version`, `config set`, `unset`, `show` and `dataset index`, `layouts`, `export`, `test`. No command runs a render or a scene without an AI client.
 
-**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `SYREN_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT_SCRIPT`, `BLENDER_BIN`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
+**Configuration:** a user config file (ADR 0041), with `out/` beside it as the default output folder (ADR 0045) and `assets/` for the user's own files (ADR 0051), overridden by environment variables with the `SYREN_` prefix: `ASSETS_DIR`, `OUT_DIR`, `PROFILES_DIR`, `PROJECTS_DIR`, `LAYOUT`, `LAYOUT_SCRIPT`, `BLENDER_BIN`, `BLENDER_HOST`, `BLENDER_PORT` (9876), `BLENDER_TIMEOUT` (30 s), `RENDER_TIMEOUT` (600 s).
 
 **Projects (ADRs 0042, 0043):** `<projects_dir>/<name>/<name>.blend` with a `manifest.json` beside it, by default in `Documents/Syren`. Renders stay apart in `out/<project>/NNNN.<ext>` with a json beside each, named after the open `.blend` file (or `untitled`).
 
-**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries), `dataset` (index, layouts, export) and `config`.
+**Layers:** `cli` -> `mcp_server` (assembles the server) -> `tools` (one module per domain: tools, instructions, validation, readback checks) -> `bridge` (socket client, snippet builder) -> `blender_side` (self-contained bpy modules for objects, camera, render, probe). Also `profiles` and `formats` (registries), `dataset` (index, export, adding an image), `layouts`, `layout_writer` and `layout_library` (layout files) and `config`. `rendering` renders an image and adds it to a dataset without MCP, for every way in (ADR 0076).
 
 ## Done
 
-**Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates). `main` is at v0.3.0; `dev` has only documentation and CI changes since.
+**Releases:** v0.1.0 (foundation), v0.2.0 (scene building), v0.3.0 (cameras, rendering, device profiles, quality gates), v0.4.0 (scene inspection and editing, projects, masks, datasets), v0.5.0 (the syren name, licence, PyPI), v0.5.1 (`syren setup`). `main` is at v0.5.1. Not released yet, on `dev`: `syren doctor`, the Syren bookmark, the `masks` switch and layout files.
 
 **Project foundation (ADRs 0001 to 0019)**
 - uv environment on Python 3.13, unit tests on 3.11 to 3.14, ruff, basedpyright, four pytest tiers (unit, bpy, integration, live), pre-commit and pre-push hooks.
@@ -43,6 +53,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 - Repository checks: `scripts.check_conventions`, `scripts.check_text`, `scripts.release`.
 - Reusable CI workflows, Dependabot through dev, branch rulesets for dev and main.
 - The Blender Lab add-on 1.0.3 is in the package with its checksum, and `syren setup` installs it (ADRs 0016, 0052, 0065).
+- `syren setup` also offers a Syren bookmark to the projects folder in Blender's file window (ADR 0054), and `syren doctor` checks the whole setup and prints a fix for each failure (ADR 0068).
 
 **Blender connection (ADR 0011):** socket client for the add-on, a snippet builder for self-contained blender-side modules, and the `ping`, `blender_status` and `execute_blender_code` tools.
 
@@ -52,17 +63,19 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Rendering (ADR 0026):** `out/<project>/NNNN.<ext>` plus `NNNN.json` with pose, optics, intrinsics and aim. PNG and JPEG, engine and device as arguments.
 
-**Masks (ADR 0044):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json.
+**Masks (ADRs 0044, 0056):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json. Blender renders the object mask and the server makes the label mask from it.
 
 **Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.
 
 **Datasets (ADR 0046):** `render_camera(dataset=...)` or `syren dataset export` saves each image through a layout, the default one or a user script with `save(render, out)`. Label ids stay the same within a dataset.
 
+**Layout files (ADRs 0057, 0058):** the engine reads, checks and writes datasets from a JSON file, with splits and the built-in `hf_flat` and `yolo_detect`. The AI lists, tries and saves layouts with tools, people use `syren dataset`, and the `layout` setting picks one for new datasets (ADRs 0076, 0077). A dataset is locked while an image is added (ADR 0075).
+
 **Device profiles (ADRs 0027, 0051):** 16 phones with 41 lenses, each with a sourced EXIF origin and real aperture for depth of field, plus custom profiles from a photo or typed values. The built-in ones ship in the package and custom ones are kept beside the config file.
 
 **Quality gates (ADRs 0028 to 0032):** merged coverage floor at 80 percent with diff coverage on pull requests into dev, extended ruff rules, lizard for length and duplication, strict typing for `src`.
 
-**Verification (2026-12-08, `dev`):** 339 unit and bpy tests pass. The 10 integration tests were skipped in that run because no Blender binary was on the path; they last passed against a local Blender 5.3 before v0.3.0.
+**Verification (2026-12-13, `dev`):** 979 unit and bpy tests pass, and all 27 integration tests pass against a local Blender 5.3.
 
 ## Priorities
 
@@ -74,27 +87,26 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | P3 Someday | Needs data, an ADR or a decision first | The decision is recorded |
 
 Focus order:
-1. [#18](https://github.com/vanessadp17/syren/issues/18): split `mcp_server.py` into per-domain tool modules. Done.
-2. Then, in parallel, the P1 paths: masks [#33](https://github.com/vanessadp17/syren/issues/33), dataset index [#39](https://github.com/vanessadp17/syren/issues/39), scene read tools [#46](https://github.com/vanessadp17/syren/issues/46), projects [#57](https://github.com/vanessadp17/syren/issues/57), batch shots [#63](https://github.com/vanessadp17/syren/issues/63) and the real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70).
-3. Work that does not wait for the split can start now: [#34](https://github.com/vanessadp17/syren/issues/34), [#40](https://github.com/vanessadp17/syren/issues/40), [#41](https://github.com/vanessadp17/syren/issues/41), [#64](https://github.com/vanessadp17/syren/issues/64), [#71](https://github.com/vanessadp17/syren/issues/71), [#72](https://github.com/vanessadp17/syren/issues/72).
+1. Batch shots [#63](https://github.com/vanessadp17/syren/issues/63), starting with the shot-list schema [#64](https://github.com/vanessadp17/syren/issues/64).
+2. The real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70), starting with the capture protocol [#71](https://github.com/vanessadp17/syren/issues/71).
 
 ## Roadmap
 
 | Feature | Priority | Issue | ADRs | Status |
 |---|---|---|---|---|
 | Split `mcp_server.py` into tool modules | P0 | [#18](https://github.com/vanessadp17/syren/issues/18) | 0033 | Done |
-| Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/syren/issues/26) | 0034 | In review |
+| Issues and project board for planning | P0 | [#26](https://github.com/vanessadp17/syren/issues/26) | 0034 | Done |
 | Dataset output: masks, index, export, extra ground truth | P1 | [#32](https://github.com/vanessadp17/syren/issues/32) | 0024, 0026, 0044 to 0049 | Done |
-| Dataset layouts as files: [#144](https://github.com/vanessadp17/syren/issues/144), [#145](https://github.com/vanessadp17/syren/issues/145), [#146](https://github.com/vanessadp17/syren/issues/146) | P1 | [#143](https://github.com/vanessadp17/syren/issues/143) | 0056 to 0058 | Not started |
-| Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/syren/issues/45) | 0020 to 0024 | Not started |
+| Dataset layouts as files: [#144](https://github.com/vanessadp17/syren/issues/144), [#145](https://github.com/vanessadp17/syren/issues/145), [#146](https://github.com/vanessadp17/syren/issues/146) | P1 | [#143](https://github.com/vanessadp17/syren/issues/143) | 0056 to 0058, 0075 to 0077 | Done |
+| Scene inspection and editing: read, edit, materials, lights, shapes, import | P1 | [#45](https://github.com/vanessadp17/syren/issues/45) | 0020 to 0024 | Done |
 | Project management: new, open, save, manifest | P1 | [#56](https://github.com/vanessadp17/syren/issues/56) | 0026, 0041 to 0043 | Done |
 | Cameras and batch shots | P1 | [#62](https://github.com/vanessadp17/syren/issues/62) | 0025, 0027 | Not started |
 | Accuracy verification: real phone, live tier, GPU vs CPU | P1 | [#69](https://github.com/vanessadp17/syren/issues/69) | 0006, 0027 | Not started |
 | MCP surface and CLI: image results, resources, progress, CLI, API docs, config, HTTP | P2 | [#76](https://github.com/vanessadp17/syren/issues/76) | 0011 to 0013 | Not started |
-| Packaging: PyPI, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/syren/issues/88) | 0009, 0016, 0051, 0052, 0064, 0065 | Started: on PyPI, with `syren setup`; `syren doctor` is left |
-| COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
+| Packaging: PyPI, `syren setup`, `syren doctor` | P2 | [#88](https://github.com/vanessadp17/syren/issues/88) | 0009, 0016, 0051, 0052, 0054, 0064, 0065, 0068 | Done |
+| COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Waits for [#149](https://github.com/vanessadp17/syren/issues/149) |
 | Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/syren/issues/149) | 0059 | Can start now |
-| Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Waits for [#145](https://github.com/vanessadp17/syren/issues/145) |
+| Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Can start now |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
@@ -102,19 +114,15 @@ Standalone issues: CI tiers on dev pull requests [#27](https://github.com/vaness
 
 ## Parallel work
 
-After [#18](https://github.com/vanessadp17/syren/issues/18), each feature mostly owns its own modules:
+These can be worked on at the same time, because each one mostly owns its own modules:
 
 | Work | Owns |
 |---|---|
-| Masks [#33](https://github.com/vanessadp17/syren/issues/33) | `blender_side/render.py`, `tools/render.py` |
-| Dataset index [#39](https://github.com/vanessadp17/syren/issues/39) | new `dataset.py`, `cli.py` |
-| Read tools [#46](https://github.com/vanessadp17/syren/issues/46) | new `blender_side/inspect.py`, `tools/inspect.py` |
-| Edit tools [#50](https://github.com/vanessadp17/syren/issues/50) | `blender_side/objects.py`, `tools/objects.py` |
-| Projects [#57](https://github.com/vanessadp17/syren/issues/57) | new `blender_side/project.py`, `tools/project.py` |
 | Batch shots [#63](https://github.com/vanessadp17/syren/issues/63) | new `blender_side/batch.py`, `tools/batch.py` |
-| Real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70) | `docs/accuracy.md`, `scripts/compare_photo.py` |
+| Real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70) | new `docs/accuracy.md`, `scripts/compare_photo.py` |
+| Find visible boxes faster [#149](https://github.com/vanessadp17/syren/issues/149) | new `regions.py`, `dataset.py` |
 
-Known overlaps: masks and [#60](https://github.com/vanessadp17/syren/issues/60) both touch `render.py`, and edit tools and more shapes [#55](https://github.com/vanessadp17/syren/issues/55) both touch `objects.py`. Run those one after the other.
+Known overlaps: spatial fields [#154](https://github.com/vanessadp17/syren/issues/154) touch `dataset.py`, as [#149](https://github.com/vanessadp17/syren/issues/149) does. Do them after it.
 
 ## Open decisions
 

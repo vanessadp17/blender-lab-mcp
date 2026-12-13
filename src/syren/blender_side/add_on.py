@@ -16,4 +16,5 @@ def add_on_state(repo: str, name: str) -> dict[str, Any]:
         "version": version,
         "enabled": f"bl_ext.{repo}.{name}" in preferences.addons,
         "online_access": bpy.app.online_access,
+        "config_dir": bpy.utils.user_resource("CONFIG"),
     }

@@ -1625,12 +1625,14 @@ wheels = [
 
 [[package]]
 name = "syren"
-version = "0.5.1"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
+    { name = "filelock" },
     { name = "mcp" },
     { name = "pillow" },
     { name = "platformdirs" },
+    { name = "prompt-toolkit" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "questionary" },
@@ -1656,9 +1658,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "filelock", specifier = ">=4.3" },
     { name = "mcp", specifier = ">=1.2,<2" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "platformdirs", specifier = ">=4" },
+    { name = "prompt-toolkit", specifier = ">=3.0.36" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pydantic-settings", specifier = ">=2.6,<3" },
     { name = "questionary", specifier = ">=2.1.1" },

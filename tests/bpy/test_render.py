@@ -13,7 +13,7 @@ from syren.blender_side import render as render_module
 from syren.blender_side.camera import create_camera
 from syren.blender_side.objects import create_box, create_cylinder
 from syren.blender_side.render import render_image
-from syren.dataset import add_visible_boxes, try_layout
+from syren.dataset import add_label_mask, add_visible_boxes, try_layout
 
 SIZE = (64, 48)
 
@@ -43,7 +43,9 @@ def render(out: Path, **overrides: Any) -> dict[str, Any]:
         "samples": 4,
         "device": "CPU",
     }
-    return render_image(**{**args, **overrides})
+    info = render_image(**{**args, **overrides})
+    mask = add_label_mask(Path(info["metadata_path"]))
+    return {**info, "mask_path": mask and str(mask)}
 
 
 def image_size(path: str) -> tuple[int, int]:
@@ -294,6 +296,32 @@ def test_the_masks_hold_the_label_and_the_object_of_every_pixel(tmp_path: Path) 
         assert mask_id_at(info, "object_mask_path", name) == ids[name]
     assert set(mask_ids(info, "mask_path")) == {0, 1, 2}
     assert set(mask_ids(info, "object_mask_path")) == {0, 1, 2, 3}
+
+
+def test_blender_renders_one_mask_and_not_the_label_mask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_chairs_and_a_bin()
+    real, rendered = render_module._render_png, []
+
+    def count(scene: Any, path: Path, *rest: Any) -> None:
+        rendered.append(path.name)
+        real(scene, path, *rest)
+
+    monkeypatch.setattr(render_module, "_render_png", count)
+    render(tmp_path)
+    assert rendered == ["0001_objects.png"]
+
+
+def test_the_object_mask_can_be_left_out(tmp_path: Path) -> None:
+    two_chairs_and_a_bin()
+    info = render(tmp_path, object_mask=False)
+    assert (info["mask_path"], info["object_mask_path"]) == (None, None)
+    meta = metadata(info)
+    assert (meta["mask"], meta["object_mask"]) == (None, None)
+    assert meta["labels"] == {"bin": 1, "chair": 2}
+    assert [o["name"] for o in meta["objects"]] == ["bin", "chair a", "chair b"]
+    assert sorted(p.name for p in (tmp_path / "untitled").iterdir()) == ["0001.json", "0001.png"]
 
 
 def test_an_unlabelled_part_counts_as_its_labelled_parent(tmp_path: Path) -> None:

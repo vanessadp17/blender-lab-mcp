@@ -37,7 +37,7 @@ def test_blender_bin_is_used_before_the_path(
 
 def test_a_blender_bin_that_is_gone_is_not_replaced_by_another(usual: Path, tmp_path: Path) -> None:
     touch(usual / "Blender 5.3" / "blender")
-    with pytest.raises(ValueError, match="blender_bin"):
+    with pytest.raises(ValueError, match="syren config set blender_bin"):
         setup.find_blender(tmp_path / "gone")
 
 
@@ -64,6 +64,49 @@ def test_every_system_has_usual_places() -> None:
     assert set(setup.USUAL_PLACES) == {"win32", "darwin", "linux"}
 
 
+@pytest.mark.parametrize(
+    ("system", "install", "example"),
+    [
+        ("win32", "winget install", "blender.exe"),
+        ("darwin", "brew install --cask blender", "Blender.app/Contents/MacOS/Blender"),
+        ("linux", "snap install blender --classic", "/opt/"),
+        ("freebsd", "https://www.blender.org/download/", "/opt/"),
+    ],
+)
+def test_a_missing_blender_is_explained_for_the_system_it_is_missing_on(
+    monkeypatch: pytest.MonkeyPatch, system: str, install: str, example: str
+) -> None:
+    monkeypatch.setattr(setup.sys, "platform", system)
+    monkeypatch.setattr(setup, "USUAL_PLACES", {})
+    monkeypatch.setattr(setup.shutil, "which", lambda _name: None)
+    with pytest.raises(ValueError, match="Blender was not found") as caught:
+        setup.find_blender(None)
+    text = str(caught.value)
+    assert install in text
+    assert example in text
+    assert [other for other in ("winget", "brew", "snap") if other in text] == [
+        word for word in ("winget", "brew", "snap") if word in install
+    ]
+
+
+def test_a_flatpak_is_used_when_there_is_no_other_blender(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    places = [pattern for _, pattern in setup.USUAL_PLACES["linux"]]
+    assert places.count("org.blender.Blender") == 2
+    exports, opt = tmp_path / "exports", tmp_path / "opt"
+    monkeypatch.setattr(
+        setup,
+        "USUAL_PLACES",
+        {sys.platform: ((opt, "blender*/blender"), (exports, "org.blender.Blender"))},
+    )
+    monkeypatch.setattr(setup.shutil, "which", lambda _name: None)
+    flatpak = touch(exports / "org.blender.Blender")
+    assert setup.find_blender(None) == flatpak
+    other = touch(opt / "blender-5.3" / "blender")
+    assert setup.find_blender(None) == other
+
+
 ZIP_VERSION = setup.ADD_ON_VERSION
 
 
@@ -72,7 +115,12 @@ class FakeRun:
 
     def __init__(self, version: str = "5.3.0") -> None:
         self.version = version
-        self.state: dict[str, Any] = {"version": None, "enabled": False, "online_access": True}
+        self.state: dict[str, Any] = {
+            "version": None,
+            "enabled": False,
+            "online_access": True,
+            "config_dir": "config",
+        }
         self.after_install: dict[str, Any] = {"version": ZIP_VERSION, "enabled": True}
         self.calls: list[list[str]] = []
 
@@ -123,7 +171,7 @@ def test_a_program_that_is_not_blender_is_refused(
     monkeypatch.setattr(
         setup.subprocess, "run", lambda command, **_: CompletedProcess(command, 0, "hello", "")
     )
-    with pytest.raises(ValueError, match="hello"):
+    with pytest.raises(ValueError, match=r"hello.*syren config set blender_bin"):
         setup.blender_version(BLENDER)
 
 
@@ -136,9 +184,22 @@ def test_a_blender_that_hangs_is_explained(monkeypatch: pytest.MonkeyPatch) -> N
         setup.blender_version(BLENDER)
 
 
+def test_a_blender_that_cannot_be_used_says_how_to_choose_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(_command: list[str], **_kwargs: object) -> None:
+        raise PermissionError("no access")
+
+    monkeypatch.setattr(setup.subprocess, "run", refuse)
+    with pytest.raises(ValueError, match=r"no access.*syren config set blender_bin"):
+        setup.blender_version(BLENDER)
+
+
 def test_the_state_is_found_between_the_other_output(blender: FakeRun) -> None:
     state = setup.read_state(BLENDER)
-    assert state == setup.AddOnState(version=None, enabled=False, online_access=True)
+    assert state == setup.AddOnState(
+        version=None, enabled=False, online_access=True, config_dir=Path("config")
+    )
     assert not state.ready
 
 
@@ -198,36 +259,76 @@ def test_an_installed_syren_is_registered_by_its_name(script_dirs: tuple[Path, P
     program(own, "syren")
     program(shared, "syren")
     program(shared, "uvx")
-    assert setup.serve_command() == ["syren", "serve"]
+    assert setup.serve_command() == ["syren", "mcp", "serve"]
 
 
 def test_a_temporary_syren_is_registered_through_uvx(script_dirs: tuple[Path, Path]) -> None:
     own, shared = script_dirs
     program(own, "syren")
     program(shared, "uvx")
-    assert setup.serve_command() == ["uvx", "syren", "serve"]
+    assert setup.serve_command() == ["uvx", "syren", "mcp", "serve"]
 
 
 def test_without_uvx_the_name_is_all_there_is(script_dirs: tuple[Path, Path]) -> None:
     program(script_dirs[0], "syren")
-    assert setup.serve_command() == ["syren", "serve"]
+    assert setup.serve_command() == ["syren", "mcp", "serve"]
 
 
-@pytest.mark.parametrize(
-    ("code", "error"), [(0, ""), (1, "MCP server syren already exists in user config")]
-)
-def test_claude_code_is_registered_once(
-    monkeypatch: pytest.MonkeyPatch, code: int, error: str
+SERVE = ["syren", "mcp", "serve"]
+ADD = ["claude", "mcp", "add", "--scope", "user", "syren", "--", *SERVE]
+GET = ["claude", "mcp", "get", "syren"]
+REMOVE = ["claude", "mcp", "remove", "--scope", "user", "syren"]
+
+
+class FakeClaude:
+    """Stands in for Claude Code, with the registration it already holds."""
+
+    def __init__(self, held: str | None) -> None:
+        self.held = held
+        self.calls: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_kwargs: object) -> CompletedProcess[str]:
+        self.calls.append(command)
+        if command == ADD and self.held is not None:
+            return CompletedProcess(
+                command, 1, "", "MCP server syren already exists in user config"
+            )
+        if command == REMOVE:
+            self.held = None
+        return CompletedProcess(command, 0, self.held or "", "")
+
+
+def registered(monkeypatch: pytest.MonkeyPatch, held: str | None) -> list[list[str]]:
+    claude = FakeClaude(held)
+    monkeypatch.setattr(setup.subprocess, "run", claude)
+    setup.register_claude_code(Path("claude"), SERVE)
+    return claude.calls
+
+
+def test_claude_code_is_registered(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert registered(monkeypatch, None) == [ADD]
+
+
+@pytest.mark.parametrize("arguments", ["mcp serve", "syren mcp serve", "run syren serve"])
+def test_any_other_registration_is_kept(monkeypatch: pytest.MonkeyPatch, arguments: str) -> None:
+    held = f"syren:\n  Command: syren\n  Args: {arguments}\n"
+    assert registered(monkeypatch, held) == [ADD, GET]
+
+
+@pytest.mark.parametrize("arguments", ["serve", "syren serve"])
+def test_a_registration_of_the_old_command_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, arguments: str
 ) -> None:
-    calls: list[list[str]] = []
+    held = f"syren:\n  Command: syren\n  Args: {arguments}\n"
+    assert registered(monkeypatch, held) == [ADD, GET, REMOVE, ADD]
 
-    def run(command: list[str], **_kwargs: object) -> CompletedProcess[str]:
-        calls.append(command)
-        return CompletedProcess(command, code, "", error)
 
-    monkeypatch.setattr(setup.subprocess, "run", run)
-    setup.register_claude_code(Path("claude"), ["syren", "serve"])
-    assert calls == [["claude", "mcp", "add", "--scope", "user", "syren", "--", "syren", "serve"]]
+def test_an_old_registration_with_settings_is_left_to_the_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held = "syren:\n  Args: serve\n  Environment:\n    SYREN_OUT_DIR=D:/x\n"
+    with pytest.raises(ValueError, match="syren mcp serve"):
+        registered(monkeypatch, held)
 
 
 def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -235,4 +336,54 @@ def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> Non
         setup.subprocess, "run", lambda command, **_: CompletedProcess(command, 1, "", "no access")
     )
     with pytest.raises(ValueError, match="no access"):
-        setup.register_claude_code(Path("claude"), ["syren", "serve"])
+        setup.register_claude_code(Path("claude"), SERVE)
+
+
+@pytest.fixture
+def bookmarks(tmp_path: Path) -> Path:
+    path = tmp_path / "config" / "bookmarks.txt"
+    path.parent.mkdir()
+    return path
+
+
+def test_the_first_bookmark_makes_its_file_and_folder(tmp_path: Path) -> None:
+    config_dir, folder = tmp_path / "new" / "config", tmp_path / "Scenes"
+    assert not setup.is_bookmarked(config_dir, folder)
+    setup.add_bookmark(config_dir, folder)
+    assert setup.is_bookmarked(config_dir, folder)
+    assert folder.is_dir()
+    text = (config_dir / "bookmarks.txt").read_text(encoding="utf-8")
+    assert text == f"[Bookmarks]\n!Syren\n{folder}\n"
+
+
+def test_other_bookmarks_and_recent_folders_are_kept(bookmarks: Path, tmp_path: Path) -> None:
+    kept = "[Bookmarks]\n!Own\n/a/Syren/\n/b/Caf\U000000e9\n"
+    recent = "[Recent]\n/c/Syren\n"
+    bookmarks.write_text(kept + recent, encoding="utf-8")
+    setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text(encoding="utf-8") == f"{kept}!Syren\n{tmp_path}\n{recent}"
+
+
+# Blender leaves out a name that is the same as the folder name, and adds a separator
+@pytest.mark.parametrize("old", ["!Syren\n/old/Scenes\n", "/old/Syren/\n", "/old/Syren"])
+def test_a_changed_folder_replaces_our_bookmark(bookmarks: Path, tmp_path: Path, old: str) -> None:
+    bookmarks.write_text(f"[Bookmarks]\n{old}")
+    assert not setup.is_bookmarked(bookmarks.parent, tmp_path)
+    for _ in range(2):
+        setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text() == f"[Bookmarks]\n!Syren\n{tmp_path}\n"
+
+
+def test_our_bookmark_is_recognised_after_blender_saved_it(bookmarks: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "Syren"
+    bookmarks.write_text(f"[Bookmarks]\n{folder}{os.sep}\n[Recent]\n")
+    assert setup.is_bookmarked(bookmarks.parent, folder)
+
+
+def test_a_folder_the_user_bookmarked_is_not_added_twice(bookmarks: Path, tmp_path: Path) -> None:
+    own = f"[Bookmarks]\n!Mine\n{tmp_path}\n"
+    bookmarks.write_text(own + "!Syren\n/old\n")
+    assert not setup.is_bookmarked(bookmarks.parent, tmp_path)
+    setup.add_bookmark(bookmarks.parent, tmp_path)
+    assert bookmarks.read_text() == own
+    assert setup.is_bookmarked(bookmarks.parent, tmp_path)

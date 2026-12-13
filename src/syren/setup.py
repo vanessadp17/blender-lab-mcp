@@ -16,6 +16,8 @@ ADD_ON_REPO = "user_default"
 OLDEST_BLENDER = [5, 3]
 STATE_MARK = "SYREN_STATE "
 TIMEOUT_S = 180
+BOOKMARK = "Syren"
+BOOKMARK_ENTRY = re.compile(r"(?:!(?P<name>.*)\n)?(?P<path>[^!\[\n].*)\n")
 
 USUAL_PLACES = {
     "win32": (
@@ -32,14 +34,34 @@ USUAL_PLACES = {
     "linux": (
         (Path("/opt"), "blender*/blender"),
         (Path.home(), "blender*/blender"),
+        (Path("/var/lib/flatpak/exports/bin"), "org.blender.Blender"),
+        (Path.home() / ".local/share/flatpak/exports/bin", "org.blender.Blender"),
     ),
 }
+
+INSTALL_BLENDER = {
+    "win32": "winget install --id BlenderFoundation.Blender -e",
+    "darwin": "brew install --cask blender",
+    "linux": "sudo snap install blender --classic",
+}
+BLENDER_EXAMPLE = {
+    "win32": r'"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"',
+    "darwin": "/Applications/Blender.app/Contents/MacOS/Blender",
+}
+
+
+def _choose_blender() -> str:
+    example = BLENDER_EXAMPLE.get(sys.platform, "/opt/blender-5.3/blender")
+    return f"syren config set blender_bin <path, for example {example}>"
 
 
 def find_blender(configured: Path | None) -> Path:
     if configured is not None:
         if not configured.is_file():
-            raise ValueError(f"blender_bin is set to {configured}, but there is no such file")
+            raise ValueError(
+                f"blender_bin is set to {configured}, but there is no such file. "
+                f"Correct it with: {_choose_blender()}"
+            )
         return configured
     on_path = shutil.which("blender")
     if on_path:
@@ -50,9 +72,11 @@ def find_blender(configured: Path | None) -> Path:
         for path in folder.glob(pattern)
     ]
     if not found:
+        install = INSTALL_BLENDER.get(sys.platform)
         raise ValueError(
-            "Blender was not found. Install it from https://www.blender.org/download/, or say "
-            "where it is: syren config set blender_bin <path of the Blender program>"
+            "Blender was not found. Install it from https://www.blender.org/download/"
+            + (f" or with: {install}" if install else "")
+            + f"\nIf you have it, say where it is: {_choose_blender()}"
         )
     return max(found)[1]
 
@@ -65,6 +89,7 @@ class AddOnState(BaseModel):
     version: str | None
     enabled: bool
     online_access: bool
+    config_dir: Path
 
     @property
     def ready(self) -> bool:
@@ -72,17 +97,27 @@ class AddOnState(BaseModel):
 
 
 def blender_version(blender: Path) -> str:
-    output = _text(_run(blender, "--version"))
+    try:
+        output = _text(_run(blender, "--version"))
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"{exc}. Use another Blender with: {_choose_blender()}") from exc
     match = re.match(r"Blender (\d+\.\d+\S*)", output)
     if match is None:
-        raise ValueError(f"{blender} does not answer like Blender: {output.strip()}")
+        raise ValueError(
+            f"{blender} does not answer like Blender: {output.strip()}. "
+            f"Correct it with: {_choose_blender()}"
+        )
     version = match.group(1)
-    if _numbers(version) < OLDEST_BLENDER:
+    if is_too_old(version):
         raise ValueError(
             f"Blender {version} at {blender} is too old, syren needs 5.3 or later. If you have "
-            "a newer one, use: syren config set blender_bin <path of the Blender program>"
+            f"a newer one, use: {_choose_blender()}"
         )
     return version
+
+
+def is_too_old(version: str) -> bool:
+    return _numbers(version) < OLDEST_BLENDER
 
 
 def read_state(blender: Path) -> AddOnState:
@@ -95,11 +130,16 @@ def read_state(blender: Path) -> AddOnState:
     raise ValueError(f"Blender did not report its add-ons:\n{output.strip()}")
 
 
-def install_add_on(blender: Path) -> AddOnState:
+def packaged_add_on() -> Path:
     checksum, name = (ADD_ON_DIR / "SHA256SUMS").read_text().split()
     archive = ADD_ON_DIR / name
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         raise ValueError(f"{archive} does not match its checksum, install syren again")
+    return archive
+
+
+def install_add_on(blender: Path) -> AddOnState:
+    archive = packaged_add_on()
     install = ("--command", "extension", "install-file", "-r", ADD_ON_REPO, "-e", str(archive))
     output = _text(_run(blender, "--background", *install))
     # Blender exits with 0 when an install fails, so only the state tells
@@ -109,14 +149,50 @@ def install_add_on(blender: Path) -> AddOnState:
     return state
 
 
+def is_bookmarked(config_dir: Path, folder: Path) -> bool:
+    saved, _ = _read_bookmarks(config_dir)
+    entries = [(_is_ours(entry), Path(entry["path"])) for entry in BOOKMARK_ENTRY.finditer(saved)]
+    return [path for ours, path in entries if ours or path == folder] == [folder]
+
+
+def add_bookmark(config_dir: Path, folder: Path) -> None:
+    """Point the one Syren bookmark of Blender's file window to this folder."""
+    saved, recent = _read_bookmarks(config_dir)
+    saved = BOOKMARK_ENTRY.sub(lambda entry: "" if _is_ours(entry) else entry[0], saved)
+    if folder not in [Path(entry["path"]) for entry in BOOKMARK_ENTRY.finditer(saved)]:
+        saved += f"!{BOOKMARK}\n{folder}\n"
+    folder.mkdir(parents=True, exist_ok=True)
+    config_dir.mkdir(parents=True, exist_ok=True)
+    text = saved + recent
+    _bookmarks_file(config_dir).write_text(text, encoding="utf-8", errors="surrogateescape")
+
+
+def _bookmarks_file(config_dir: Path) -> Path:
+    return config_dir / "bookmarks.txt"
+
+
+def _read_bookmarks(config_dir: Path) -> tuple[str, str]:
+    file = _bookmarks_file(config_dir)
+    text = file.read_text(encoding="utf-8", errors="surrogateescape") if file.is_file() else ""
+    saved, mark, recent = text.partition("[Recent]\n")
+    if saved and not saved.endswith("\n"):
+        saved += "\n"
+    return saved or "[Bookmarks]\n", mark + recent
+
+
+def _is_ours(entry: re.Match[str]) -> bool:
+    # Blender does not save a name that is the same as the folder name
+    return (entry["name"] or Path(entry["path"]).name) == BOOKMARK
+
+
 def serve_command() -> list[str]:
     """The command that still starts syren later, from any folder."""
     own_scripts = Path(sys.executable).parent
     folders = os.environ.get("PATH", "").split(os.pathsep)
     others = os.pathsep.join(folder for folder in folders if Path(folder) != own_scripts)
     if shutil.which("syren", path=others) is None and shutil.which("uvx", path=others):
-        return ["uvx", "syren", "serve"]
-    return ["syren", "serve"]
+        return ["uvx", "syren", "mcp", "serve"]
+    return ["syren", "mcp", "serve"]
 
 
 def register_arguments(serve: list[str]) -> list[str]:
@@ -125,8 +201,24 @@ def register_arguments(serve: list[str]) -> list[str]:
 
 def register_claude_code(claude: Path, serve: list[str]) -> None:
     done = _run(claude, *register_arguments(serve))
-    if done.returncode != 0 and "already exists" not in _text(done):
+    if "already exists" in _text(done):
+        if not _starts_removed_command(claude):
+            return
+        _run(claude, "mcp", "remove", "--scope", "user", "syren")
+        done = _run(claude, *register_arguments(serve))
+    if done.returncode != 0:
         raise ValueError(_text(done).strip())
+
+
+def _starts_removed_command(claude: Path) -> bool:
+    held = _text(_run(claude, "mcp", "get", "syren"))
+    old = re.search(r"^\s*Args: (syren )?serve\s*$", held, re.MULTILINE) is not None
+    if old and "Environment:" in held:
+        raise ValueError(
+            "Its registration has settings of your own and still starts syren serve. "
+            "Change that to syren mcp serve"
+        )
+    return old
 
 
 def _text(done: subprocess.CompletedProcess[str]) -> str:

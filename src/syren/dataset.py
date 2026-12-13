@@ -4,20 +4,24 @@ import runpy
 import shutil
 import sys
 import traceback
-from collections.abc import Callable
-from contextlib import redirect_stdout
-from dataclasses import dataclass
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager, redirect_stdout, suppress
+from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from syren.layouts import DATA_SUFFIXES
 from syren.projects import check_name
 
 MAX_LABELS = 255
+LOCK_WAIT_S = 60
+VISIBLE = ("objects", "box")
 SAMPLE_CAMERA: dict[str, Any] = {
     "name": "phone",
     "profile": None,
@@ -55,14 +59,36 @@ class Render(BaseModel):
     depth: Path | None = None
     depth_unit_mm: float | None = None
     normals: Path | None = None
+    split: str | None = None
 
 
 Layout = Callable[[Render, Path], object]
 
 
+class StoredLayout(BaseModel):
+    name: str
+    layout: dict[str, Any]
+
+
 class State(BaseModel):
     next_number: int = 1
     labels: dict[str, int] = {}
+    layout: StoredLayout | None = None
+    splits: dict[str, int] = {}
+
+
+def _default_name(project: str, dataset: str, number: int, _split: str | None) -> str:
+    prefix = dataset if f"{dataset}_".startswith(f"{project}_") else f"{project}_{dataset}"
+    return f"{prefix}_img_{number}"
+
+
+@dataclass(frozen=True)
+class Rules:
+    name: Callable[[str, str, int, str | None], str] = _default_name
+    splits: Mapping[str, float] = field(default_factory=dict[str, float])
+    needs: frozenset[str] = frozenset()
+    layout: StoredLayout | None = None
+    finish: Callable[[], None] = lambda: None
 
 
 class PlainRender(BaseModel):
@@ -114,19 +140,28 @@ def load_layout(script: Path | None) -> Layout:
     return save
 
 
-def add_render(metadata: Path, target: Path, save: Layout) -> Render:
+def add_render(
+    metadata: Path, target: Path, save: Layout, rules: Rules | None = None, split: str | None = None
+) -> Render:
+    rules = rules or Rules()
+    with locked(target):
+        render = _add(metadata, target, save, rules, split)
+        rules.finish()
+    return render
+
+
+def _add(metadata: Path, target: Path, save: Layout, rules: Rules, split: str | None) -> Render:
     plain = _read_plain(metadata)
     labels, objects = _visible(metadata, plain)
     project, dataset = target.parent.name, target.name
-    state = _take_number(target, plain.labels)
+    state, split = _take_number(target, plain.labels, rules, split)
     number = state.next_number - 1
-    prefix = dataset if f"{dataset}_".startswith(f"{project}_") else f"{project}_{dataset}"
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         render = Render(
             project=project,
             dataset=dataset,
             number=number,
-            name=f"{prefix}_img_{number}",
+            name=rules.name(project, dataset, number, split),
             image=metadata.with_name(plain.image),
             mask=_remapped_mask(metadata, plain, state.labels, Path(work)),
             object_mask=metadata.with_name(plain.object_mask) if plain.object_mask else None,
@@ -138,49 +173,94 @@ def add_render(metadata: Path, target: Path, save: Layout) -> Render:
             depth=metadata.with_name(plain.depth) if plain.depth else None,
             depth_unit_mm=plain.depth_unit_mm,
             normals=metadata.with_name(plain.normals) if plain.normals else None,
+            split=split,
         )
         try:
             # stdout carries the mcp protocol
             with redirect_stdout(sys.stderr):
                 save(render, target)
+        except LayoutError:
+            raise
         except (Exception, SystemExit) as exc:
             raise LayoutError(f"the layout failed:\n{traceback.format_exc()}") from exc
     return render
 
 
-def export(folder: Path, name: str, save: Layout) -> tuple[Path, int, list[str]]:
+def export(
+    folder: Path, name: str, save: Layout, rules: Rules | None = None
+) -> tuple[Path, int, list[str]]:
+    rules = rules or Rules()
     check_name("dataset", name)
     renders, skipped = _plain_renders(folder)
+    _check_complete(renders, rules.needs)
     names = (name if number == 0 else f"{name}_{number}" for number in count())
     target = next(path for path in (folder / name for name in names) if not path.exists())
-    target.mkdir()
-    try:
-        for path, _ in renders:
-            add_render(path, target, save)
-    except BaseException:
-        shutil.rmtree(target)
-        _state_path(target).unlink(missing_ok=True)
-        raise
+    with locked(target):
+        target.mkdir()
+        try:
+            for path, _ in renders:
+                _add(path, target, save, rules, None)
+            rules.finish()
+        except BaseException:
+            shutil.rmtree(target)
+            _state_path(target).unlink(missing_ok=True)
+            raise
     return target, len(renders), skipped
+
+
+def renders_for(needs: frozenset[str]) -> list[str]:
+    masked = not needs.isdisjoint({"mask", "object_mask", *VISIBLE})
+    return [
+        "image",
+        *(["object_mask"] if masked else []),
+        *(kind for kind in ("depth", "normals") if kind in needs),
+    ]
+
+
+def _check_complete(renders: list[tuple[Path, PlainRender]], needs: frozenset[str]) -> None:
+    lacking = [(path.name, _lacks(plain, needs)) for path, plain in renders]
+    if any(words for _, words in lacking):
+        named = ", ".join(f"{name} ({' and '.join(words)})" for name, words in lacking if words)
+        raise ValueError(f"render these again with what the layout uses: {named}")
+
+
+def _lacks(plain: PlainRender, needs: frozenset[str]) -> list[str]:
+    masked = plain.mask is not None and plain.object_mask is not None
+    boxed = all("box_px" in entry for entry in plain.objects)
+    uses_masks = needs & ({"mask", "object_mask"} if boxed else {"mask", "object_mask", *VISIBLE})
+    full = all("full_box_px" in entry for entry in plain.objects)
+    checks = (
+        ("masks", uses_masks and plain.objects and not masked),
+        ("full boxes", "full_box" in needs and not full),
+        ("depth", "depth" in needs and plain.depth is None),
+        ("normals", "normals" in needs and plain.normals is None),
+    )
+    return [word for word, lacks in checks if lacks]
 
 
 @dataclass(frozen=True)
 class Trial:
     sample: Render
     files: list[str]
+    contents: dict[str, str]
     unsaved: list[str]
 
 
-def try_layout(save: Layout) -> Trial:
+def try_layout(save: Layout, rules: Rules | None = None) -> Trial:
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         folder = Path(work) / "sample"
         target = folder / "sample_dataset"
-        samples = [add_render(path, target, save) for path in _write_samples(folder)]
+        samples = [add_render(path, target, save, rules) for path in _write_samples(folder)]
         files = sorted(path for path in target.rglob("*") if path.is_file())
         saved = {path.read_bytes() for path in files}
         return Trial(
             sample=samples[0],
             files=[path.relative_to(target).as_posix() for path in files],
+            contents={
+                path.relative_to(target).as_posix(): path.read_text("utf-8", errors="replace")
+                for path in files
+                if path.suffix in DATA_SUFFIXES
+            },
             unsaved=[s.name for s in samples if s.image.read_bytes() not in saved],
         )
 
@@ -231,23 +311,78 @@ def _write_samples(folder: Path) -> list[Path]:
     return paths
 
 
+@contextmanager
+def locked(target: Path) -> Generator[None]:
+    path = target.with_name(f".{target.name}.lock")
+    lock = FileLock(path)
+    try:
+        lock.acquire(timeout=LOCK_WAIT_S)
+    except Timeout as exc:
+        raise ValueError(
+            f"the dataset {target.name} is in use by another syren process; try again later"
+        ) from exc
+    try:
+        yield
+    finally:
+        # only safe while the lock is held; on windows filelock deletes it after the release
+        with suppress(PermissionError):
+            path.unlink(missing_ok=True)
+        lock.release()
+
+
 def _state_path(target: Path) -> Path:
     return target.with_name(f"{target.name}.state.json")
 
 
-def _take_number(target: Path, labels: dict[str, int]) -> State:
+def load_state(target: Path) -> State | None:
+    if not target.is_dir():
+        return None
+    with locked(target):
+        return _read_state(target)
+
+
+def _read_state(target: Path) -> State | None:
     path = _state_path(target)
-    state = State()
     if target.is_dir() and path.is_file():
-        state = State.model_validate_json(path.read_bytes())
+        return State.model_validate_json(path.read_bytes())
+    return None
+
+
+def check_split(rules: Rules, split: str | None) -> None:
+    if split is not None and split not in rules.splits:
+        raise ValueError(f"unknown split {split!r}; {', '.join(rules.splits) or 'no splits here'}")
+
+
+def choose_split(target: Path, rules: Rules, images: int = 1) -> str | None:
+    state = load_state(target) or State()
+    return _next_split(rules, state.splits, images)
+
+
+def _next_split(rules: Rules, counts: Mapping[str, int], images: int = 1) -> str | None:
+    if not rules.splits:
+        return None
+    total = sum(counts.values()) + images
+    return max(rules.splits, key=lambda name: rules.splits[name] * total - counts.get(name, 0))
+
+
+def _take_number(
+    target: Path, labels: dict[str, int], rules: Rules, chosen: str | None
+) -> tuple[State, str | None]:
+    state = _read_state(target) or State(layout=rules.layout)
+    if state.layout != rules.layout:
+        raise ValueError(f"the dataset {target.name} was started with another layout")
+    check_split(rules, chosen)
+    split = chosen or _next_split(rules, state.splits)
+    if split is not None:
+        state.splits[split] = state.splits.get(split, 0) + 1
     for label in labels:
         state.labels.setdefault(label, len(state.labels) + 1)
     if len(state.labels) > MAX_LABELS:
         raise ValueError(f"a dataset holds at most {MAX_LABELS} labels")
     state.next_number += 1
     target.mkdir(parents=True, exist_ok=True)
-    _write_json(path, state.model_dump())
-    return state
+    _write_json(_state_path(target), state.model_dump())
+    return state, split
 
 
 def _remapped_mask(
@@ -306,29 +441,65 @@ def _read_plain(path: Path) -> PlainRender:
 def _visible(
     path: Path, plain: PlainRender
 ) -> tuple[list[str] | None, list[dict[str, Any]] | None]:
-    labels = objects = None
+    labels, objects = None, _visible_objects(path, plain)
     if plain.mask is not None:
         ids = _ids(path.with_name(plain.mask))
         labels = [label for label, number in plain.labels.items() if number in ids]
+    elif objects is not None:
+        seen = {entry["label"] for entry in objects}
+        labels = [label for label in plain.labels if label in seen]
+    return labels, objects
+
+
+def _visible_objects(path: Path, plain: PlainRender) -> list[dict[str, Any]] | None:
     if plain.object_mask is not None:
         ids = _ids(path.with_name(plain.object_mask))
-        objects = [entry for entry in plain.objects if entry["id"] in ids]
-    return labels, objects
+        return [entry for entry in plain.objects if entry["id"] in ids]
+    if plain.objects and all("box_px" in entry for entry in plain.objects):
+        return [entry for entry in plain.objects if entry["box_px"] is not None]
+    return None
+
+
+def add_label_mask(metadata: Path) -> Path | None:
+    render = json.loads(metadata.read_bytes())
+    if render["object_mask"] is None:
+        return None
+    table = [0] * 65536
+    for entry in render["objects"]:
+        table[entry["id"]] = render["labels"][entry["label"]]
+    path = metadata.with_name(f"{metadata.stem}_mask.png")
+    with Image.open(metadata.with_name(render["object_mask"])) as image:
+        ids: Any = image.convert("I")
+        ids.point(table, "L").save(path)
+    render["mask"] = path.name
+    _write_json(metadata, render)
+    return path
+
+
+def remove_object_mask(metadata: Path) -> None:
+    render = json.loads(metadata.read_bytes())
+    _write_json(metadata, render | {"object_mask": None})
+    metadata.with_name(render["object_mask"]).unlink()
 
 
 def add_visible_boxes(metadata: Path) -> None:
     render = json.loads(metadata.read_bytes())
     if render["object_mask"] is None:
         return
-    with Image.open(metadata.with_name(render["object_mask"])) as image:
+    boxes = visible_boxes(metadata.with_name(render["object_mask"]))
+    for entry in render["objects"]:
+        entry["box_px"] = boxes.get(entry["id"])
+    _write_json(metadata, render)
+
+
+def visible_boxes(object_mask: Path) -> dict[int, list[int]]:
+    with Image.open(object_mask) as image:
         rows = _spans(image)
         columns = _spans(image.transpose(Image.Transpose.TRANSPOSE))
-    for entry in render["objects"]:
-        entry["box_px"] = None
-        if entry["id"] in rows:
-            (left, right), (top, bottom) = columns[entry["id"]], rows[entry["id"]]
-            entry["box_px"] = [left, top, right, bottom]
-    _write_json(metadata, render)
+    return {
+        number: [columns[number][0], top, columns[number][1], bottom]
+        for number, (top, bottom) in rows.items()
+    }
 
 
 def _spans(image: Image.Image) -> dict[int, tuple[int, int]]:

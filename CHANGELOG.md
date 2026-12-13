@@ -1,5 +1,45 @@
 # Changelog
 
+## v0.6.0 - 2026-12-13
+
+### Features
+- dataset: find visible objects without the masks ([4fed136](https://github.com/vanessadp17/syren/commit/4fed136e008289edef15d122288718ee2d8feaca))
+- mcp: add masks switch to render_camera ([f315259](https://github.com/vanessadp17/syren/commit/f31525986d5fbdfc99a7955b438010e66d6fe7cc))
+- dataset: read and check layout files ([9d38ccf](https://github.com/vanessadp17/syren/commit/9d38ccfc42fb98cc99f121cd186b699090669ab9))
+- dataset: split datasets and keep their layout ([1bc2ea9](https://github.com/vanessadp17/syren/commit/1bc2ea96c89ccf6e85db7598cc83511a4ac572e8))
+- dataset: write datasets from layout files ([f583665](https://github.com/vanessadp17/syren/commit/f5836659098fdef4b17ead56f2916fdf0704a1cf))
+- dataset: add hugging face and yolo detection layouts ([5e15245](https://github.com/vanessadp17/syren/commit/5e15245e4566044c4dd282b0a766b83e30661686))
+- cli: add doctor command ([c512665](https://github.com/vanessadp17/syren/commit/c512665df443bcbf74ce62cc400411945a4168c5))
+- cli: offer a syren bookmark in setup ([25b0c6e](https://github.com/vanessadp17/syren/commit/25b0c6e48a47a96a8363d8985882166884d7e13e))
+- cli: show menu details in grey and warnings in yellow ([6434012](https://github.com/vanessadp17/syren/commit/643401238cd1bf695980a814a7bf6fe7678fa832))
+- cli: show how to connect a client as a setup step ([fa829d9](https://github.com/vanessadp17/syren/commit/fa829d98a88e15b8516667be01696dbdccc92fd7))
+- BREAKING cli: rename serve to mcp serve ([d744ae3](https://github.com/vanessadp17/syren/commit/d744ae3b60a281dce54931e591fa842a12e85328))
+- cli: say what a server started by hand waits for ([dc610a6](https://github.com/vanessadp17/syren/commit/dc610a65661f96dcd9656ad786fdb09e0e51d9ee))
+- cli: pause between the steps of setup and doctor ([a65964f](https://github.com/vanessadp17/syren/commit/a65964fca4c32cdfbd4c3617b22a8c2d4fc858ff))
+- cli: explain a missing blender for each system ([d381362](https://github.com/vanessadp17/syren/commit/d3813628a1c2c19fd3f59a4432b4dd19c2039eef))
+- dataset: lock a dataset while an image is added ([3aa0269](https://github.com/vanessadp17/syren/commit/3aa02698ccf64c9849d50673dfa5d9fa598aa1b4))
+- dataset: choose one split for a group of images ([68a784e](https://github.com/vanessadp17/syren/commit/68a784e6363f51c0f0c7323fd216e5086365d42d))
+- mcp: pick a layout and a split in render_camera ([04dd914](https://github.com/vanessadp17/syren/commit/04dd91435a42c50fc58e6ef076feefca0f55f4eb))
+- mcp: list, preview and save dataset layouts ([157c932](https://github.com/vanessadp17/syren/commit/157c9329d5c3ec77dd33d72610592f45c4653ba7))
+- cli: use layout files in the dataset commands ([6e14d8f](https://github.com/vanessadp17/syren/commit/6e14d8f0cbf365a2fa79aca52ebf501642f33133))
+
+### Fixes
+- blender: make the label mask from the object mask ([df47c03](https://github.com/vanessadp17/syren/commit/df47c0340b6a52e014e832748a9722b78aba2de4))
+- dataset: type the label lookup without numpy ([044e3d4](https://github.com/vanessadp17/syren/commit/044e3d427bc614d42bdbdd74784ecf1cce679d82))
+- cli: say how to choose another blender in every error ([494e69c](https://github.com/vanessadp17/syren/commit/494e69c5f162bc39fc49544792468de642658e04))
+
+### Other
+- adr: settle where layouts live and what they default to ([712bdf2](https://github.com/vanessadp17/syren/commit/712bdf23941965bd91636ec1c79cbb195fa22eec))
+- mark packaging done and update the status page ([84e1c90](https://github.com/vanessadp17/syren/commit/84e1c90159612550eb4f3e091e11cbcb6b277d22))
+- list every tool and what the dataset work waits for ([83ac84a](https://github.com/vanessadp17/syren/commit/83ac84ab5d79ae6419b8c9ab0d7f57f3b78b2504))
+- point the focus order and parallel work at open issues ([9c63a4d](https://github.com/vanessadp17/syren/commit/9c63a4d2101f2b5cebb507607e2b1ebde1a735aa))
+- add install steps for each system ([8ab6f65](https://github.com/vanessadp17/syren/commit/8ab6f6536e76d5da4198d525c94cd5c3c7010547))
+- adr: plan our own add-on, the server and the frame ring ([0c68b5d](https://github.com/vanessadp17/syren/commit/0c68b5d3ddd7cc62b0a2df88077ca02f163ff26b))
+- adr: allow partly accepted decisions ([2179660](https://github.com/vanessadp17/syren/commit/2179660987f6ab28cddc0ee18269f379413e9a2b))
+- dataset: share rendering and adding outside the mcp tools ([ae08004](https://github.com/vanessadp17/syren/commit/ae080046e993b65b25b53301273b7003c8133f02))
+- dataset: make a yolo dataset through blender ([7f14814](https://github.com/vanessadp17/syren/commit/7f14814fbd5c9d7f2017ace259af3da06df0b889))
+- explain dataset layouts ([a0fbf87](https://github.com/vanessadp17/syren/commit/a0fbf8773ea1c807a65b3d6398990f09e026cf13))
+
 ## v0.5.1 - 2026-12-12
 
 ### Features

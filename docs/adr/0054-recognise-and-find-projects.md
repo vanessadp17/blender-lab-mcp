@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-12
-- Implemented: No
-- Commits: none
+- Implemented: Partial
+- Commits: [25b0c6e](https://github.com/vanessadp17/syren/commit/25b0c6e48a47a96a8363d8985882166884d7e13e)
 
 ## Context
 
@@ -17,8 +17,10 @@ A scene carries a mark: a custom property named `blender_lab` that holds its ori
 
 The manifest stays. It can be read without Blender, and the mark cannot.
 
-Projects stay in `Documents/Blender Lab` (0042), which people can see and back up, and not in the hidden folder of the config file. `blab setup` (0052) adds a bookmark named `Blender Lab` to Blender's file window that points to `projects_dir`. It asks Blender for its config folder and writes to `bookmarks.txt` there, because Blender has no command that adds a bookmark without an open file window. The user's own bookmarks are kept, and running setup again updates ours instead of adding a second one. Setup asks first, and asks for Blender to be closed, because an open Blender can write its own list over ours.
+Projects stay in `Documents/Blender Lab` (0042), which people can see and back up, and not in the hidden folder of the config file. `syren setup` (0052) adds a bookmark named `Syren` (0061) to Blender's file window that points to `projects_dir`. It asks Blender for its config folder and writes to `bookmarks.txt` there, because Blender has no command that adds a bookmark without an open file window. The user's own bookmarks are kept, and running setup again updates ours instead of adding a second one. Setup asks first, or `--bookmark` says yes and `--no-bookmark` says no, and it asks for Blender to be closed, because an open Blender can write its own list over ours.
+
+Blender does not save a bookmark's name when it is the same as the name of the folder. Ours is therefore the one that Blender shows as `Syren`, with or without a saved name. A folder that the user has already bookmarked under another name is not added again.
 
 ## Consequences
 
-A project is recognised after it is moved, renamed or saved in Blender. Both parts were tried in Blender 5.3: the property survives those saves, and the bookmark is shown beside existing ones. Projects made before this have no mark until blab changes them again. The mark is visible in the scene's custom properties and anyone can remove or copy it, so it is a hint and not proof. A file that only `execute_blender_code` changed stays unmarked until `save_project`. The format of `bookmarks.txt` is internal to Blender, so a test has to guard it, and each Blender version has its own file. After `projects_dir` changes, the bookmark is wrong until setup runs again.
+A project is recognised after it is moved, renamed or saved in Blender. Both parts were tried in Blender 5.3: the property survives those saves, and the bookmark is shown beside existing ones. Projects made before this have no mark until blab changes them again. The mark is visible in the scene's custom properties and anyone can remove or copy it, so it is a hint and not proof. A file that only `execute_blender_code` changed stays unmarked until `save_project`. The format of `bookmarks.txt` is internal to Blender, so a test has to guard it, and each Blender version has its own file. After `projects_dir` changes, the bookmark is wrong until setup runs again. A user's own bookmark that Blender shows as `Syren` is taken for ours and replaced.
