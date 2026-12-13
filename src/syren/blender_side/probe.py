@@ -11,3 +11,7 @@ def probe(**_options: object) -> dict[str, Any]:
         "scale_length": units.scale_length,
         "length_unit": units.length_unit,
     }
+
+
+def uncovered_probe(value: int) -> int:
+    return value + 1
