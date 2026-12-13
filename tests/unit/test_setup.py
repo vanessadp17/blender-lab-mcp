@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 from subprocess import CompletedProcess, TimeoutExpired
@@ -175,3 +176,63 @@ def test_a_changed_add_on_is_never_installed(
     with pytest.raises(ValueError, match="checksum"):
         setup.install_add_on(BLENDER)
     assert not blender.installs
+
+
+@pytest.fixture
+def script_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    own, shared = tmp_path / "own", tmp_path / "shared"
+    for folder in (own, shared):
+        folder.mkdir()
+    monkeypatch.setattr(setup.sys, "executable", str(own / "python"))
+    monkeypatch.setenv("PATH", f"{own}{os.pathsep}{shared}")
+    return own, shared
+
+
+def program(folder: Path, name: str) -> None:
+    path = folder / (f"{name}.exe" if sys.platform == "win32" else name)
+    path.touch(mode=0o755)
+
+
+def test_an_installed_syren_is_registered_by_its_name(script_dirs: tuple[Path, Path]) -> None:
+    own, shared = script_dirs
+    program(own, "syren")
+    program(shared, "syren")
+    program(shared, "uvx")
+    assert setup.serve_command() == ["syren", "serve"]
+
+
+def test_a_temporary_syren_is_registered_through_uvx(script_dirs: tuple[Path, Path]) -> None:
+    own, shared = script_dirs
+    program(own, "syren")
+    program(shared, "uvx")
+    assert setup.serve_command() == ["uvx", "syren", "serve"]
+
+
+def test_without_uvx_the_name_is_all_there_is(script_dirs: tuple[Path, Path]) -> None:
+    program(script_dirs[0], "syren")
+    assert setup.serve_command() == ["syren", "serve"]
+
+
+@pytest.mark.parametrize(
+    ("code", "error"), [(0, ""), (1, "MCP server syren already exists in user config")]
+)
+def test_claude_code_is_registered_once(
+    monkeypatch: pytest.MonkeyPatch, code: int, error: str
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> CompletedProcess[str]:
+        calls.append(command)
+        return CompletedProcess(command, code, "", error)
+
+    monkeypatch.setattr(setup.subprocess, "run", run)
+    setup.register_claude_code(Path("claude"), ["syren", "serve"])
+    assert calls == [["claude", "mcp", "add", "--scope", "user", "syren", "--", "syren", "serve"]]
+
+
+def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        setup.subprocess, "run", lambda command, **_: CompletedProcess(command, 1, "", "no access")
+    )
+    with pytest.raises(ValueError, match="no access"):
+        setup.register_claude_code(Path("claude"), ["syren", "serve"])

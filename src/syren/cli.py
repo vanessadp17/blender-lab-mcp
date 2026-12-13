@@ -1,4 +1,6 @@
+import json
 import os
+import shutil
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -6,12 +8,15 @@ from typing import Annotated, Any
 
 import typer
 
-from syren import __version__, config, dataset
+from syren import __version__, config, dataset, setup
 from syren.bridge.client import BlenderClient, BlenderUnavailable
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
 from syren.mcp_server import create_server
+from syren.steps import Steps
 from syren.tools.basic import HINT
+
+FOLDERS = {"projects_dir": "Projects", "out_dir": "Renders"}
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 config_app = typer.Typer(no_args_is_help=True, help="Read and change the settings kept for you.")
@@ -36,6 +41,133 @@ def serve() -> None:
     create_server(settings, client).run()
 
 
+@app.command("setup")
+def setup_computer(
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Install the Blender add-on without asking.")
+    ] = False,
+    projects_dir: Annotated[
+        Path | None, typer.Option(file_okay=False, help="Keep projects in this folder.")
+    ] = None,
+    out_dir: Annotated[
+        Path | None, typer.Option(file_okay=False, help="Keep renders in this folder.")
+    ] = None,
+    register: Annotated[
+        bool | None,
+        typer.Option("--register/--no-register", help="Add syren to Claude Code, or do not."),
+    ] = None,
+) -> None:
+    """Connect syren to Blender and to your AI client. Safe to run again."""
+    steps = Steps.for_terminal()
+    steps.start("Syren setup")
+    serve = setup.serve_command()
+    try:
+        left = _set_up_blender(steps, yes=yes)
+        _set_up_folders(steps, {"projects_dir": projects_dir, "out_dir": out_dir})
+    except (ValueError, OSError) as exc:
+        steps.failed("Setup stopped", str(exc))
+        raise typer.Exit(1) from exc
+    if _set_up_claude_code(steps, serve, register=register):
+        by_hand: list[str] = []
+    else:
+        left.append("connect your AI client")
+        by_hand = [
+            "",
+            "Claude Code:",
+            f"  claude {' '.join(setup.register_arguments(serve))}",
+            "Other clients:",
+            f'  command "{serve[0]}", arguments {json.dumps(serve[1:])}',
+        ]
+    steps.finish(_summary(left), *by_hand)
+
+
+def _summary(left: list[str]) -> str:
+    if not left:
+        return "Ready. Start Blender, then ask your AI to build something"
+    start = "One thing left" if len(left) == 1 else "Still to do"
+    return f"Almost ready. {start}: {', '.join(left)}"
+
+
+def _set_up_blender(steps: Steps, *, yes: bool) -> list[str]:
+    with steps.working("Looking for Blender"):
+        blender = setup.find_blender(Settings().blender_bin)
+        version = setup.blender_version(blender)
+    steps.done(f"Blender {version}", str(blender))
+    with steps.working("Reading its add-ons"):
+        state = setup.read_state(blender)
+    add_on = f"Blender Lab add-on {setup.ADD_ON_VERSION}"
+    if not state.ready:
+        if not yes and not steps.interactive:
+            raise ValueError("installing the Blender add-on needs your consent, add --yes")
+        if yes or steps.consent(f"Install the {add_on}?", "Close Blender first"):
+            with steps.working(f"Installing the {add_on}"):
+                state = setup.install_add_on(blender)
+    left: list[str] = []
+    if state.ready:
+        steps.done(add_on, "installed and enabled")
+    else:
+        steps.todo(f"{add_on} is not installed", "Run syren setup again to install it")
+        left.append("install the add-on")
+    if not state.online_access:
+        steps.todo(
+            "Online access is off",
+            "In Blender: Edit > Preferences > System",
+            "Turn on Allow Online Access",
+        )
+        left.append("turn on online access")
+    return left
+
+
+def _set_up_folders(steps: Steps, flags: dict[str, Path | None]) -> None:
+    for key, folder in flags.items():
+        if folder is not None:
+            _store(key, str(folder))
+    if steps.interactive and None in flags.values():
+        while (key := _choose_folder(steps)) != "keep":
+            current = str(getattr(Settings(), key))
+            typed = steps.folder(FOLDERS[key] + " folder", current).strip()
+            if typed not in ("", current):
+                _store(key, typed)
+    steps.done("Your files", *_folder_lines())
+
+
+def _choose_folder(steps: Steps) -> str:
+    choices = {key: f"Change {name.lower()} folder" for key, name in FOLDERS.items()}
+    return steps.choose(
+        "Where should syren keep your files?",
+        _folder_lines(),
+        {"keep": "Keep these folders", **choices},
+    )
+
+
+def _folder_lines() -> list[str]:
+    settings = Settings()
+    return [f"{name:<10}{_short(getattr(settings, key))}" for key, name in FOLDERS.items()]
+
+
+def _short(path: Path) -> str:
+    home = Path.home()
+    return str(Path("~") / path.relative_to(home)) if path.is_relative_to(home) else str(path)
+
+
+def _set_up_claude_code(steps: Steps, serve: list[str], *, register: bool | None) -> bool:
+    claude = shutil.which("claude")
+    if claude is None or register is False:
+        return False
+    if register is None and not (
+        steps.interactive and steps.consent("Add syren to Claude Code?", "In every folder")
+    ):
+        return False
+    try:
+        with steps.working("Adding syren to Claude Code"):
+            setup.register_claude_code(Path(claude), serve)
+    except (ValueError, OSError) as exc:
+        steps.todo("Claude Code did not accept syren", str(exc))
+        return False
+    steps.done("Claude Code", "syren is registered, restart Claude Code to use it")
+    return True
+
+
 @config_app.command("set")
 def config_set(key: str, value: str) -> None:
     """Remember a setting, for example: syren config set out_dir D:/Renders"""
@@ -43,14 +175,20 @@ def config_set(key: str, value: str) -> None:
         known = ", ".join(Settings.model_fields)
         raise typer.BadParameter(f"unknown key {key!r}, use one of: {known}")
     try:
-        stored: dict[str, Any] = {**config.read_config(), key: value}
-        stored[key] = Settings(**stored).model_dump(mode="json")[key]
+        path = _store(key, value)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
-    typer.echo(f"saved {key} in {config.write_config(stored)}; restart syren serve to use it")
+    typer.echo(f"saved {key} in {path}; restart syren serve to use it")
+
+
+def _store(key: str, value: str) -> Path:
+    stored: dict[str, Any] = {**config.read_config(), key: value}
+    stored[key] = Settings(**stored).model_dump(mode="json")[key]
+    path = config.write_config(stored)
     variable = f"{ENV_PREFIX}{key.upper()}"
     if variable in os.environ:
         typer.echo(f"{variable} is set and overrides this value", err=True)
+    return path
 
 
 @config_app.command("unset")

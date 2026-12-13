@@ -72,7 +72,7 @@ class AddOnState(BaseModel):
 
 
 def blender_version(blender: Path) -> str:
-    output = _run(blender, "--version")
+    output = _text(_run(blender, "--version"))
     match = re.match(r"Blender (\d+\.\d+\S*)", output)
     if match is None:
         raise ValueError(f"{blender} does not answer like Blender: {output.strip()}")
@@ -88,7 +88,7 @@ def blender_version(blender: Path) -> str:
 def read_state(blender: Path) -> AddOnState:
     code = build_call("syren.blender_side.add_on", "add_on_state", repo=ADD_ON_REPO, name="mcp")
     code += f"import json\nprint({STATE_MARK!r} + json.dumps(result))\n"
-    output = _run(blender, "--background", "--python-expr", code)
+    output = _text(_run(blender, "--background", "--python-expr", code))
     for line in output.splitlines():
         if line.startswith(STATE_MARK):
             return AddOnState.model_validate_json(line.removeprefix(STATE_MARK))
@@ -101,7 +101,7 @@ def install_add_on(blender: Path) -> AddOnState:
     if hashlib.sha256(archive.read_bytes()).hexdigest() != checksum:
         raise ValueError(f"{archive} does not match its checksum, install syren again")
     install = ("--command", "extension", "install-file", "-r", ADD_ON_REPO, "-e", str(archive))
-    output = _run(blender, "--background", *install)
+    output = _text(_run(blender, "--background", *install))
     # Blender exits with 0 when an install fails, so only the state tells
     state = read_state(blender)
     if not state.ready:
@@ -109,9 +109,33 @@ def install_add_on(blender: Path) -> AddOnState:
     return state
 
 
-def _run(program: Path, *args: str) -> str:
+def serve_command() -> list[str]:
+    """The command that still starts syren later, from any folder."""
+    own_scripts = Path(sys.executable).parent
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    others = os.pathsep.join(folder for folder in folders if Path(folder) != own_scripts)
+    if shutil.which("syren", path=others) is None and shutil.which("uvx", path=others):
+        return ["uvx", "syren", "serve"]
+    return ["syren", "serve"]
+
+
+def register_arguments(serve: list[str]) -> list[str]:
+    return ["mcp", "add", "--scope", "user", "syren", "--", *serve]
+
+
+def register_claude_code(claude: Path, serve: list[str]) -> None:
+    done = _run(claude, *register_arguments(serve))
+    if done.returncode != 0 and "already exists" not in _text(done):
+        raise ValueError(_text(done).strip())
+
+
+def _text(done: subprocess.CompletedProcess[str]) -> str:
+    return done.stdout + done.stderr
+
+
+def _run(program: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
-        done = subprocess.run(  # noqa: S603 the program is the user's own, and there is no shell
+        return subprocess.run(  # noqa: S603 the program is the user's own, and there is no shell
             [str(program), *args],
             capture_output=True,
             encoding="utf-8",
@@ -122,4 +146,3 @@ def _run(program: Path, *args: str) -> str:
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f"{program} did not finish within {TIMEOUT_S} seconds") from exc
-    return done.stdout + done.stderr
