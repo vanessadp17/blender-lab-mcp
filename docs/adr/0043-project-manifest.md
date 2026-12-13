@@ -11,7 +11,7 @@ A project has its own folder (0042), but only Blender can read what is in the sc
 
 ## Decision
 
-`manifest.json` sits in the project folder beside the scene, not with the renders, so wiping renders does not delete it. It holds a format version, the name, when it was first written, the API's unit, the Blender version that last saved the project and an optional default device profile. `new_project`, `save_project` and saving from the question in 0042 write it, and `open_project` returns it, so an AI knows which profile to pass to `create_camera`. `create_camera` itself does not read it.
+`manifest.json` sits in the project folder beside the scene, not with the renders, so wiping renders does not delete it. It holds a format version, the name, when it was first written, the API's unit, the Blender version that last saved the project and an optional default device profile. `new_project`, `save_project` and saving from the question in 0042 write it, unless syren never changed the file (0054), and `open_project` returns it, so an AI knows which profile to pass to `create_camera`. `create_camera` itself does not read it.
 
 The file is replaced in one step, so a reader never sees half of it, and fields it does not know are kept, so later features can add their own. A manifest that cannot be read, or has a newer format, never stops a scene from opening or saving: it is left as it is and the result says why.
 
