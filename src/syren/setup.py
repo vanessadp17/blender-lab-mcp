@@ -15,7 +15,6 @@ ADD_ON_VERSION = "1.0.3"
 ADD_ON_REPO = "user_default"
 OLDEST_BLENDER = [5, 3]
 STATE_MARK = "SYREN_STATE "
-CHOOSE_BLENDER = "syren config set blender_bin <path of the Blender program>"
 TIMEOUT_S = 180
 BOOKMARK = "Syren"
 BOOKMARK_ENTRY = re.compile(r"(?:!(?P<name>.*)\n)?(?P<path>[^!\[\n].*)\n")
@@ -35,8 +34,25 @@ USUAL_PLACES = {
     "linux": (
         (Path("/opt"), "blender*/blender"),
         (Path.home(), "blender*/blender"),
+        (Path("/var/lib/flatpak/exports/bin"), "org.blender.Blender"),
+        (Path.home() / ".local/share/flatpak/exports/bin", "org.blender.Blender"),
     ),
 }
+
+INSTALL_BLENDER = {
+    "win32": "winget install --id BlenderFoundation.Blender -e",
+    "darwin": "brew install --cask blender",
+    "linux": "sudo snap install blender --classic",
+}
+BLENDER_EXAMPLE = {
+    "win32": r'"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"',
+    "darwin": "/Applications/Blender.app/Contents/MacOS/Blender",
+}
+
+
+def _choose_blender() -> str:
+    example = BLENDER_EXAMPLE.get(sys.platform, "/opt/blender-5.3/blender")
+    return f"syren config set blender_bin <path, for example {example}>"
 
 
 def find_blender(configured: Path | None) -> Path:
@@ -44,7 +60,7 @@ def find_blender(configured: Path | None) -> Path:
         if not configured.is_file():
             raise ValueError(
                 f"blender_bin is set to {configured}, but there is no such file. "
-                f"Correct it with: {CHOOSE_BLENDER}"
+                f"Correct it with: {_choose_blender()}"
             )
         return configured
     on_path = shutil.which("blender")
@@ -56,9 +72,11 @@ def find_blender(configured: Path | None) -> Path:
         for path in folder.glob(pattern)
     ]
     if not found:
+        install = INSTALL_BLENDER.get(sys.platform)
         raise ValueError(
-            "Blender was not found. Install it from https://www.blender.org/download/, or say "
-            f"where it is: {CHOOSE_BLENDER}"
+            "Blender was not found. Install it from https://www.blender.org/download/"
+            + (f" or with: {install}" if install else "")
+            + f"\nIf you have it, say where it is: {_choose_blender()}"
         )
     return max(found)[1]
 
@@ -82,18 +100,18 @@ def blender_version(blender: Path) -> str:
     try:
         output = _text(_run(blender, "--version"))
     except (ValueError, OSError) as exc:
-        raise ValueError(f"{exc}. Use another Blender with: {CHOOSE_BLENDER}") from exc
+        raise ValueError(f"{exc}. Use another Blender with: {_choose_blender()}") from exc
     match = re.match(r"Blender (\d+\.\d+\S*)", output)
     if match is None:
         raise ValueError(
             f"{blender} does not answer like Blender: {output.strip()}. "
-            f"Correct it with: {CHOOSE_BLENDER}"
+            f"Correct it with: {_choose_blender()}"
         )
     version = match.group(1)
     if is_too_old(version):
         raise ValueError(
             f"Blender {version} at {blender} is too old, syren needs 5.3 or later. If you have "
-            f"a newer one, use: {CHOOSE_BLENDER}"
+            f"a newer one, use: {_choose_blender()}"
         )
     return version
 
