@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -92,3 +93,67 @@ def test_renders_and_datasets_go_to_the_folder_of_the_project(
         "shop_crates_img_2.png",
     ]
     assert [p.name for p in (tmp_path / "out").iterdir()] == ["shop"]
+
+
+SAVE_FROM_THE_MENU = "import bpy\nbpy.ops.wm.save_mainfile()\nresult = {}"
+
+
+def office(client: BlenderClient, tmp_path: Path) -> Path:
+    """A normal file with Blender's default cube, saved without syren."""
+    path = tmp_path / "office.blend"
+    save = f"import bpy\nbpy.ops.wm.save_as_mainfile(filepath={str(path)!r})\nresult = {{}}"
+    client.execute(save)
+    return path
+
+
+def reopened_origin(server: FastMCP, path: Path) -> str | None:
+    failed, opened = call(server, "open_project", project=str(path), open_scene="discard")
+    assert not failed
+    return opened["origin"]
+
+
+def test_a_project_is_known_after_it_is_moved_renamed_and_saved_from_the_menu(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    _, made = call(server, "new_project", name="shop", open_scene="discard")
+    moved = tmp_path / "elsewhere" / "v2.blend"
+    moved.parent.mkdir()
+    shutil.copy(made["path"], moved)
+    assert reopened_origin(server, moved) == "created"
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, moved) == "created"
+
+
+def test_a_scene_built_with_tools_is_known_after_a_save_from_the_menu(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    assert not call(server, "move_object", name="Cube", location_mm=[1, 2, 3])[0]
+    assert reopened_origin(server, office(blender_client, tmp_path)) == "created"
+
+
+def test_a_normal_file_has_no_mark_after_tools_that_only_read(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    path = office(blender_client, tmp_path)
+    assert reopened_origin(server, path) is None
+    for tool, arguments in (
+        ("list_objects", {}),
+        ("get_object", {"name": "Cube"}),
+        ("list_cameras", {}),
+        ("render_camera", {"samples": 1, "engine": "workbench"}),
+        ("save_project", {}),
+    ):
+        assert not call(server, tool, **arguments)[0]
+    assert call(server, "move_object", name="ghost", location_mm=[1, 2, 3])[0]
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) is None
+
+
+def test_a_normal_file_changed_by_a_tool_is_edited(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    path = office(blender_client, tmp_path)
+    assert reopened_origin(server, path) is None
+    assert not call(server, "move_object", name="Cube", location_mm=[1, 2, 3])[0]
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) == "edited"

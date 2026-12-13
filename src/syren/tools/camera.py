@@ -5,7 +5,7 @@ from mcp.server.fastmcp import FastMCP
 
 from syren import profiles
 from syren.bridge.client import BlenderClient
-from syren.bridge.snippets import build_call
+from syren.bridge.snippets import build_change
 from syren.tools import Mm, Pct, Px, check_close
 
 INSTRUCTIONS = """\
@@ -97,7 +97,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         if focus_mm is not None:
             extra["focus_mm"] = focus_mm
         aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
-        code = build_call(
+        code = build_change(
             "syren.blender_side.camera",
             "create_camera",
             name=name,
