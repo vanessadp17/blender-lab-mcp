@@ -2,6 +2,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from time import sleep
 from typing import Self
 
 import questionary
@@ -20,6 +21,7 @@ SIGNS = {
     "failed": ("\U000025a0", "red"),
 }
 PLAIN_WIDTH = 8
+PAUSE_S = 0.5
 MENU_STYLE = questionary.Style(
     [
         ("qmark", "fg:ansicyan bold"),
@@ -137,6 +139,8 @@ class Steps:
 
     def _gap(self) -> None:
         self._print(self.console, LINE, "dim")
+        with self.working(""):
+            sleep(PAUSE_S)
 
     @staticmethod
     def _print(console: Console, *parts: str) -> None:
