@@ -16,7 +16,6 @@ from syren.dataset import (
     Render,
     Rules,
     StoredLayout,
-    visible_boxes,
 )
 from syren.layouts import (
     PIXEL_FORMATS,
@@ -27,6 +26,7 @@ from syren.layouts import (
     is_object,
     safe_name,
 )
+from syren.regions import visible_boxes
 
 JPEG_QUALITY = 95
 LOOPS = {"images": {"image"}, "objects": {"image", "object"}, "labels": {"label"}}
