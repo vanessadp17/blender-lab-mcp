@@ -206,7 +206,9 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     )
     focal = fields.get("focal_length_mm", camera.focal_length_mm)
     camera = Camera(focal_length_mm=focal, f_number=camera.f_number, frame=frame, **names)
-    fields["sensor_width_mm"], fields["resolution_px"] = cropped(_upright(frame), camera.names)
+    fields["sensor_width_mm"], fields["resolution_px"] = cropped(
+        _turn_if_portrait(frame), camera.names
+    )
     if frame.portrait or frame.crop is not None or detail is not None:
         fields["frame"] = frame.model_dump(mode="json")
     return fields | names, camera
@@ -248,7 +250,7 @@ def _same_shape(one: tuple[int, int], other: tuple[int, int]) -> bool:
     return off <= 1
 
 
-def _upright(frame: Frame) -> Frame:
+def _turn_if_portrait(frame: Frame) -> Frame:
     width, height = frame.resolution_px
     if not frame.portrait or height >= width:
         return frame
