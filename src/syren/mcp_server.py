@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -6,6 +7,8 @@ from mcp.types import ContentBlock
 
 from syren.bridge.client import BlenderClient
 from syren.config import Settings
+from syren.optics import NAMES, OPTICS
+from syren.shots import AIMS
 from syren.tools import (
     basic,
     camera,
@@ -42,6 +45,9 @@ INSTRUCTIONS = (
 )
 
 
+INSIDE = {"optics": OPTICS | NAMES, "aim": AIMS}
+
+
 class StrictServer(FastMCP):
     async def call_tool(
         self, name: str, arguments: dict[str, Any]
@@ -51,8 +57,18 @@ class StrictServer(FastMCP):
             # fastmcp drops an argument it does not know, so the call would do less than asked
             if tool.name == name and (unknown := sorted(arguments.keys() - known.keys())):
                 takes = ", ".join(known) or "no arguments"
-                raise ValueError(f"{name} does not take {', '.join(unknown)}; it takes {takes}")
+                message = f"{name} does not take {', '.join(unknown)}; it takes {takes}"
+                raise ValueError(message + _moved(known, {key: arguments[key] for key in unknown}))
         return await super().call_tool(name, arguments)
+
+
+def _moved(known: dict[str, Any], unknown: dict[str, Any]) -> str:
+    hints: list[str] = []
+    for argument, keys in INSIDE.items():
+        inside = {key: value for key, value in unknown.items() if key in keys}
+        if inside and argument in known:
+            hints.append(f"{argument}={json.dumps(inside)}")
+    return f"; give {' and '.join(hints)} instead" if hints else ""
 
 
 def create_server(settings: Settings | None = None, client: BlenderClient | None = None) -> FastMCP:
