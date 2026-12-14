@@ -492,7 +492,7 @@ def save_profile(
         max_zoom=max_zoom or (old.max_zoom if old else None),
         lenses={**(old.lenses if old else {}), lens_name: lens},
     )
-    return _write(path, profile)
+    return _write_profile(path, profile)
 
 
 def save_mode(profiles_dir: Path, slug: str, lens_name: str, name: str, mode: Mode) -> Path:
@@ -502,14 +502,14 @@ def save_mode(profiles_dir: Path, slug: str, lens_name: str, name: str, mode: Mo
     profile = load_profile(profiles_dir, slug)
     lenses = {**profile.lenses, lens_name: lens}
     # a copied model would skip the checks on its zoom
-    return _write(path, Profile.model_validate({**dict(profile), "lenses": lenses}))
+    return _write_profile(path, Profile.model_validate({**dict(profile), "lenses": lenses}))
 
 
 def copy_profile(profiles_dir: Path, slug: str, new_slug: str) -> Path:
     path = _custom_path(profiles_dir, new_slug)
     if new_slug in find_files(BUILTIN_DIR, path.parent):
         raise ValueError(f"the profile {new_slug!r} already exists, pick another name")
-    return _write(path, load_profile(profiles_dir, slug))
+    return _write_profile(path, load_profile(profiles_dir, slug))
 
 
 def _custom_path(profiles_dir: Path, slug: str) -> Path:
@@ -525,7 +525,7 @@ def _refuse_built_in(path: Path) -> None:
         )
 
 
-def _write(path: Path, profile: Profile) -> Path:
+def _write_profile(path: Path, profile: Profile) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(profile.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
     return path
