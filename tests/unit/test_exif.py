@@ -4,7 +4,14 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.profiles import Lens, lens_from_exif, mode_from_exif
+from syren.profiles import (
+    Lens,
+    LensPoint,
+    lens_from_exif,
+    mode_from_exif,
+    refuse_zoomed,
+    save_profile,
+)
 
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
@@ -17,6 +24,16 @@ LENS = Lens(
     equivalent_focal_mm=26,
     resolution_px=(4032, 3024),
     f_number=1.6,
+    source="x",
+)
+
+ZOOM = Lens(
+    range=[
+        LensPoint(focal_length_mm=24, f_number=2.8),
+        LensPoint(focal_length_mm=70, f_number=4),
+    ],
+    sensor_width_mm=36,
+    resolution_px=(6000, 4000),
     source="x",
 )
 
@@ -138,3 +155,38 @@ def test_a_phone_may_write_another_focal_length_after_an_update(tmp_path: Path) 
 def test_an_ordinary_photo_is_not_a_mode(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="same size and view as the default photo of 'main'"):
         mode_from_exif(photo(tmp_path / "p.jpg"), "main", LENS)
+
+
+def zoom_photo(path: Path, focal: float, equivalent: float) -> Path:
+    tags = {FOCAL_LENGTH: focal, FOCAL_LENGTH_35: equivalent, F_NUMBER: 4}
+    return photo(path, size=(3900, 2600), tags=tags)
+
+
+def test_a_mode_of_a_zoom_lens_is_read_at_the_focal_length_of_the_photo(tmp_path: Path) -> None:
+    cut = mode_from_exif(zoom_photo(tmp_path / "cut.jpg", 50, 77), "main", ZOOM)
+    assert cut.sensor_width_mm == pytest.approx(36 * 50 / 77, abs=0.01)
+    assert cut.equivalent_focal_mm is None
+    whole = mode_from_exif(zoom_photo(tmp_path / "whole.jpg", 50, 50), "main", ZOOM)
+    assert whole.sensor_width_mm is None
+    assert whole.resolution_px == (3900, 2600)
+
+
+def test_a_photo_outside_the_range_is_not_a_mode_of_a_zoom_lens(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="100 mm lens, and the lens 'main' is 24 to 70 mm"):
+        mode_from_exif(zoom_photo(tmp_path / "p.jpg", 100, 100), "main", ZOOM)
+
+
+@pytest.mark.parametrize(("focal", "equivalent"), [(50, 50), (200, 200)])
+def test_another_lens_may_share_the_focal_lengths_of_a_zoom_lens(
+    tmp_path: Path, focal: float, equivalent: float
+) -> None:
+    save_profile(tmp_path, "mine", "main", ZOOM)
+    lens = lens_from_exif(zoom_photo(tmp_path / "p.jpg", focal, equivalent))
+    refuse_zoomed(tmp_path, "mine", lens)
+
+
+def test_a_cropped_photo_of_a_saved_zoom_lens_is_not_another_lens(tmp_path: Path) -> None:
+    save_profile(tmp_path, "mine", "main", ZOOM)
+    lens = lens_from_exif(zoom_photo(tmp_path / "p.jpg", 50, 77))
+    with pytest.raises(ValueError, match="35mm equivalent of 77 and not 50"):
+        refuse_zoomed(tmp_path, "mine", lens)

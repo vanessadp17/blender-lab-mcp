@@ -27,6 +27,12 @@ LENS: dict[str, Any] = {
 }
 TYPED = {**LENS, "equivalent_focal_mm": None, "sensor_width_mm": 6.79}
 HIGH: dict[str, Any] = {"resolution_px": [8064, 6048], "source": "https://example.test/48mp"}
+ZOOM: dict[str, Any] = {
+    "range": [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}],
+    "sensor_width_mm": 36,
+    "resolution_px": [6000, 4000],
+    "source": "https://example.test/zoom",
+}
 OLD = {**LENS, "sensor_width_mm": 6.79, "sensor_width_from": "exif"}
 
 
@@ -108,6 +114,81 @@ def test_a_file_in_the_old_format_says_what_to_delete(
 def test_a_lens_with_bad_values_is_rejected(change: dict[str, Any]) -> None:
     with pytest.raises(pydantic.ValidationError):
         Lens.model_validate({**LENS, **change})
+
+
+@pytest.mark.parametrize(
+    ("change", "fault"),
+    [
+        ({"focal_length_mm": 24}, "leave out focal_length_mm"),
+        ({"focal_length_mm": 24, "f_number": 2.8}, "leave out focal_length_mm and f_number"),
+        ({"equivalent_focal_mm": 24}, "leave out equivalent_focal_mm"),
+        ({"sensor_width_mm": None}, "a range needs sensor_width_mm"),
+        ({"range": ZOOM["range"][::-1]}, "from the wide end to the long end"),
+        ({"range": ZOOM["range"][:1] * 2}, "from the wide end to the long end"),
+        ({"range": ZOOM["range"][:1]}, "at least 2 items"),
+        (
+            {"modes": {"dx": {"equivalent_focal_mm": 36, "source": "x"}}},
+            "the mode 'dx' needs sensor_width_mm",
+        ),
+    ],
+)
+def test_a_range_that_makes_no_sense_names_its_fault(change: dict[str, Any], fault: str) -> None:
+    with pytest.raises(pydantic.ValidationError, match=fault) as caught:
+        Lens.model_validate({**ZOOM, **change})
+    assert caught.value.error_count() == 1
+
+
+@pytest.mark.parametrize("missing", ["focal_length_mm", "f_number"])
+def test_a_lens_without_a_range_needs_both_values(missing: str) -> None:
+    with pytest.raises(pydantic.ValidationError, match="give focal_length_mm and f_number, or a"):
+        Lens.model_validate({**LENS, missing: None})
+
+
+def test_a_zoom_lens_starts_at_its_wide_end() -> None:
+    lens = Lens.model_validate(ZOOM)
+    assert (lens.focal_at(), lens.focal_at(50)) == (24, 50)
+    assert lens.sensor_sizes()["equivalent_focal_mm"] == pytest.approx(24, abs=0.01)
+    assert lens.sensor_sizes(50)["equivalent_focal_mm"] == pytest.approx(50, abs=0.01)
+
+
+def test_a_fixed_lens_stays_at_its_focal_length() -> None:
+    lens = Lens.model_validate(LENS)
+    assert (lens.focal_at(), lens.focal_at(50), lens.widest_at(5.1)) == (5.1, 5.1, 1.6)
+
+
+@pytest.mark.parametrize("focal", [23.9, 70.1])
+def test_a_focal_length_outside_the_range_is_refused(focal: float) -> None:
+    with pytest.raises(ValueError, match=rf"zooms from 24 to 70 mm, not to {focal} mm"):
+        Lens.model_validate(ZOOM).focal_at(focal)
+
+
+@pytest.mark.parametrize(("focal", "widest"), [(24, 2.8), (50, 3.5), (60, 4), (70, 4)])
+def test_the_aperture_is_known_at_a_point_and_between_equal_ones(
+    focal: float, widest: float
+) -> None:
+    points = [(24, 2.8), (50, 3.5), (55, 4), (70, 4)]
+    steps = [{"focal_length_mm": mm, "f_number": f} for mm, f in points]
+    assert Lens.model_validate({**ZOOM, "range": steps}).widest_at(focal) == widest
+
+
+def test_an_aperture_between_two_points_is_not_guessed() -> None:
+    with pytest.raises(ValueError, match=r"f/2\.8 at 24 mm and f/4 at 70 mm.*give f_number"):
+        Lens.model_validate(ZOOM).widest_at(50)
+
+
+def test_a_mode_of_a_zoom_lens_zooms_too(tmp_path: Path) -> None:
+    modes = {"dx": {"sensor_width_mm": 23.5, "resolution_px": [3900, 2600], "source": "x"}}
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes(modes, ZOOM)})
+    mode = load_lens(tmp_path, "mine", "main", "dx")
+    assert (mode.focal_at(), mode.focal_at(70), mode.widest_at(70)) == (24, 70, 4)
+    assert mode.sensor_sizes()["sensor_width_mm"] == 23.5
+
+
+def test_a_saved_zoom_lens_is_loaded_back_and_listed_with_its_range(tmp_path: Path) -> None:
+    path = save_profile(tmp_path, "mine", "main", Lens.model_validate(ZOOM))
+    assert json.loads(path.read_text())["lenses"]["main"] == ZOOM
+    (listed,) = [p for p in list_profiles(tmp_path)["profiles"] if p["slug"] == "mine"]
+    assert listed["lenses"] == [{"name": "main", "range": ZOOM["range"], "modes": []}]
 
 
 def test_a_profile_needs_at_least_one_lens() -> None:

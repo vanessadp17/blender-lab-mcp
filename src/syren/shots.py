@@ -10,7 +10,16 @@ from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
 from syren.dataset import check_split, choose_split
-from syren.optics import Camera, Crop, Optics, given_keys, needs_frame, reframe, with_profile
+from syren.optics import (
+    Camera,
+    Crop,
+    Optics,
+    given_keys,
+    keep_zoom_lens,
+    needs_frame,
+    reframe,
+    with_profile,
+)
 from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
 from syren.tools import Mm, Pct, check_close
 
@@ -156,7 +165,7 @@ def render_shot_list(
     poses = [shot_pose(settings.profiles_dir, shot) for shot in shots]
     splits = _splits(shots, split, dataset)
     _check_splits(dataset, splits)
-    poses = _framed(shots, poses, read_cameras(client, shots))
+    poses = _framed(settings.profiles_dir, shots, poses, read_cameras(client, shots))
     start = _project(client)
     saved: dict[str, Any] = {}
     done: list[dict[str, Any]] = []
@@ -220,7 +229,7 @@ def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
     nested = {"aim", "optics", "crop"}
     fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split", *nested})
     if shot.optics is not None:
-        fields = with_profile(profiles_dir, shot.optics) | fields
+        fields = with_profile(profiles_dir, shot.optics, shot.f_number) | fields
     if shot.aim is not None:
         fields |= shot.aim.model_dump(exclude_none=True)
     if shot.crop is not None:
@@ -229,14 +238,18 @@ def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
 
 
 def _framed(
-    shots: Sequence[Shot], poses: list[dict[str, Any]], cameras: dict[str, Camera]
+    profiles_dir: Path,
+    shots: Sequence[Shot],
+    poses: list[dict[str, Any]],
+    cameras: dict[str, Camera],
 ) -> list[dict[str, Any]]:
     framed: list[dict[str, Any]] = []
     for number, (shot, pose) in enumerate(zip(shots, poses, strict=True), 1):
         name = shot.camera_name
         try:
             # a shot starts from the camera as the shot before left it
-            fields, cameras[name] = reframe(pose, cameras[name])
+            zoomed = keep_zoom_lens(profiles_dir, pose, cameras[name])
+            fields, cameras[name] = reframe(zoomed, cameras[name])
         except ValueError as exc:
             raise ValueError(f"shot {number} of {len(shots)} (camera {name!r}): {exc}") from exc
         framed.append(fields)
@@ -246,7 +259,8 @@ def _framed(
 def edit_pose(client: BlenderClient, profiles_dir: Path, shot: Shot) -> dict[str, Any]:
     pose = shot_pose(profiles_dir, shot)
     if needs_frame(pose):
-        pose, _ = reframe(pose, read_cameras(client, [shot])[shot.camera_name])
+        camera = read_cameras(client, [shot])[shot.camera_name]
+        pose, _ = reframe(keep_zoom_lens(profiles_dir, pose, camera), camera)
     return pose
 
 

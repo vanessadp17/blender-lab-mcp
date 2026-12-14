@@ -69,6 +69,10 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         of the sensor, such as a 2x, is rendered with the pixels the sensor has there and enlarged
         to the size of the photo, as the phone does.
 
+        A lens that lists a range is a zoom lens: focal_length_mm picks any place in it, and the
+        wide end is used when it is left out. Give f_number too between two points of the range
+        with different f-numbers.
+
         portrait holds the camera upright: 4032 x 3024 becomes 3024 x 4032 and sees more above and
         below. Give resolution_px as for the wide image. A frame that is already taller than wide
         stays as it is. crop then cuts the frame before the camera is aimed, so frame_offset_pct is
@@ -80,7 +84,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         afterwards.
         """
         extras = {"portrait": portrait, "crop": crop, "f_number": f_number, "focus_mm": focus_mm}
-        given = with_profile(profiles_dir, optics)
+        given = with_profile(profiles_dir, optics, f_number)
         given |= {key: value for key, value in extras.items() if value is not None}
         frame = Frame(
             sensor_width_mm=given["sensor_width_mm"], resolution_px=given["resolution_px"]
@@ -121,8 +125,9 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         the target it has in the image, and {"rotation_deg": [90, 0, 45]} instead sets its XYZ
         Euler angles in degrees, where x is 90 for a level view and z is the heading, and drops its
         target. optics with a profile replaces all its optics, and own values change only what they
-        name, such as {"focal_length_mm": 50}. portrait turns it upright as in create_camera, and
-        false turns it back. crop cuts the frame as in create_camera, always from the full frame,
+        name, such as {"focal_length_mm": 50}, which zooms a lens that has a range and keeps its
+        f-number where the lens can. portrait turns it upright as in create_camera, and false turns
+        it back. crop cuts the frame as in create_camera, always from the full frame,
         and "none" brings that back. A camera stays upright and keeps its crop when its optics
         change. f_number and focus_mm set the depth of field, focused on the target unless focus_mm
         is given. parent_name mounts it on that object, or takes it off its parent when empty; the

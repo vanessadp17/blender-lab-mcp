@@ -10,8 +10,9 @@ INSTRUCTIONS = """\
 Device profiles give a camera the real lens of a phone. list_profiles shows them, and
 create_camera(optics={"profile": "iphone_15_pro", "lens": "tele"}, ...) takes the focal length,
 sensor, resolution and aperture from it; f_number sets another aperture. A lens can have modes,
-such as 48mp, and "mode": "48mp" beside the lens uses one. The aperture sets the depth of field,
-focused on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
+such as 48mp, and "mode": "48mp" beside the lens uses one. A lens with a range zooms, as on a
+camera, with "focal_length_mm": 50 beside the lens. The aperture sets the depth of field, focused
+on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
 phone, and save_profile stores one from typed values. save_mode adds a mode to a lens of your own
 profile. A built in profile cannot be changed, so copy_profile makes one of your own from it."""
 
@@ -21,7 +22,8 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
     def list_profiles() -> dict[str, Any]:
         """List the device profiles, built in and custom, with the lenses and modes of each.
 
-        A file that cannot be read is under broken, with what is wrong in it.
+        A lens that zooms has a range, with its focal lengths and the widest f-number at each. A
+        file that cannot be read is under broken, with what is wrong in it.
         """
         return profiles.list_profiles(profiles_dir)
 
@@ -61,9 +63,10 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
     def save_profile(
         profile: str,
         lens: str,
-        focal_length_mm: Mm,
         resolution_px: tuple[Px, Px],
-        f_number: Mm,
+        focal_length_mm: Mm | None = None,
+        f_number: Mm | None = None,
+        range: list[profiles.LensPoint] | None = None,
         sensor_width_mm: Mm | None = None,
         equivalent_focal_mm: Mm | None = None,
         name: str | None = None,
@@ -72,13 +75,22 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
 
         resolution_px is (width, height). Give the size of the sensor as sensor_width_mm or as the
         35mm equivalent focal length, equivalent_focal_mm, and not both. The result has both, to
-        compare with the spec sheet. A lens that is already there is replaced and keeps its modes.
-        A built in profile cannot be changed; copy it with copy_profile first.
+        compare with the spec sheet.
+
+        A zoom lens takes range in place of focal_length_mm and f_number: its focal lengths with the
+        widest f-number at each, from the wide end to the long end, such as
+        [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}]. Two
+        points with the same f-number mean that it is the same between them. It needs
+        sensor_width_mm, and the equivalent in the result is that of the wide end.
+
+        A lens that is already there is replaced and keeps its modes. A built in profile cannot be
+        changed; copy it with copy_profile first.
         """
         values = profiles.Lens(
             focal_length_mm=focal_length_mm,
             equivalent_focal_mm=equivalent_focal_mm,
             sensor_width_mm=sensor_width_mm,
+            range=range,
             resolution_px=resolution_px,
             f_number=f_number,
             source="typed by hand",

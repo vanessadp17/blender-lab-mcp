@@ -1,6 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Any, Self, cast
 
@@ -53,14 +54,22 @@ class Mode(BaseModel):
         return self
 
 
-class Lens(BaseModel):
+class LensPoint(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     focal_length_mm: Positive
+    f_number: Positive
+
+
+class Lens(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    focal_length_mm: Positive | None = None
+    range: list[LensPoint] | None = Field(default=None, min_length=2)
     equivalent_focal_mm: Positive | None = None
     sensor_width_mm: Positive | None = None
     resolution_px: tuple[PositiveInt, PositiveInt]
-    f_number: Positive
+    f_number: Positive | None = None
     source: str = Field(min_length=1)
     modes: dict[ModeName, Mode] = {}
 
@@ -72,6 +81,31 @@ class Lens(BaseModel):
             spare = "sensor_width_mm" if origin == "exif" else "equivalent_focal_mm"
             raise ValueError(f"old profile format, delete sensor_width_from and {spare}")
         return cast("object", data)
+
+    @model_validator(mode="after")
+    def _one_focal_length_or_a_range(self) -> Self:
+        if self.range is None:
+            if self.focal_length_mm is None or self.f_number is None:
+                raise ValueError("give focal_length_mm and f_number, or a range")
+            return self
+        single = ("focal_length_mm", "f_number", "equivalent_focal_mm")
+        spare = [key for key in single if getattr(self, key) is not None]
+        if spare:
+            raise ValueError(
+                "a range has its own focal lengths and f-numbers, and an equivalent belongs to one "
+                f"focal length, so leave out {' and '.join(spare)}"
+            )
+        if self.sensor_width_mm is None:
+            raise ValueError("a range needs sensor_width_mm")
+        if any(a.focal_length_mm >= b.focal_length_mm for a, b in pairwise(self.range)):
+            raise ValueError("give the points of the range from the wide end to the long end")
+        for name, mode in self.modes.items():
+            if mode.equivalent_focal_mm is not None:
+                raise ValueError(
+                    f"the mode {name!r} needs sensor_width_mm in place of equivalent_focal_mm, "
+                    "because its lens has a range"
+                )
+        return self
 
     @model_validator(mode="after")
     def _one_sensor_size(self) -> Self:
@@ -101,6 +135,7 @@ class Lens(BaseModel):
             size["sensor_width_mm"] = self.sensor_sizes()["sensor_width_mm"]
         return Lens(
             focal_length_mm=self.focal_length_mm,
+            range=self.range,
             resolution_px=mode.resolution_px or self.resolution_px,
             f_number=self.f_number,
             source=mode.source,
@@ -115,11 +150,34 @@ class Lens(BaseModel):
         sizes = [(p.resolution_px[0], p.sensor_sizes()["sensor_width_mm"]) for p in photos]
         return round(part_mm * max(px / width for px, width in sizes if width >= smallest))
 
-    def sensor_sizes(self) -> dict[str, float]:
+    def focal_at(self, focal_mm: float | None = None) -> float:
+        if self.range is None:
+            return cast("float", self.focal_length_mm)
+        wide, long = self.range[0].focal_length_mm, self.range[-1].focal_length_mm
+        if focal_mm is None:
+            return wide
+        if not wide <= focal_mm <= long:
+            raise ValueError(f"the lens zooms from {wide:g} to {long:g} mm, not to {focal_mm:g} mm")
+        return focal_mm
+
+    def widest_at(self, focal_mm: float) -> float:
+        if self.range is None:
+            return cast("float", self.f_number)
+        below = [point for point in self.range if point.focal_length_mm <= focal_mm][-1]
+        above = next(point for point in self.range if point.focal_length_mm >= focal_mm)
+        if below.f_number != above.f_number:
+            raise ValueError(
+                f"the lens opens to f/{below.f_number:g} at {below.focal_length_mm:g} mm and "
+                f"f/{above.f_number:g} at {above.focal_length_mm:g} mm, and how wide it opens at "
+                f"{focal_mm:g} mm is not known; give f_number"
+            )
+        return below.f_number
+
+    def sensor_sizes(self, focal_mm: float | None = None) -> dict[str, float]:
         width_px, height_px = self.resolution_px
         shape = width_px / math.hypot(width_px, height_px)
         # the two sizes of a lens always have this product, so each gives the other
-        product = self.focal_length_mm * FULL_FRAME_DIAGONAL_MM * shape
+        product = self.focal_at(focal_mm) * FULL_FRAME_DIAGONAL_MM * shape
         width = self.sensor_width_mm or product / cast("float", self.equivalent_focal_mm)
         return {"equivalent_focal_mm": product / width, "sensor_width_mm": width}
 
@@ -187,7 +245,11 @@ def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
                 "maker": profile.maker,
                 "custom": custom,
                 "lenses": [
-                    {"name": name, "modes": list(lens.modes)}
+                    {
+                        "name": name,
+                        **lens.model_dump(include={"range"}, exclude_none=True),
+                        "modes": list(lens.modes),
+                    }
                     for name, lens in profile.lenses.items()
                 ],
             }
@@ -252,33 +314,46 @@ def mode_from_exif(path: Path, lens_name: str, lens: Lens, source: str | None = 
     if not _same_focal(photo.focal_mm, lens):
         raise ValueError(
             f"{path.name} was taken with a {photo.focal_mm:g} mm lens, "
-            f"and the lens {lens_name!r} is {lens.focal_length_mm:g} mm"
+            f"and the lens {lens_name!r} is {_focal_span(lens)} mm"
         )
     equivalent = photo.equivalent_mm
     # some phones put the zoom in the equivalent and some do not, so it must not count twice
-    if photo.zoom > 1 and equivalent / _equivalent(lens) < math.sqrt(photo.zoom):
+    if photo.zoom > 1 and equivalent / _equivalent(lens, photo.focal_mm) < math.sqrt(photo.zoom):
         equivalent *= photo.zoom
-    part = not _same_equivalent(equivalent, lens)
+    part = not _same_equivalent(equivalent, _equivalent(lens, photo.focal_mm))
     if not part and photo.size_px == lens.resolution_px:
         raise ValueError(
             f"{path.name} has the same size and view as the default photo of {lens_name!r}, "
             "so it is not another mode"
         )
-    return Mode(
+    mode = Mode(
         resolution_px=photo.size_px,
         equivalent_focal_mm=equivalent if part else None,
         source=source or f"EXIF of {path.name}",
     )
+    if not part or lens.range is None:
+        return mode
+    # an equivalent belongs to one focal length, the width of the sensor to all of them
+    here = Lens(
+        focal_length_mm=photo.focal_mm,
+        equivalent_focal_mm=equivalent,
+        resolution_px=photo.size_px,
+        f_number=photo.f_number,
+        source=mode.source,
+    )
+    width = here.sensor_sizes()["sensor_width_mm"]
+    return mode.model_copy(update={"equivalent_focal_mm": None, "sensor_width_mm": width})
 
 
 def refuse_zoomed(profiles_dir: Path, slug: str, lens: Lens) -> None:
     path = _custom_path(profiles_dir, slug)
+    focal, equivalent = lens.focal_at(), _equivalent(lens, lens.focal_at())
     for name, saved in _read(path).lenses.items() if path.exists() else ():
-        equivalent = _equivalent(lens)
-        if _same_focal(lens.focal_length_mm, saved) and not _same_equivalent(equivalent, saved):
+        expected = _equivalent(saved, focal)
+        if _same_focal(focal, saved) and not _same_equivalent(equivalent, expected):
             raise ValueError(
-                f"the photo has the same {lens.focal_length_mm:g} mm as the saved lens {name!r}, "
-                f"but a 35mm equivalent of {equivalent:g} and not {_equivalent(saved):g}, so it is "
+                f"the photo has the same {focal:g} mm as the saved lens {name!r}, "
+                f"but a 35mm equivalent of {equivalent:g} and not {expected:g}, so it is "
                 "probably zoomed; save it as a mode of that lens, or if the saved lens is wrong, "
                 "correct it with save_profile"
             )
@@ -294,18 +369,29 @@ def shape_warning(size_px: tuple[int, int]) -> str | None:
     )
 
 
+def _focal_span(lens: Lens) -> str:
+    ends = [point.focal_length_mm for point in lens.range or ()]
+    return f"{ends[0]:g} to {ends[-1]:g}" if ends else f"{lens.focal_at():g}"
+
+
+def _nearest_focal(lens: Lens, focal_mm: float) -> float:
+    if lens.range is None:
+        return lens.focal_at()
+    return min(max(focal_mm, lens.range[0].focal_length_mm), lens.range[-1].focal_length_mm)
+
+
 def _same_focal(focal_mm: float, lens: Lens) -> bool:
     # an iOS update changed the 6.86 mm of one lens to 6.765
-    return math.isclose(focal_mm, lens.focal_length_mm, rel_tol=0.02)
+    return math.isclose(focal_mm, _nearest_focal(lens, focal_mm), rel_tol=0.02)
 
 
-def _equivalent(lens: Lens) -> float:
-    return lens.sensor_sizes()["equivalent_focal_mm"]
+def _equivalent(lens: Lens, focal_mm: float) -> float:
+    return lens.sensor_sizes(_nearest_focal(lens, focal_mm))["equivalent_focal_mm"]
 
 
-def _same_equivalent(equivalent_mm: float, lens: Lens) -> bool:
+def _same_equivalent(equivalent_mm: float, expected_mm: float) -> bool:
     # exif rounds it to whole millimetres
-    return abs(equivalent_mm - _equivalent(lens)) < 1
+    return abs(equivalent_mm - expected_mm) < 1
 
 
 def save_profile(

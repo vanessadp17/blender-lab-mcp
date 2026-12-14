@@ -97,11 +97,12 @@ def test_a_sensor_changed_by_hand_is_the_full_frame() -> None:
 
 
 def test_checking_cameras_reads_the_profile_and_lens_of_each() -> None:
-    full_phone(profile="pixel", lens="tele", mode="48mp")
+    full_phone(profile="pixel", lens="tele", mode="48mp", f_number=2.8)
     found = check_cameras(cameras=["phone", "ghost"], targets=[])["cameras"]
     assert found.keys() == {"phone"}
     assert (found["phone"]["profile"], found["phone"]["lens"]) == ("pixel", "tele")
     assert found["phone"]["mode"] == "48mp"
+    assert found["phone"]["f_number"] == pytest.approx(2.8)
     assert found["phone"]["focal_length_mm"] == pytest.approx(6.9)
 
 

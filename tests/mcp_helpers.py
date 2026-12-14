@@ -55,6 +55,13 @@ WITH_MODES: dict[str, object] = {
     }
 }
 
+ZOOM_LENS: dict[str, object] = {
+    "range": [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}],
+    "sensor_width_mm": 36,
+    "resolution_px": [6000, 4000],
+    "source": "https://example.test/zoom",
+}
+
 
 def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
     folder = tmp_path / "builtin_profiles"

@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from syren import __version__
-from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_phone
+from tests.mcp_helpers import PHONE_LENS, ZOOM_LENS, call, call_text, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, called, error, ok, renders_a_chair
 
 MARKED = f"\nmark_scene({__version__!r})\n"
@@ -205,6 +205,52 @@ def test_a_bad_shot_renders_nothing(tmp_path: Path, shot: dict[str, Any], messag
     assert message in text
     assert "render_image" not in shop.functions()
     assert "pose_camera" not in shop.functions()
+
+
+def zoom_shop(tmp_path: Path) -> Shop:
+    write_phone(tmp_path, {"main": ZOOM_LENS})
+
+    def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function != "check_cameras":
+            return None
+        frame = {"sensor_width_mm": 36, "resolution_px": [6000, 4000]}
+        names = {"profile": "phone_one", "lens": "main"}
+        known = {"focal_length_mm": 24, "f_number": 2.8, "frame": frame, **names}
+        return {"problems": [], "cameras": dict.fromkeys(asked["cameras"], known)}
+
+    return Shop(answer)
+
+
+def test_shots_zoom_the_lens_and_keep_the_aperture_of_the_shot_before(tmp_path: Path) -> None:
+    shop = zoom_shop(tmp_path)
+    zooms: list[dict[str, Any]] = [
+        {"optics": {"focal_length_mm": 70}},
+        {"optics": {"focal_length_mm": 24}, "f_number": 8},
+        {"optics": {"focal_length_mm": 70}},
+    ]
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[{"camera_name": "phone", **zoom} for zoom in zooms],
+        )
+    assert not failed, data
+    posed_at = [asked for function, asked in shop.calls if function == "pose_camera"]
+    assert [asked["f_number"] for asked in posed_at] == [4, 8, 8]
+    assert {asked["lens"] for asked in posed_at} == {"main"}
+
+
+def test_a_shot_that_cannot_be_zoomed_to_renders_nothing(tmp_path: Path) -> None:
+    shop = zoom_shop(tmp_path)
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[*shots("phone"), *shots("phone", optics={"focal_length_mm": 100})],
+        )
+    assert failed
+    assert "shot 2 of 2 (camera 'phone'): the lens zooms from 24 to 70 mm" in text
+    assert shop.functions() == ["check_cameras"]
 
 
 def test_unknown_cameras_and_targets_are_listed_before_anything_renders(tmp_path: Path) -> None:

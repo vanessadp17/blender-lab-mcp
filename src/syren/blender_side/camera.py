@@ -183,6 +183,7 @@ def check_cameras(
             name: {
                 "focal_length_mm": obj.data.lens,
                 "frame": _frame(obj),
+                "f_number": obj.get("f_number"),
                 **{key: obj.get(key) for key in NAMES},
             }
             for name, obj in found.items()

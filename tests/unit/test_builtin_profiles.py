@@ -32,11 +32,12 @@ def test_every_lens_names_a_web_source_and_is_a_plausible_camera(path: Path) -> 
     for lens in profile.lenses.values():
         for source in (lens.source, *(mode.source for mode in lens.modes.values())):
             assert source.startswith(("EXIF of https://", "https://"))
-        assert 1 <= lens.focal_length_mm <= 30
-        assert 0.9 <= lens.f_number <= 6
-        sizes = lens.sensor_sizes()
-        assert 5 <= sizes["equivalent_focal_mm"] <= 200
-        assert 3 <= sizes["sensor_width_mm"] <= 11
+        for focal in [point.focal_length_mm for point in lens.range or ()] or [lens.focal_at()]:
+            assert 1 <= focal <= 30
+            assert 0.9 <= lens.widest_at(focal) <= 6
+            sizes = lens.sensor_sizes(focal)
+            assert 5 <= sizes["equivalent_focal_mm"] <= 200
+            assert 3 <= sizes["sensor_width_mm"] <= 11
 
 
 @pytest.mark.parametrize(
