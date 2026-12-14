@@ -37,7 +37,15 @@ def test_every_lens_names_a_web_source_and_is_a_plausible_camera(path: Path) -> 
             assert 0.9 <= lens.widest_at(focal) <= 6
             sizes = lens.sensor_sizes(focal)
             assert 5 <= sizes["equivalent_focal_mm"] <= 200
-            assert 3 <= sizes["sensor_width_mm"] <= 11
+            assert 3 <= sizes["sensor_width_mm"] <= 14
+
+
+def test_the_built_in_camera_zooms_as_its_spec_sheet_says() -> None:
+    path = BUILTIN_DIR / "sony_rx100m5a.json"
+    lens = Profile.model_validate_json(path.read_text(encoding="utf-8")).lenses["main"]
+    for focal, equivalent, widest in ((8.8, 24, 1.8), (25.7, 70, 2.8)):
+        assert lens.sensor_sizes(focal)["equivalent_focal_mm"] == pytest.approx(equivalent, abs=0.5)
+        assert lens.widest_at(focal) == widest
 
 
 @pytest.mark.parametrize(

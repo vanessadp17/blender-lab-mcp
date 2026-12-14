@@ -7,7 +7,7 @@ from syren import profiles
 from syren.tools import Mm, Px
 
 INSTRUCTIONS = """\
-Device profiles give a camera the real lens of a phone. list_profiles shows them, and
+Device profiles give a camera the real lens of a phone or camera. list_profiles shows them, and
 create_camera(optics={"profile": "iphone_15_pro", "lens": "tele"}, ...) takes the focal length,
 sensor, resolution and aperture from it; f_number sets another aperture. A lens can have modes,
 such as 48mp, and "mode": "48mp" beside the lens uses one. A lens with a range zooms, as on a

@@ -1,0 +1,24 @@
+{
+  "name": "Sony RX100 VA",
+  "maker": "Sony",
+  "lenses": {
+    "main": {
+      "range": [
+        {
+          "focal_length_mm": 8.8,
+          "f_number": 1.8
+        },
+        {
+          "focal_length_mm": 25.7,
+          "f_number": 2.8
+        }
+      ],
+      "sensor_width_mm": 13.2,
+      "resolution_px": [
+        5472,
+        3648
+      ],
+      "source": "https://www.sony.jp/products/overseas/contents/pdf/DSC-RX100M5A.pdf"
+    }
+  }
+}
