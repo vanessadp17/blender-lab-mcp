@@ -110,6 +110,7 @@ Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camer
 | `optics` | Meaning |
 |---|---|
 | `{"profile": "iphone_15_pro", "lens": "tele"}` | a lens of a device profile, `main` when `lens` is left out |
+| `{"profile": "my_phone", "lens": "main", "mode": "48mp"}` | a mode of that lens, the default photo when `mode` is left out |
 | `{"profile": "iphone_15_pro", "resolution_px": [1008, 756]}` | the same view as a small preview |
 | `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes |
 

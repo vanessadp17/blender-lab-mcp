@@ -131,9 +131,18 @@ def test_a_profile_lens_is_stored_with_its_optics() -> None:
 
 
 def test_without_new_optics_the_profile_stays() -> None:
-    aimed_phone(profile="pixel", lens="main")
+    aimed_phone(profile="pixel", lens="main", mode="48mp")
     pose_camera("phone", location_mm=(0, -2000, 1500))
     assert properties("phone")["lens"] == "main"
+    assert properties("phone")["mode"] == "48mp"
+
+
+def test_another_lens_drops_the_mode_until_the_camera_is_restored() -> None:
+    aimed_phone(profile="pixel", lens="main", mode="48mp")
+    before = pose_camera("phone", profile="pixel", lens="tele", **TELE)["previous"]
+    assert "mode" not in properties("phone")
+    restore_camera("phone", before)
+    assert properties("phone")["mode"] == "48mp"
 
 
 def test_an_f_number_focuses_on_the_target() -> None:

@@ -14,7 +14,7 @@ from syren.optics import (
     reframe,
     with_profile,
 )
-from tests.mcp_helpers import write_phone
+from tests.mcp_helpers import WITH_MODES, write_phone
 
 WIDE = {"aspect_ratio": (16, 9)}
 
@@ -57,7 +57,12 @@ def test_a_frame_without_a_crop_stays_whole() -> None:
 @pytest.mark.parametrize("size", [(5000, 1000), (1000, 4000)])
 def test_a_size_that_does_not_fit_says_how_to_fix_it(size: tuple[int, int]) -> None:
     with pytest.raises(ValueError, match=r"larger than the 'tele' image, 4032 x 3024; .*\"none\""):
-        cropped(camera({"size_px": size}).frame, "tele")
+        cropped(camera({"size_px": size}).frame, {"lens": "tele"})
+
+
+def test_a_size_that_does_not_fit_a_camera_without_a_profile_names_only_the_image() -> None:
+    with pytest.raises(ValueError, match="larger than the image, 4032 x 3024"):
+        cropped(camera({"size_px": (5000, 10)}).frame)
 
 
 @pytest.mark.parametrize("ratio", [1e-9, 1e9])
@@ -204,6 +209,54 @@ def test_a_profile_lens_with_other_optics_is_not_named(
     assert fields["f_number"] == 1.6
     assert fields.get("profile") == ("phone_one" if named else None)
     assert fields.get("lens") == ("main" if named else None)
+
+
+@pytest.mark.parametrize(
+    ("own", "named"),
+    [
+        ({}, True),
+        ({"resolution_px": (64, 48)}, True),
+        ({"focal_length_mm": 7.0}, False),
+    ],
+)
+def test_a_mode_is_named_beside_its_lens(tmp_path: Path, own: dict[str, Any], named: bool) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    fields = with_profile(tmp_path, ProfileOptics(profile="phone_one", mode="2x", **own))
+    assert fields["sensor_width_mm"] == 3.395
+    assert fields["resolution_px"] == own.get("resolution_px", (4032, 3024))
+    assert fields.get("mode") == ("2x" if named else None)
+    assert fields.get("lens") == ("main" if named else None)
+
+
+def test_a_lens_without_a_mode_names_none(tmp_path: Path) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    assert "mode" not in with_profile(tmp_path, ProfileOptics(profile="phone_one"))
+
+
+def test_a_mode_gives_the_sensor_width_itself() -> None:
+    with pytest.raises(ValidationError, match="a mode has its own sensor, so leave out"):
+        ProfileOptics(profile="phone_one", mode="2x", sensor_width_mm=3)
+
+
+def test_a_mode_stays_with_a_crop_and_goes_with_another_lens() -> None:
+    high = camera().model_copy(update={"mode": "48mp"})
+    fields, after = reframe({"crop": crop_of(WIDE)}, high)
+    assert (fields["mode"], after.mode) == ("48mp", "48mp")
+    names = {"profile": "pixel", "lens": "tele"}
+    lens = {**names, "sensor_width_mm": 5, "resolution_px": (400, 300), "focal_length_mm": 12}
+    fields, after = reframe(lens, high)
+    assert "mode" not in fields
+    assert after.mode is None
+
+
+def test_a_shape_or_crop_that_does_not_fit_a_mode_names_the_mode(tmp_path: Path) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    given = ProfileOptics(profile="phone_one", mode="48mp", resolution_px=(1920, 1080))
+    with pytest.raises(ValueError, match="shape of the 'main' 48mp image, 8064 x 6048"):
+        with_profile(tmp_path, given)
+    high = camera().model_copy(update={"mode": "48mp"})
+    with pytest.raises(ValueError, match="larger than the 'main' 48mp image"):
+        reframe({"crop": crop_of({"size_px": (9000, 10)})}, high)
 
 
 def test_a_profile_lens_in_another_shape_is_refused(tmp_path: Path) -> None:

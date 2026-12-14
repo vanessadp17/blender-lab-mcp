@@ -57,11 +57,13 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         object, whether all of it is in the frame. The camera becomes the scene camera.
 
         optics is a lens of a device profile (see list_profiles), such as
-        {"profile": "iphone_15_pro", "lens": "tele"}, where lens is main when left out, or own
-        values such as {"focal_length_mm": 50}. Own values are a full frame camera unless they give
-        another sensor_width_mm or resolution_px (width, height). A profile takes them too:
-        "resolution_px": [1008, 756] makes a small preview in the shape of the full image, and
-        another focal length or sensor width is no longer that lens, so the camera loses its name.
+        {"profile": "iphone_15_pro", "lens": "tele"}, where lens is main when left out. A lens that
+        lists modes takes one too, such as "mode": "48mp", and without it makes the default photo.
+        Or give own values such as {"focal_length_mm": 50}. Own values are a full frame camera
+        unless they give another sensor_width_mm or resolution_px (width, height). A profile takes
+        them too: "resolution_px": [1008, 756] makes a small preview in the shape of the full image,
+        and another focal length or sensor width is no longer that lens, so the camera loses its
+        name. A mode has its own sensor width, so the two do not go together.
 
         crop cuts the frame before the camera is aimed, so frame_offset_pct is a percent of the
         cropped image. It is centred, and it cuts and never stretches: {"aspect_ratio": [16, 9]}

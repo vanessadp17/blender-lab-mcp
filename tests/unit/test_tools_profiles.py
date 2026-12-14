@@ -17,7 +17,7 @@ def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> No
             "name": "Phone One",
             "maker": "Acme",
             "custom": False,
-            "lenses": ["main"],
+            "lenses": [{"name": "main", "modes": []}],
         }
     ]
     assert data["broken"] == []

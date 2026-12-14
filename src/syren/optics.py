@@ -1,16 +1,23 @@
 import math
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal, Self, cast
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Tag
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Tag,
+    model_validator,
+)
 
 from syren import profiles
 from syren.profiles import Positive
 from syren.tools import Mm, Px
 
 OPTICS = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
-NAMES = {"profile", "lens"}
+NAMES = {"profile", "lens", "mode"}
 
 
 class OwnOptics(BaseModel):
@@ -24,6 +31,13 @@ class OwnOptics(BaseModel):
 class ProfileOptics(OwnOptics):
     profile: str
     lens: str = "main"
+    mode: str | None = None
+
+    @model_validator(mode="after")
+    def _one_sensor(self) -> Self:
+        if self.mode is not None and self.sensor_width_mm is not None:
+            raise ValueError("a mode has its own sensor, so leave out sensor_width_mm or the mode")
+        return self
 
 
 class FullFrameOptics(BaseModel):
@@ -44,14 +58,14 @@ def _optics_form(value: object) -> str | None:
     keys = given_keys(value)
     if "profile" in keys:
         return "profile"
-    return "own" if keys and "lens" not in keys else None
+    return "own" if keys and keys.isdisjoint(NAMES) else None
 
 
 _BY_FORM = Discriminator(
     _optics_form,
     custom_error_type="optics_form",
-    custom_error_message="optics takes a profile with an optional lens, or own values such as "
-    "focal_length_mm; a lens needs its profile",
+    custom_error_message="optics takes a profile with an optional lens and mode, or own values "
+    "such as focal_length_mm; a lens or mode needs its profile",
 )
 _Profile = Annotated[ProfileOptics, Tag("profile")]
 Optics = Annotated[_Profile | Annotated[OwnOptics, Tag("own")], _BY_FORM]
@@ -94,6 +108,11 @@ class Camera(BaseModel):
     frame: Frame
     profile: str | None = None
     lens: str | None = None
+    mode: str | None = None
+
+    @property
+    def names(self) -> dict[str, str]:
+        return self.model_dump(include=NAMES, exclude_none=True)
 
 
 def with_profile(
@@ -102,11 +121,12 @@ def with_profile(
     own = optics.model_dump(include=OPTICS, exclude_none=True)
     if not isinstance(optics, ProfileOptics):
         return own
-    lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
+    lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens, optics.mode)
     real = lens.model_dump(include=OPTICS) | lens.sensor_sizes()
     fields = {key: real[key] for key in OPTICS} | {"f_number": lens.f_number} | own
-    if _is_still(real, optics.lens, own):
-        fields |= optics.model_dump(include=NAMES)
+    names = optics.model_dump(include=NAMES, exclude_none=True)
+    if _is_still(real, names, own):
+        fields |= names
     return fields
 
 
@@ -120,8 +140,8 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
         return fields, camera
     names = {key: fields[key] for key in NAMES if key in fields}
     real = {"focal_length_mm": camera.focal_length_mm, **camera.frame.model_dump()}
-    if not names and camera.lens is not None and _is_still(real, camera.lens, fields):
-        names = camera.model_dump(include=NAMES)
+    if not names and camera.lens is not None and _is_still(real, camera.names, fields):
+        names = camera.names
     crop = fields.pop("crop", camera.frame.crop)
     frame = Frame(
         sensor_width_mm=fields.get("sensor_width_mm", camera.frame.sensor_width_mm),
@@ -130,13 +150,20 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     )
     focal = fields.get("focal_length_mm", camera.focal_length_mm)
     camera = Camera(focal_length_mm=focal, frame=frame, **names)
-    fields["sensor_width_mm"], fields["resolution_px"] = cropped(frame, camera.lens)
+    fields["sensor_width_mm"], fields["resolution_px"] = cropped(frame, camera.names)
     if frame.crop is not None:
         fields["frame"] = frame.model_dump(mode="json")
     return fields | names, camera
 
 
-def _is_still(real: Mapping[str, Any], name: str, given: Mapping[str, Any]) -> bool:
+def _image(names: Mapping[str, str]) -> str:
+    if "lens" not in names:
+        return "the image"
+    mode = f" {names['mode']}" if "mode" in names else ""
+    return f"the {names['lens']!r}{mode} image"
+
+
+def _is_still(real: Mapping[str, Any], names: Mapping[str, str], given: Mapping[str, Any]) -> bool:
     for key in ("focal_length_mm", "sensor_width_mm"):
         if not math.isclose(given.get(key, real[key]), real[key], rel_tol=1e-4):
             return False
@@ -149,23 +176,23 @@ def _is_still(real: Mapping[str, Any], name: str, given: Mapping[str, Any]) -> b
     )
     if off > 1:
         raise ValueError(
-            f"resolution_px {size[0]} x {size[1]} is not the shape of the {name!r} image, "
+            f"resolution_px {size[0]} x {size[1]} is not the shape of {_image(names)}, "
             f"{full[0]} x {full[1]}; keep that shape and cut the image with "
             f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}'
         )
     return True
 
 
-def cropped(frame: Frame, lens: str | None = None) -> tuple[float, tuple[int, int]]:
+def cropped(frame: Frame, names: Mapping[str, str] | None = None) -> tuple[float, tuple[int, int]]:
     width, height = frame.resolution_px
     if frame.crop is None:
         return frame.sensor_width_mm, (width, height)
     if isinstance(frame.crop, SizeCrop):
         size = frame.crop.size_px
         if size[0] > width or size[1] > height:
-            image = f"the {lens!r} image" if lens else "the image"
             raise ValueError(
-                f"the crop {size[0]} x {size[1]} is larger than {image}, {width} x {height}; "
+                f"the crop {size[0]} x {size[1]} is larger than "
+                f"{_image(names or {})}, {width} x {height}; "
                 'give a smaller size_px, use aspect_ratio, or remove it with crop="none"'
             )
     else:

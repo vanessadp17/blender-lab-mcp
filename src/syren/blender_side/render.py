@@ -414,6 +414,7 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
         "name": camera.name,
         "profile": camera.get("profile"),
         "lens": camera.get("lens"),
+        "mode": camera.get("mode"),
         "f_number": camera.get("f_number"),
         "focus_distance_mm": camera.get("focus_distance_mm"),
         "matrix_world": matrix,

@@ -8,7 +8,7 @@ from syren.bridge.client import BlenderClient, BlenderError
 from syren.bridge.snippets import build_call
 from syren.config import Settings
 from syren.mcp_server import create_server
-from tests.mcp_helpers import call, write_phone
+from tests.mcp_helpers import PHONE_LENS, WITH_MODES, call, write_phone
 from tests.model_files import BOX_MM, write_box_glb, write_box_gltf, write_box_obj
 
 
@@ -179,6 +179,40 @@ def test_render_through_a_device_profile_records_it(
     meta = json.loads(Path(render["metadata_path"]).read_text())
     assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone_one", "main")
     assert meta["camera"]["f_number"] == pytest.approx(1.6)
+
+
+def test_a_mode_is_found_in_the_list_and_the_render_json_and_goes_with_the_lens(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    write_phone(tmp_path, {**WITH_MODES, "tele": PHONE_LENS})
+    server = create_server(Settings(), blender_client)
+
+    def listed() -> tuple[str, str | None]:
+        cameras = call(server, "list_cameras")[1]["cameras"]
+        [mine] = [camera for camera in cameras if camera["name"] == cam["name"]]
+        return mine["lens"], mine["mode"]
+
+    optics = {"profile": "phone_one", "mode": "2x", "resolution_px": [64, 48]}
+    failed, cam = call(
+        server,
+        "create_camera",
+        name="phone",
+        optics=optics,
+        location_mm=[0, -2500, 800],
+        aim={"look_at_mm": [0, 0, 400]},
+    )
+    assert not failed, cam
+    assert cam["sensor_width_mm"] == pytest.approx(3.395)
+    assert listed() == ("main", "2x")
+    failed, render = call(server, "render_camera", samples=4)
+    assert not failed, render
+    meta = json.loads(Path(render["metadata_path"]).read_text())
+    assert (meta["camera"]["lens"], meta["camera"]["mode"]) == ("main", "2x")
+    failed, edited = call(
+        server, "edit_camera", name=cam["name"], optics={"profile": "phone_one", "lens": "tele"}
+    )
+    assert not failed, edited
+    assert listed() == ("tele", None)
 
 
 def test_get_object_reads_back_what_create_object_built(blender_client: BlenderClient) -> None:

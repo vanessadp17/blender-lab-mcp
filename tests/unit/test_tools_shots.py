@@ -184,7 +184,7 @@ def test_a_profile_fills_in_the_optics_of_its_lens(tmp_path: Path) -> None:
     [
         ({"optics": {"profile": "nope"}}, "unknown profile 'nope'"),
         ({"optics": {"profile": "phone_one", "lens": "tele"}}, "has no lens 'tele'"),
-        ({"optics": {"lens": "main"}}, "lens needs its profile"),
+        ({"optics": {"lens": "main"}}, "lens or mode needs its profile"),
         ({"optics": {"resolution_px": [400, 200]}}, "shot 2 of 2 (camera 'phone'): resolution_px"),
         ({"aim": {"target_name": "box", "look_at_mm": [0, 0, 0]}}, "aim takes one of"),
         ({"aim": {"rotation_deg": [9, 0, 0], "frame_offset_pct": [9, 0]}}, "aim takes one of"),
