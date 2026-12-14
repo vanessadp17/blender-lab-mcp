@@ -7,6 +7,8 @@
 
 The hooks format and lint on commit, check commit messages, and run lint, types and unit tests on push. CI repeats every check.
 
+On Windows, `uv sync` and `uv run` fail with `failed to remove file ... syren.exe` (os error 32) when syren has to be reinstalled while a server started as `syren mcp serve` runs from the same checkout. Stop that server and sync again. The server in `.mcp.json` does not cause this, because it runs through `python`.
+
 ## Picking up work
 
 Planned work is in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.

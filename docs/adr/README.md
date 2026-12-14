@@ -82,3 +82,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0076](0076-rendering-shared-by-every-way-in.md) | Rendering shared by every way in | Accepted | Yes | [ae08004](https://github.com/vanessadp17/syren/commit/ae080046e993b65b25b53301273b7003c8133f02), [04dd914](https://github.com/vanessadp17/syren/commit/04dd91435a42c50fc58e6ef076feefca0f55f4eb) |
 | [0077](0077-layout-tools-for-the-ai.md) | Layout tools for the AI | Accepted | Yes | [157c932](https://github.com/vanessadp17/syren/commit/157c9329d5c3ec77dd33d72610592f45c4653ba7) |
 | [0078](0078-blender-tiers-by-changed-files.md) | Blender tiers by changed files | Accepted | Yes | [2dcbacb](https://github.com/vanessadp17/syren/commit/2dcbacb97c6e5d252837cad9a5db01acf3812f7b) |
+| [0079](0079-the-checkout-server-through-python.md) | The checkout server through python | Accepted | No | none |

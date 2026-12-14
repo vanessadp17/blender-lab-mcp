@@ -2,7 +2,7 @@
   "mcpServers": {
     "syren": {
       "command": "uv",
-      "args": ["run", "syren", "mcp", "serve"]
+      "args": ["run", "-m", "syren", "mcp", "serve"]
     }
   }
 }
