@@ -3,6 +3,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -29,12 +30,11 @@ def blender_binary() -> Path:
         pytest.skip("blender not found")
 
 
-@pytest.fixture(scope="session")
-def blender_client(blender_binary: Path) -> Iterator[BlenderClient]:
+def _launch(binary: Path) -> tuple[subprocess.Popen[bytes], BlenderClient]:
     port = free_port()
     process = subprocess.Popen(
         [
-            blender_binary,
+            binary,
             "--background",
             "--online-mode",
             "--command",
@@ -47,18 +47,43 @@ def blender_client(blender_binary: Path) -> Iterator[BlenderClient]:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    client = BlenderClient("127.0.0.1", port, 30.0)
+    return process, BlenderClient("127.0.0.1", port, 30.0)
+
+
+def _wait_until_ready(process: subprocess.Popen[bytes], client: BlenderClient) -> None:
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            client.execute("result = {}")
+        except BlenderUnavailable:
+            if process.poll() is not None or time.monotonic() > deadline:
+                pytest.fail("headless blender did not start")
+            time.sleep(0.5)
+        else:
+            return
+
+
+@contextmanager
+def _headless_blenders(binary: Path, count: int) -> Iterator[list[BlenderClient]]:
+    launched = [_launch(binary) for _ in range(count)]
     try:
-        deadline = time.monotonic() + 60
-        while True:
-            try:
-                client.execute("result = {}")
-                break
-            except BlenderUnavailable:
-                if process.poll() is not None or time.monotonic() > deadline:
-                    pytest.fail("headless blender did not start")
-                time.sleep(0.5)
-        yield client
+        for process, client in launched:
+            _wait_until_ready(process, client)
+        yield [client for _, client in launched]
     finally:
-        process.terminate()
-        process.wait(timeout=15)
+        for process, _ in launched:
+            process.terminate()
+            process.wait(timeout=15)
+
+
+@pytest.fixture(scope="session")
+def blender_client(blender_binary: Path) -> Iterator[BlenderClient]:
+    with _headless_blenders(blender_binary, 1) as clients:
+        yield clients[0]
+
+
+@pytest.fixture
+def two_blender_clients(blender_binary: Path) -> Iterator[list[BlenderClient]]:
+    # fresh blenders, so the scene and the project of the shared one stay as they are
+    with _headless_blenders(blender_binary, 2) as clients:
+        yield clients
