@@ -28,6 +28,8 @@ DIGITAL_ZOOM = 41988
 PHOTO_SHAPES = (4 / 3, 3 / 2)
 # iPhones write 1.0003 to 1.002 on photos without zoom
 NO_ZOOM = 1.01
+# 35mm equivalents are rounded, so a little less is still the full width
+FULL_WIDTH = 0.99
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 ModeName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,39}$")]
@@ -104,6 +106,14 @@ class Lens(BaseModel):
             source=mode.source,
             **size,
         )
+
+    def detail_width_px(self, part_mm: float) -> int | None:
+        smallest = self.sensor_sizes()["sensor_width_mm"] * FULL_WIDTH
+        if part_mm >= smallest:
+            return None
+        photos = [self, *map(self.in_mode, self.modes.values())]
+        sizes = [(p.resolution_px[0], p.sensor_sizes()["sensor_width_mm"]) for p in photos]
+        return round(part_mm * max(px / width for px, width in sizes if width >= smallest))
 
     def sensor_sizes(self) -> dict[str, float]:
         width_px, height_px = self.resolution_px

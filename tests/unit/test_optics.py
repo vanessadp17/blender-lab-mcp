@@ -108,6 +108,7 @@ def test_a_crop_alone_keeps_the_profile_and_lens() -> None:
             "resolution_px": [4032, 3024],
             "portrait": False,
             "crop": {"aspect_ratio": [16, 9]},
+            "detail_width_px": None,
         },
     }
     assert (after.profile, after.lens) == ("pixel", "main")
@@ -129,6 +130,7 @@ def test_portrait_swaps_the_sides_and_keeps_the_lens_and_the_full_frame() -> Non
             "resolution_px": [4032, 3024],
             "portrait": True,
             "crop": None,
+            "detail_width_px": None,
         },
     }
     assert after.frame.portrait
@@ -319,6 +321,44 @@ def test_a_mode_stays_with_a_crop_and_goes_with_another_lens() -> None:
     fields, after = reframe(lens, high)
     assert "mode" not in fields
     assert after.mode is None
+
+
+def through(tmp_path: Path, **optics: Any) -> tuple[dict[str, Any], Camera]:
+    write_phone(tmp_path, WITH_MODES)
+    given = with_profile(tmp_path, ProfileOptics(profile="phone_one", **optics))
+    return reframe(given, camera())
+
+
+@pytest.mark.parametrize(
+    ("optics", "detail"),
+    [
+        ({}, None),
+        ({"mode": "48mp"}, None),
+        ({"mode": "2x"}, 4032),
+        ({"mode": "2x", "resolution_px": (400, 300)}, 4032),
+        ({"mode": "2x", "focal_length_mm": 7.0}, None),
+        ({"sensor_width_mm": 3.0}, None),
+    ],
+)
+def test_only_part_of_the_sensor_of_a_profile_has_a_detail_of_its_own(
+    tmp_path: Path, optics: dict[str, Any], detail: int | None
+) -> None:
+    fields, after = through(tmp_path, **optics)
+    assert after.frame.detail_width_px == detail
+    assert "detail_width_px" not in fields
+    assert ("frame" in fields) == (detail is not None)
+
+
+def test_the_detail_stays_until_the_camera_is_another_one(tmp_path: Path) -> None:
+    _, zoomed = through(tmp_path, mode="2x")
+    for same in ({"crop": crop_of(WIDE)}, {"portrait": True}, {"resolution_px": (800, 600)}):
+        fields, after = reframe(same, zoomed)
+        assert after.frame.detail_width_px == 4032
+        assert fields["frame"]["detail_width_px"] == 4032
+    for other in ({"focal_length_mm": 9.0}, {"sensor_width_mm": 6.0}):
+        fields, after = reframe(other, zoomed)
+        assert after.frame.detail_width_px is None
+        assert "frame" not in fields
 
 
 def test_a_shape_or_crop_that_does_not_fit_a_mode_names_the_mode(tmp_path: Path) -> None:

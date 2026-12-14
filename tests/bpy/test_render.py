@@ -14,7 +14,8 @@ from syren.blender_side import render as render_module
 from syren.blender_side.camera import create_camera, pose_camera
 from syren.blender_side.objects import create_box, create_cylinder
 from syren.blender_side.render import render_image
-from syren.dataset import add_label_mask, add_visible_boxes, try_layout
+from syren.dataset import add_label_mask, add_visible_boxes, enlarge, try_layout
+from syren.formats import FORMATS, ImageFormat
 
 SIZE = (64, 48)
 
@@ -668,7 +669,9 @@ def test_the_json_holds_the_full_frame_and_the_crop(tmp_path: Path) -> None:
         "resolution_px": [64, 48],
         "portrait": False,
         "crop": None,
+        "detail_width_px": None,
     }
+    assert whole["rendered_px"] == whole["resolution_px"]
     pose_camera("cam", **SQUARE)
     cut = metadata(render(tmp_path))["camera"]
     assert cut["frame"] == SQUARE["frame"]
@@ -691,3 +694,79 @@ def test_a_cropped_render_is_the_centre_of_the_full_one(tmp_path: Path) -> None:
         differences = ImageChops.difference(part.convert("RGB"), whole.crop(centre).convert("RGB"))
         # cycles noise differs between the two, the picture does not
         assert max(ImageStat.Stat(differences).mean) < 3
+
+
+def half(**changes: Any) -> dict[str, Any]:
+    frame = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "detail_width_px": 32}
+    pose = {"sensor_width_mm": 9.6, "resolution_px": SIZE, **changes}
+    return {**pose, "frame": {**frame, "portrait": False, "crop": None}}
+
+
+@pytest.mark.parametrize(
+    ("changes", "detail", "rendered"),
+    [
+        ({}, 32, [32, 24]),
+        ({"resolution_px": (48, 64), "sensor_width_mm": 7.2}, 32, [24, 32]),
+        ({"resolution_px": (64, 33)}, 32, [32, 16]),
+        ({"resolution_px": (6, 48), "sensor_width_mm": 1.2}, 32, [4, 24]),
+        ({}, 64, [64, 48]),
+        ({}, 100, [64, 48]),
+    ],
+    ids=["full", "upright", "cropped", "least blender renders", "enough detail", "small preview"],
+)
+def test_part_of_a_sensor_is_rendered_with_the_pixels_it_has(
+    tmp_path: Path, changes: dict[str, Any], detail: int, rendered: list[int]
+) -> None:
+    pose = half(**changes)
+    pose["frame"]["detail_width_px"] = detail
+    pose_camera("cam", **pose)
+    info = render(tmp_path)
+    assert image_size(info["image_path"]) == tuple(rendered)
+    camera = metadata(info)["camera"]
+    assert camera["resolution_px"] == camera["rendered_px"] == info["resolution_px"] == rendered
+    if detail == 32:
+        assert info["enlarge"]["size_px"] == list(pose["resolution_px"])
+    else:
+        assert info["enlarge"] is None
+
+
+def test_an_image_to_enlarge_is_written_without_loss(tmp_path: Path) -> None:
+    scene: Any = bpy.context.scene
+    scene.render.image_settings.quality = 71
+    scene.render.image_settings.color_depth = "16"
+    pose_camera("cam", **half())
+    info = render(tmp_path, file_format="JPEG", extension=".jpg")
+    assert Path(info["image_path"]).name == metadata(info)["image"] == "0001.png"
+    assert (info["format"], metadata(info)["format"]) == ("PNG", "PNG")
+    assert info["enlarge"] == {"size_px": list(SIZE), "quality": 71}
+    with Image.open(info["image_path"]) as image:
+        assert image.mode == "RGB"
+    assert scene.render.image_settings.color_depth == "16"
+
+
+@pytest.mark.parametrize("size", [(64, 48), (64, 33)])
+def test_an_enlarged_image_shows_every_point_where_the_json_says(
+    tmp_path: Path, size: tuple[int, int]
+) -> None:
+    pin = create_box("pin", (500, 100, 500), (300, 0, 900))
+    bpy.data.objects[pin["name"]]["label"] = "pin"
+    pose_camera("cam", frame_offset_pct=(0, 0), **half(resolution_px=size))
+    info = render(tmp_path, boxes=True, depth=True, normals=True)
+    path = Path(info["metadata_path"])
+    image = enlarge(path, size, FORMATS[ImageFormat.PNG], 90)
+    add_visible_boxes(path)
+    render_json = json.loads(path.read_text())
+    files = [image, *(tmp_path / "untitled" / render_json[k] for k in ("object_mask", "depth"))]
+    for file in files:
+        with Image.open(file) as opened:
+            assert opened.size == size
+    (entry,) = render_json["objects"]
+    camera = bpy.data.objects["cam"]
+    assert render_json["camera"]["rendered_px"] == [32, round(size[1] / 2)]
+    seen = render_json["camera"]["intrinsics_px"]
+    view = camera.matrix_world.normalized().inverted() @ Vector((0.3, -0.05, 1.15))
+    point = (seen["cx"] - seen["fx"] * view.x / view.z, seen["cy"] + seen["fy"] * view.y / view.z)
+    with Image.open(tmp_path / "untitled" / render_json["object_mask"]) as ids:
+        assert ids.getpixel((int(point[0]), int(point[1]))) == entry["id"]
+    # the mask has steps of two pixels, one of the sensor
+    assert entry["box_px"] == pytest.approx(entry["full_box_px"], abs=2)

@@ -64,6 +64,8 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 
 **Rendering (ADR 0026):** `out/<project>/NNNN.<ext>` plus `NNNN.json` with pose, optics, intrinsics and aim. PNG and JPEG, engine and device as arguments.
 
+**Detail of the sensor (ADR 0093):** a camera that uses part of its sensor is rendered with the pixels that part has, and the server enlarges the image, masks, depth, normals and boxes to the size of the photo.
+
 **Masks (ADRs 0044, 0056):** `NNNN_mask.png` with label ids and `NNNN_objects.png` with object ids beside each image of a scene with labels, mapped to names in the json. Blender renders the object mask and the server makes the label mask from it.
 
 **Depth, normals and boxes (ADR 0049):** on request, `NNNN_depth.png` in steps of 0.5 mm, `NNNN_normals.png` relative to the camera, and a visible and a full box per labelled object in the json.

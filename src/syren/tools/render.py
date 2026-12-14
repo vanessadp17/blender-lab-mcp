@@ -59,7 +59,9 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         Renders the scene camera unless camera_name is given. The image is numbered 0001, 0002 and
         so on, with a json of the same number holding the camera pose in millimetres, its optics,
         pixel intrinsics and the aim. quality (1 to 100) applies to jpeg only. samples applies to
-        cycles and eevee, and device to cycles. Blender must run on this machine.
+        cycles and eevee, and device to cycles. Blender must run on this machine. Where a camera
+        uses a part of its sensor with fewer pixels than the photo, the image and all that belongs
+        to it are enlarged, and rendered_px in the json is the size before that.
 
         When the scene has labelled objects, two masks of the same size are saved beside the image:
         mask_path is 8-bit grey with the label id of each pixel, object_mask_path is 16-bit grey

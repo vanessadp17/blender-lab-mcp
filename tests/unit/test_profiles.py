@@ -142,6 +142,27 @@ def test_a_mode_may_use_part_of_the_sensor(
     assert mode.sensor_sizes()["sensor_width_mm"] == pytest.approx(3.394, abs=0.005)
 
 
+@pytest.mark.parametrize(
+    ("modes", "part", "detail"),
+    [
+        ({}, 1, None),
+        ({}, 0.5, 2016),
+        ({"48mp": HIGH}, 1, None),
+        ({"48mp": HIGH}, 0.5, 4032),
+        ({"48mp": HIGH}, 0.25, 2016),
+        # what this mode makes is enlarged, so its pixels do not count
+        ({"2x": {"equivalent_focal_mm": 52, "source": "x"}}, 0.5, 2016),
+        # 35mm equivalents are rounded, so a percent is no smaller part
+        ({"48mp": HIGH}, 0.995, None),
+    ],
+)
+def test_part_of_the_sensor_has_the_pixels_of_the_sharpest_full_mode(
+    modes: dict[str, Any], part: float, detail: int | None
+) -> None:
+    lens = Lens.model_validate(with_modes(modes))
+    assert lens.detail_width_px(part * lens.sensor_sizes()["sensor_width_mm"]) == detail
+
+
 def test_a_mode_in_another_shape_keeps_the_width_of_the_sensor(tmp_path: Path) -> None:
     modes = {"wide": {"resolution_px": [4032, 2268], "source": "x"}}
     write_profile(tmp_path / "custom", "mine", {"main": with_modes(modes)})

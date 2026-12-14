@@ -100,6 +100,7 @@ class Frame(BaseModel):
     resolution_px: tuple[int, int]
     portrait: bool = False
     crop: AspectCrop | SizeCrop | None = None
+    detail_width_px: int | None = None
 
 
 class Camera(BaseModel):
@@ -127,7 +128,8 @@ def with_profile(
     fields = {key: real[key] for key in OPTICS} | {"f_number": lens.f_number} | own
     names = optics.model_dump(include=NAMES, exclude_none=True)
     if _is_still(real, names, own):
-        fields |= names
+        whole = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
+        fields |= names | {"detail_width_px": whole.detail_width_px(fields["sensor_width_mm"])}
     return fields
 
 
@@ -140,20 +142,22 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     if not needs_frame(fields):
         return fields, camera
     names = {key: fields[key] for key in NAMES if key in fields}
+    detail = fields.pop("detail_width_px", None)
     real = {"focal_length_mm": camera.focal_length_mm, **camera.frame.model_dump()}
     if not names and camera.lens is not None and _is_still(real, camera.names, fields):
-        names = camera.names
+        names, detail = camera.names, camera.frame.detail_width_px
     crop = fields.pop("crop", camera.frame.crop)
     frame = Frame(
         sensor_width_mm=fields.get("sensor_width_mm", camera.frame.sensor_width_mm),
         resolution_px=fields.get("resolution_px", camera.frame.resolution_px),
         portrait=fields.pop("portrait", camera.frame.portrait),
         crop=None if crop == "none" else crop,
+        detail_width_px=detail,
     )
     focal = fields.get("focal_length_mm", camera.focal_length_mm)
     camera = Camera(focal_length_mm=focal, frame=frame, **names)
     fields["sensor_width_mm"], fields["resolution_px"] = cropped(_upright(frame), camera.names)
-    if frame.portrait or frame.crop is not None:
+    if frame.portrait or frame.crop is not None or detail is not None:
         fields["frame"] = frame.model_dump(mode="json")
     return fields | names, camera
 

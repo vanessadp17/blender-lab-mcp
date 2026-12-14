@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from syren.bridge.client import BlenderClient
 from syren.config import Settings
@@ -301,3 +302,54 @@ def test_a_crop_is_kept_by_edits_and_put_back_after_a_shot_list(
     restored = next(c for c in cameras["cameras"] if c["name"] == name)
     assert restored["resolution_px"] == [128, 72]
     assert restored["frame"]["crop"] == {"aspect_ratio": [16, 9]}
+
+
+def test_a_mode_with_part_of_the_sensor_is_enlarged_to_the_size_of_the_photo(
+    blender_client: BlenderClient, tmp_path: Path, builtin_dir: Path
+) -> None:
+    lens: dict[str, object] = {
+        "focal_length_mm": 6.9,
+        "sensor_width_mm": 9.6,
+        "resolution_px": [64, 48],
+        "f_number": 1.7,
+        "source": "https://example.test/exif",
+        "modes": {"2x": {"sensor_width_mm": 4.8, "source": "https://example.test/2x"}},
+    }
+    write_phone(tmp_path, {"main": lens})
+    assert builtin_dir.is_dir()
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
+    # far from what the other tests left in the scene
+    place = {"location_mm": [90000, 0, 0], "label": "box"}
+    failed, box = call(server, "create_object", name="zoomed", size_mm=[600] * 3, **place)
+    assert not failed, box
+    optics = {"profile": "phone_one", "mode": "2x"}
+    failed, camera = call(
+        server,
+        "create_camera",
+        name="zoom_phone",
+        optics=optics,
+        location_mm=[90000, -4000, 300],
+        aim={"target_name": box["name"]},
+        crop={"aspect_ratio": [16, 9]},
+    )
+    assert not failed, camera
+    assert camera["resolution_px"] == [64, 36]
+    extra = {"format": "jpeg", "samples": 1, "depth": True, "boxes": True}
+    failed, render = call(server, "render_camera", camera_name=camera["name"], **extra)
+    assert not failed, render
+    assert render["resolution_px"] == [64, 36]
+    for key in ("image_path", "mask_path", "object_mask_path", "depth_path"):
+        with Image.open(render[key]) as image:
+            assert image.size == (64, 36)
+    assert Path(render["image_path"]).suffix == ".jpg"
+    meta = json.loads(Path(render["metadata_path"]).read_text())
+    assert meta["camera"]["rendered_px"] == [32, 18]
+    assert meta["camera"]["frame"]["detail_width_px"] == 32
+    (entry,) = (o for o in meta["objects"] if o["name"] == box["name"])
+    assert entry["box_px"] == pytest.approx(entry["full_box_px"], abs=2)
+
+    whole = {"camera_name": camera["name"], "optics": {"profile": "phone_one"}}
+    failed, shots = call(server, "render_shots", shots=[whole], samples=1)
+    assert not failed, shots
+    meta = json.loads(Path(shots["shots"][0]["render"]["metadata_path"]).read_text())
+    assert meta["camera"]["rendered_px"] == meta["camera"]["resolution_px"] == [64, 36]
