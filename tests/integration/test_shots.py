@@ -128,3 +128,37 @@ def test_a_shot_list_poses_a_parented_camera_at_its_world_place_and_puts_it_back
     end = next(c for c in after["cameras"] if c["name"] == camera["name"])
     assert end["location_mm"] == pytest.approx(start["location_mm"], abs=1e-3)
     assert end["rotation_deg"] == pytest.approx(start["rotation_deg"], abs=1e-3)
+
+
+def test_an_edited_camera_keeps_the_change_and_reports_its_framing(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(Settings(), blender_client)
+    _, table = call(server, "create_object", name="edit_table", size_mm=[1200, 750, 740])
+    _, camera = call(
+        server,
+        "create_camera",
+        name="edit_phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+    )
+    failed, edit = call(
+        server,
+        "edit_camera",
+        name=camera["name"],
+        location_mm=[2000, -3000, 1500],
+        focal_length_mm=12,
+        frame_offset_pct=[20, 10],
+    )
+    assert not failed, edit
+    assert edit["location_mm"] == pytest.approx([2000, -3000, 1500])
+    assert edit["frame_offset_pct"] == pytest.approx([20, 10], abs=0.01)
+    assert "target_fully_in_frame" in edit
+    _, cameras = call(server, "list_cameras")
+    kept = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
+    assert kept["location_mm"] == pytest.approx([2000, -3000, 1500])
+    assert kept["focal_length_mm"] == pytest.approx(12)
+    assert kept["target"]["name"] == table["name"]
