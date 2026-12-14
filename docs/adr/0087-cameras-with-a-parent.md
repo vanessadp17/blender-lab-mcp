@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-14
-- Implemented: No
-- Commits: none
+- Implemented: Yes
+- Commits: [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc)
 
 ## Context
 

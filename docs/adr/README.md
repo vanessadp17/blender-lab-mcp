@@ -90,4 +90,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0084](0084-render-numbers-reserved-by-their-json.md) | Render numbers reserved by their json | Accepted | Yes | [b73e674](https://github.com/vanessadp17/syren/commit/b73e6749bf86b37ea2052f4fc6616463fe4951fe), [91e0d7d](https://github.com/vanessadp17/syren/commit/91e0d7d79efbc3d6a55d93ab7736470f0e67c242), [9735ecc](https://github.com/vanessadp17/syren/commit/9735ecc7741cb8abca1605bbd505534caeb17cfe) |
 | [0085](0085-camera-poses-in-world-space.md) | Camera poses in world space | Accepted | Yes | [f9e33e7](https://github.com/vanessadp17/syren/commit/f9e33e7d53d2a7b65d47a0813f0fc49ce859a867) |
 | [0086](0086-edit-camera-tool.md) | A tool that edits a camera and keeps the change | Accepted | Yes | [2c11a5a](https://github.com/vanessadp17/syren/commit/2c11a5ace4e7a0c695cb1ec94316414e14e0c8ff) |
-| [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | No | none |
+| [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | Yes | [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc) |
