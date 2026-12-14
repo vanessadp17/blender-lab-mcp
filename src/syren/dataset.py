@@ -504,7 +504,8 @@ def _resize(
     source: Path, target: Path, size: tuple[int, int], how: Image.Resampling, quality: int = 100
 ) -> None:
     with Image.open(source) as image:
-        resized = image.resize(size, how)
+        opened: Any = image
+        resized = opened.resize(size, how)
     resized.save(target, quality=quality)
 
 
