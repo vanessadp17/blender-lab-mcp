@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -393,3 +394,65 @@ def test_a_mode_with_part_of_the_sensor_is_enlarged_to_the_size_of_the_photo(
     assert not failed, shots
     meta = json.loads(Path(shots["shots"][0]["render"]["metadata_path"]).read_text())
     assert meta["camera"]["rendered_px"] == meta["camera"]["resolution_px"] == [64, 36]
+
+
+def test_a_video_mode_has_the_view_that_measuring_it_against_a_photo_gives(
+    blender_client: BlenderClient, tmp_path: Path, builtin_dir: Path
+) -> None:
+    lens: dict[str, object] = {
+        "focal_length_mm": 6.9,
+        "sensor_width_mm": 9.6,
+        "resolution_px": [160, 120],
+        "f_number": 1.7,
+        "source": "https://example.test/exif",
+    }
+    write_phone(tmp_path, {"main": lens})
+    assert builtin_dir.is_dir()
+    server = create_server(Settings(out_dir=tmp_path / "out"), blender_client)
+    failed, copied = call(server, "copy_profile", profile="phone_one", new_profile="my_phone")
+    assert not failed, copied
+    failed, saved = call(
+        server,
+        "save_mode",
+        profile="my_phone",
+        lens="main",
+        mode="video_4k30",
+        resolution_px=[192, 108],
+        sensor_width_mm=7.68,
+        source="measured on my phone",
+    )
+    assert not failed, saved
+    # far from what the other tests left in the scene
+    place = {"location_mm": [-90000, 0, 0], "label": "sheet"}
+    failed, sheet = call(server, "create_object", name="sheet", size_mm=[1500, 20, 900], **place)
+    assert not failed, sheet
+    failed, camera = call(
+        server,
+        "create_camera",
+        name="video_phone",
+        optics={"profile": "my_phone"},
+        location_mm=[-90000, -2500, 450],
+        aim={"target_name": sheet["name"]},
+    )
+    assert not failed, camera
+    video = {"profile": "my_phone", "mode": "video_4k30"}
+    shots = [{"camera_name": camera["name"]}, {"camera_name": camera["name"], "optics": video}]
+    failed, data = call(server, "render_shots", shots=shots, samples=1, boxes=True)
+    assert not failed, data
+    renders = [shot["render"] for shot in data["shots"]]
+    photo, frame = (json.loads(Path(r["metadata_path"]).read_text()) for r in renders)
+    assert photo["camera"]["resolution_px"] == [160, 120]
+    assert frame["camera"]["mode"] == "video_4k30"
+    assert frame["camera"]["resolution_px"] == [192, 108]
+    # 160 pixels on 9.6 mm leave 128 on the 7.68 mm that the video uses
+    assert frame["camera"]["rendered_px"] == [128, 72]
+    with Image.open(renders[1]["image_path"]) as image:
+        assert image.size == (192, 108)
+
+    def share(meta: dict[str, Any]) -> float:
+        (entry,) = (o for o in meta["objects"] if o["name"] == sheet["name"])
+        assert entry["box_px"] == pytest.approx(entry["full_box_px"], abs=2)
+        left, _, right, _ = entry["full_box_px"]
+        return (right - left) / meta["camera"]["resolution_px"][0]
+
+    assert 9.6 * share(photo) / share(frame) == pytest.approx(7.68, rel=0.002)
