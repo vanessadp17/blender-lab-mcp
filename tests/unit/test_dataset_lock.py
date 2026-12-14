@@ -8,13 +8,13 @@ from typing import IO
 import pytest
 from PIL import Image
 
-from syren import dataset
-from syren.dataset import Rules, add_render, default_layout, export, load_state
+from syren.dataset import dataset
+from syren.dataset.dataset import Rules, add_render, default_layout, export, load_state
 
 HOLD = """
 import sys, time
 from pathlib import Path
-from syren.dataset import locked
+from syren.dataset.dataset import locked
 with locked(Path(sys.argv[1])):
     print("held", flush=True)
     time.sleep(60)
@@ -22,7 +22,7 @@ with locked(Path(sys.argv[1])):
 ADD = """
 import sys
 from pathlib import Path
-from syren.dataset import add_render, default_layout
+from syren.dataset.dataset import add_render, default_layout
 for _ in range(8):
     add_render(Path(sys.argv[1]), Path(sys.argv[2]), default_layout)
 """

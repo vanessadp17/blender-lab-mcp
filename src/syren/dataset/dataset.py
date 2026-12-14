@@ -16,10 +16,10 @@ from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from syren.dataset.layouts import DATA_SUFFIXES
+from syren.dataset.regions import visible_boxes
 from syren.formats import FormatSpec
-from syren.layouts import DATA_SUFFIXES
 from syren.projects import check_name
-from syren.regions import visible_boxes
 
 MAX_LABELS = 255
 LOCK_WAIT_S = 60

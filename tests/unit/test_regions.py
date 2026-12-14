@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from syren.regions import visible_boxes, visible_regions
+from syren.dataset.regions import visible_boxes, visible_regions
 
 
 def save_mask(folder: Path, size: tuple[int, int], pixels: list[int]) -> Path:

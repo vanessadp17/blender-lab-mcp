@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 
 from syren.config import Settings
-from syren.dataset import add_render, default_layout
-from syren.layout_library import layout_for, list_layouts, new_layout, preview, save_layout
-from syren.layouts import custom_dir
+from syren.dataset.dataset import add_render, default_layout
+from syren.dataset.layout_library import layout_for, list_layouts, new_layout, preview, save_layout
+from syren.dataset.layouts import custom_dir
 
 IMAGE = {"path": "{#}.png", "source": "image"}
 NAMED = {"path": "{name}.png", "source": "image"}

@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 from syren import __version__, cli
 from syren.cli import app
 from syren.config import Settings
-from syren.layouts import custom_dir
+from syren.dataset.layouts import custom_dir
 from tests.unit.fake_blender import FakeBlender, ok
 
 runner = CliRunner()

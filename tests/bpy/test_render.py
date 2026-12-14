@@ -14,7 +14,7 @@ from syren.blender_side import render as render_module
 from syren.blender_side.camera import create_camera, pose_camera
 from syren.blender_side.objects import create_box, create_cylinder
 from syren.blender_side.render import render_image
-from syren.dataset import add_label_mask, add_visible_boxes, enlarge, try_layout
+from syren.dataset.dataset import add_label_mask, add_visible_boxes, enlarge, try_layout
 from syren.formats import FORMATS, ImageFormat
 
 SIZE = (64, 48)

@@ -2,8 +2,8 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from syren import layout_library
-from syren.layout_writer import FIELDS
+from syren.dataset import layout_library
+from syren.dataset.layout_writer import FIELDS
 
 INSTRUCTIONS = """\
 A layout file decides the files of a dataset: their folders, names and contents. list_layouts shows

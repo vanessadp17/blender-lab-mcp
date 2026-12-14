@@ -10,11 +10,12 @@ from typing import Annotated, Any
 
 import typer
 
-from syren import __version__, config, dataset, layout_library, setup
+from syren import __version__, config, setup
 from syren.bridge.client import BlenderClient, BlenderUnavailable, BridgeError
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
-from syren.layouts import read_layout
+from syren.dataset import dataset, layout_library
+from syren.dataset.layouts import read_layout
 from syren.mcp_server import create_server
 from syren.steps import Steps
 from syren.tools.basic import HINT
