@@ -94,6 +94,56 @@ def test_numbering_continues_after_the_highest_existing_file(tmp_path: Path) -> 
     assert render(tmp_path)["number"] == 8
 
 
+def test_two_renders_that_start_at_once_get_different_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    # both renders list the folder before either has written a file
+    monkeypatch.setattr(Path, "iterdir", lambda _self: iter([]))
+    first = render_module._next_image(str(tmp_path), ".png")
+    second = render_module._next_image(str(tmp_path), ".png")
+    assert (first[2], second[2]) == (1, 2)
+    assert sorted(p.name for p in folder.glob("*.json")) == ["0001.json", "0002.json"]
+
+
+def test_a_number_is_reserved_by_an_empty_json_before_rendering(tmp_path: Path) -> None:
+    _, image, number = render_module._next_image(str(tmp_path), ".png")
+    reservation = image.with_suffix(".json")
+    assert (number, image.name) == (1, "0001.png")
+    assert reservation.read_bytes() == b""
+
+
+def test_a_reserved_number_is_skipped(tmp_path: Path) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / "0003.json").write_bytes(b"")
+    assert render(tmp_path)["number"] == 4
+
+
+def test_a_failed_render_frees_its_number(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        render(tmp_path, engine="NO_SUCH_ENGINE")
+    assert list((tmp_path / "untitled").iterdir()) == []
+    assert render(tmp_path)["number"] == 1
+
+
+def test_a_failed_render_removes_every_file_of_its_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / "0001.png").write_bytes(b"kept")
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("the depth pass broke")
+
+    monkeypatch.setattr(render_module, "_write_depth", broken)
+    with pytest.raises(RuntimeError, match="the depth pass broke"):
+        render(tmp_path, depth=True)
+    assert sorted(p.name for p in folder.iterdir()) == ["0001.png"]
+
+
 def test_an_unsaved_project_renders_into_untitled(tmp_path: Path) -> None:
     info = render(tmp_path)
     assert info["project"] == "untitled"

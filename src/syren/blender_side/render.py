@@ -12,6 +12,7 @@ MAX_LABELS = 255
 MAX_OBJECTS = 32767
 DEPTH_UNIT_MM = 0.5
 SHAPES = ("MESH", "CURVE", "SURFACE", "FONT", "META")
+NUMBERED = r"(\d{4,})(?:_[a-z]+)?"
 
 
 def render_image(
@@ -33,39 +34,38 @@ def render_image(
     camera = _find_camera(scene, camera_name)
     labels, numbers = _label_ids(scene)
     project, image_path, number = _next_image(out_dir, extension)
-    size = _image_size(scene, camera)
-    saved = _snapshot(scene, settings)
     try:
-        _configure(scene, camera, image_path, size, (file_format, settings), engine)
-        _set_samples(scene, engine, samples, device)
-        bpy.ops.render.render(write_still=True)
-        files = {
-            # the server makes the label mask from the object mask
-            "mask": None,
-            "object_mask": _write_object_mask(scene, image_path, numbers) if object_mask else None,
-            "depth": _write_depth(scene, image_path) if depth else None,
-            "normals": _write_normals(scene, image_path) if normals else None,
-        }
-    finally:
-        _restore(scene, saved)
+        size = _image_size(scene, camera)
+        saved = _snapshot(scene, settings)
+        try:
+            _configure(scene, camera, image_path, size, (file_format, settings), engine)
+            _set_samples(scene, engine, samples, device)
+            bpy.ops.render.render(write_still=True)
+            files = {
+                # the server makes the label mask from the object mask
+                "mask": None,
+                "object_mask": _write_object_mask(scene, image_path, numbers)
+                if object_mask
+                else None,
+                "depth": _write_depth(scene, image_path) if depth else None,
+                "normals": _write_normals(scene, image_path) if normals else None,
+            }
+        finally:
+            _restore(scene, saved)
 
-    full_boxes = _full_boxes(scene, camera, numbers, size) if boxes else None
-    metadata_path = image_path.with_suffix(".json")
-    metadata = {
-        "image": image_path.name,
-        "format": file_format,
-        "engine": engine,
-        "samples": samples,
-        "device": device,
-        "blender_version": bpy.app.version_string,
-        "camera": _describe(camera, *size),
-        "target": _target(camera),
-        **{key: path and path.name for key, path in files.items()},
-        "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
-        "labels": labels,
-        "objects": _labelled_objects(numbers, full_boxes),
-    }
-    metadata_path.write_text(json.dumps(metadata, indent=2))
+        full_boxes = _full_boxes(scene, camera, numbers, size) if boxes else None
+        metadata_path = image_path.with_suffix(".json")
+        run = {"format": file_format, "engine": engine, "samples": samples, "device": device}
+        metadata = {
+            "image": image_path.name,
+            **run,
+            **_scene_metadata(camera, size, files, (labels, numbers, full_boxes)),
+            "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
+        }
+        metadata_path.write_text(json.dumps(metadata, indent=2))
+    except Exception:
+        _free(image_path)
+        raise
     return {
         "image_path": str(image_path),
         "metadata_path": str(metadata_path),
@@ -75,6 +75,23 @@ def render_image(
         "format": file_format,
         "engine": engine,
         "resolution_px": list(size),
+    }
+
+
+def _scene_metadata(
+    camera: Any,
+    size: tuple[int, int],
+    files: dict[str, Path | None],
+    labelled: tuple[dict[str, int], dict[Any, int], dict[Any, list[float] | None] | None],
+) -> dict[str, Any]:
+    labels, numbers, full_boxes = labelled
+    return {
+        "blender_version": bpy.app.version_string,
+        "camera": _describe(camera, *size),
+        "target": _target(camera),
+        **{key: path and path.name for key, path in files.items()},
+        "labels": labels,
+        "objects": _labelled_objects(numbers, full_boxes),
     }
 
 
@@ -266,9 +283,23 @@ def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
-    used = (re.fullmatch(r"(\d{4,})(?:_[a-z]+)?", p.stem) for p in folder.iterdir())
+    used = (re.fullmatch(NUMBERED, p.stem) for p in folder.iterdir())
     number = max((int(match[1]) for match in used if match), default=0) + 1
-    return project, folder / f"{number:04d}{extension}", number
+    while True:
+        try:
+            # only one process can create the file, so the number is ours
+            (folder / f"{number:04d}.json").open("x").close()
+        except FileExistsError:
+            number += 1
+        else:
+            return project, folder / f"{number:04d}{extension}", number
+
+
+def _free(image_path: Path) -> None:
+    for path in image_path.parent.iterdir():
+        match = re.fullmatch(NUMBERED, path.stem)
+        if match and match[1] == image_path.stem:
+            path.unlink(missing_ok=True)
 
 
 def _snapshot(scene: Any, settings: dict[str, int]) -> dict[str, Any]:
