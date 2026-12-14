@@ -84,3 +84,47 @@ def test_an_orbit_around_an_object_renders_from_every_side(blender_client: Blend
         assert (x**2 + y**2) ** 0.5 == pytest.approx(2500)
         assert z == pytest.approx(1200)
         assert shot["camera"]["target_fully_in_frame"] is True
+
+
+def test_a_shot_list_poses_a_parented_camera_at_its_world_place_and_puts_it_back(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(Settings(), blender_client)
+    _, table = call(server, "create_object", name="rig_table", size_mm=[1200, 750, 740])
+    _, camera = call(
+        server,
+        "create_camera",
+        name="rig_phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+    )
+    parent = (
+        "import bpy, math\n"
+        "rig = bpy.data.objects.new('rig_arm', None)\n"
+        "bpy.context.scene.collection.objects.link(rig)\n"
+        "rig.location = (1.0, 2.0, 0.5)\n"
+        "rig.rotation_euler = (0.0, 0.0, math.radians(30))\n"
+        "bpy.data.objects['rig_phone'].parent = rig\n"
+        "bpy.context.view_layer.update()\n"
+        "result = {}\n"
+    )
+    failed, data = call(server, "execute_blender_code", code=parent, changes_scene=True)
+    assert not failed, data
+    _, before = call(server, "list_cameras")
+    start = next(c for c in before["cameras"] if c["name"] == camera["name"])
+    failed, data = call(
+        server,
+        "render_shots",
+        samples=1,
+        shots=[{"camera_name": camera["name"], "location_mm": [2000, -3000, 1500]}],
+    )
+    assert not failed, data
+    posed = json.loads(Path(data["shots"][0]["render"]["metadata_path"]).read_text())
+    assert posed["camera"]["location_mm"] == pytest.approx([2000, -3000, 1500])
+    _, after = call(server, "list_cameras")
+    end = next(c for c in after["cameras"] if c["name"] == camera["name"])
+    assert end["location_mm"] == pytest.approx(start["location_mm"], abs=1e-3)
+    assert end["rotation_deg"] == pytest.approx(start["rotation_deg"], abs=1e-3)

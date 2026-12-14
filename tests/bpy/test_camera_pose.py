@@ -302,3 +302,59 @@ def test_target_centre_is_the_middle_of_the_bounding_box_in_millimetres() -> Non
 def test_target_centre_of_a_missing_object_is_an_error() -> None:
     with pytest.raises(ValueError, match="target object 'nope' does not exist"):
         target_centre("nope")
+
+
+def parented_phone() -> Any:
+    aimed_phone()
+    rig = bpy.data.objects.new("rig", None)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.location = (1.0, 2.0, 0.5)
+    rig.rotation_euler = (0.0, 0.0, math.radians(30))
+    camera("phone").parent = rig
+    bpy.context.view_layer.update()
+    return rig
+
+
+def world_location_mm(name: str) -> tuple[float, ...]:
+    return tuple(1000 * value for value in camera(name).matrix_world.translation)
+
+
+def test_a_parented_camera_is_posed_at_its_world_location() -> None:
+    parented_phone()
+    info = pose_camera("phone", location_mm=(2000, -2000, 1000))
+    assert info["location_mm"] == pytest.approx((2000, -2000, 1000))
+    assert world_location_mm("phone") == pytest.approx((2000, -2000, 1000))
+
+
+def test_a_target_lands_at_its_offset_under_a_turned_parent() -> None:
+    parented_phone()
+    info = pose_camera("phone", location_mm=(2000, -2000, 1000))
+    assert info["frame_offset_pct"] == pytest.approx((20, 10), abs=0.01)
+    assert frame_offset_pct("phone", (0, 0, 500)) == pytest.approx((20, 10), abs=0.01)
+
+
+def test_a_rotation_is_a_world_rotation_under_a_turned_parent() -> None:
+    parented_phone()
+    pose_camera("phone", rotation_deg=(80, 0, 10))
+    euler = camera("phone").matrix_world.to_euler("XYZ")
+    assert tuple(math.degrees(angle) for angle in euler) == pytest.approx((80, 0, 10), abs=1e-4)
+
+
+def test_a_moved_parented_camera_keeps_its_world_rotation() -> None:
+    parented_phone()
+    pose_camera("phone", rotation_deg=(80, 0, 10))
+    before = camera("phone").matrix_world.to_quaternion()
+    pose_camera("phone", location_mm=(500, -500, 800))
+    after = camera("phone").matrix_world.to_quaternion()
+    assert after.rotation_difference(before).angle == pytest.approx(0, abs=1e-6)
+
+
+def test_restore_puts_a_parented_camera_back_exactly() -> None:
+    parented_phone()
+    before = camera("phone").matrix_world.copy()
+    info = pose_camera("phone", location_mm=(0, 0, 3000), look_at_mm=(1000, 0, 0))
+    restore_camera("phone", json.loads(json.dumps(info["previous"])))
+    after = camera("phone").matrix_world
+    assert [v for row in after for v in row] == pytest.approx(
+        [v for row in before for v in row], abs=1e-6
+    )

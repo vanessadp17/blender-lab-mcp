@@ -88,17 +88,19 @@ def pose_camera(
     if rotation_deg is not None and (target_name, look_at_mm, frame_offset_pct) != (None,) * 3:
         raise ValueError("aim with rotation_deg or with a target and frame_offset_pct, not both")
     obj = _find_camera(name)
+    bpy.context.view_layer.update()
     unit = 1000 * bpy.context.scene.unit_settings.scale_length
     previous = _camera_state(obj)
     optics, resolution = _pose_optics(obj, focal_length_mm, sensor_width_mm, resolution_px)
-    location = tuple(obj.location) if location_mm is None else _metres(location_mm, unit)
+    world_location, world_rotation = _world_pose(obj)
+    location = world_location if location_mm is None else _metres(location_mm, unit)
     corners, target, kept_name, offset = (
         _pose_aim(obj, (target_name, look_at_mm), frame_offset_pct, unit)
         if rotation_deg is None
         else ([], None, None, (0.0, 0.0))
     )
     rotation = (
-        _pose_rotation(obj, rotation_deg)
+        _pose_rotation(world_rotation, rotation_deg)
         if target is None
         else _aim(location, target, *optics, offset)
     )
@@ -110,7 +112,7 @@ def pose_camera(
     labels = (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
 
     _set_optics(obj.data, optics, (f_number, focus))
-    obj.location, obj.rotation_euler = location, rotation
+    _set_world_pose(obj, location, rotation)
     properties = _custom_properties(
         resolution, (f_number, focus, unit), labels, (target, offset, kept_name)
     )
@@ -123,7 +125,7 @@ def restore_camera(name: str, state: dict[str, Any], **_options: object) -> dict
     obj = _find_camera(name)
     data = obj.data
     dof: Any = data.dof
-    obj.location, obj.rotation_euler = state["location"], state["rotation"]
+    _set_world_pose(obj, state["location"], state["rotation"])
     data.lens, data.sensor_width, data.sensor_height = state["optics"]
     dof.use_dof, dof.aperture_fstop, dof.focus_distance = state["dof"]
     _replace_properties(obj, state["properties"])
@@ -165,8 +167,8 @@ def _camera_state(obj: Any) -> dict[str, Any]:
     data = obj.data
     dof: Any = data.dof
     return {
-        "location": list(obj.location),
-        "rotation": list(obj.rotation_euler),
+        "location": list(_world_pose(obj)[0]),
+        "rotation": list(_world_pose(obj)[1]),
         "optics": [data.lens, data.sensor_width, data.sensor_height],
         "dof": [dof.use_dof, dof.aperture_fstop, dof.focus_distance],
         "properties": {key: _plain(obj[key]) for key in POSE_KEYS if key in obj},
@@ -189,9 +191,33 @@ def _metres(point_mm: Sequence[float], unit: float) -> Point:
     return (point_mm[0] / unit, point_mm[1] / unit, point_mm[2] / unit)
 
 
-def _pose_rotation(obj: Any, rotation_deg: Point | None) -> Point:
+def _world_pose(obj: Any) -> tuple[Point, Point]:
+    if obj.parent is None:
+        return tuple(obj.location), tuple(obj.rotation_euler)
+    location, rotation, _scale = obj.matrix_world.decompose()
+    euler = rotation.to_euler("XYZ")
+    return (location.x, location.y, location.z), (euler.x, euler.y, euler.z)
+
+
+def _set_world_pose(obj: Any, location: Sequence[float], rotation: Sequence[float]) -> None:
+    if obj.parent is None:
+        obj.location, obj.rotation_euler = tuple(location), tuple(rotation)
+        return
+    _location, quaternion, scale = obj.matrix_world.decompose()
+    euler = quaternion.to_euler("XYZ")
+    euler.x, euler.y, euler.z = rotation
+    turn = euler.to_matrix()
+    matrix = obj.matrix_world.copy()
+    for row in range(3):
+        for col in range(3):
+            matrix[row][col] = turn[row][col] * scale[col]
+    matrix.translation = tuple(location)
+    obj.matrix_world = matrix
+
+
+def _pose_rotation(world_rotation: Point, rotation_deg: Point | None) -> Point:
     if rotation_deg is None:
-        return tuple(obj.rotation_euler)
+        return world_rotation
     return (
         math.radians(rotation_deg[0]),
         math.radians(rotation_deg[1]),
@@ -279,7 +305,7 @@ def _report(
     offset = project(target) if target is not None else None
     return {
         "name": obj.name,
-        "location_mm": [value * unit for value in obj.location],
+        "location_mm": [value * unit for value in _world_pose(obj)[0]],
         "focal_length_mm": data.lens,
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
