@@ -393,9 +393,11 @@ def mode_from_exif(path: Path, lens_name: str, lens: Lens, source: str | None = 
         )
     equivalent = photo.equivalent_mm
     # some phones put the zoom in the equivalent and some do not, so it must not count twice
-    if photo.zoom > 1 and equivalent / _equivalent(lens, photo.focal_mm) < math.sqrt(photo.zoom):
+    if photo.zoom > 1 and equivalent / _equivalent_focal_at(lens, photo.focal_mm) < math.sqrt(
+        photo.zoom
+    ):
         equivalent *= photo.zoom
-    part = not _same_equivalent(equivalent, _equivalent(lens, photo.focal_mm))
+    part = not _same_equivalent(equivalent, _equivalent_focal_at(lens, photo.focal_mm))
     if not part and photo.size_px == lens.resolution_px:
         raise ValueError(
             f"{path.name} has the same size and view as the default photo of {lens_name!r}, "
@@ -422,9 +424,9 @@ def mode_from_exif(path: Path, lens_name: str, lens: Lens, source: str | None = 
 
 def refuse_zoomed(profiles_dir: Path, slug: str, lens: Lens) -> None:
     path = _custom_path(profiles_dir, slug)
-    focal, equivalent = lens.focal_at(), _equivalent(lens, lens.focal_at())
+    focal, equivalent = lens.focal_at(), _equivalent_focal_at(lens, lens.focal_at())
     for name, saved in _read(path).lenses.items() if path.exists() else ():
-        expected = _equivalent(saved, focal)
+        expected = _equivalent_focal_at(saved, focal)
         if _same_focal(focal, saved) and not _same_equivalent(equivalent, expected):
             raise ValueError(
                 f"the photo has the same {focal:g} mm as the saved lens {name!r}, "
@@ -460,7 +462,7 @@ def _same_focal(focal_mm: float, lens: Lens) -> bool:
     return math.isclose(focal_mm, _nearest_focal(lens, focal_mm), rel_tol=0.02)
 
 
-def _equivalent(lens: Lens, focal_mm: float) -> float:
+def _equivalent_focal_at(lens: Lens, focal_mm: float) -> float:
     return lens.sensor_sizes(_nearest_focal(lens, focal_mm))["equivalent_focal_mm"]
 
 
