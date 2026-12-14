@@ -10,6 +10,7 @@ from syren.profiles import (
     Profile,
     equivalent_focal_mm,
     list_profiles,
+    load_lens,
     load_profile,
     save_profile,
 )
@@ -80,6 +81,17 @@ def test_an_unknown_profile_names_the_ones_that_exist(tmp_path: Path, builtin_di
     write_profile(builtin_dir, "phone_one")
     with pytest.raises(ValueError, match="phone_one"):
         load_profile(tmp_path, "ghost")
+
+
+def test_a_lens_is_found_by_its_name(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one", {"main": LENS, "wide": {**LENS, "f_number": 2.4}})
+    assert load_lens(tmp_path, "phone_one", "wide").f_number == 2.4
+
+
+def test_an_unknown_lens_names_the_ones_that_exist(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one", {"main": LENS, "wide": LENS})
+    with pytest.raises(ValueError, match="has no lens 'tele'; it has main, wide"):
+        load_lens(tmp_path, "phone_one", "tele")
 
 
 def test_a_custom_profile_is_found_beside_the_built_in_ones(tmp_path: Path) -> None:
