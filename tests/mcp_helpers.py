@@ -37,11 +37,9 @@ def server_for(port: int, tmp_path: Path) -> FastMCP:
 
 PHONE_LENS: dict[str, object] = {
     "focal_length_mm": 5.1,
-    "equivalent_focal_mm": 26,
     "sensor_width_mm": 6.79,
     "resolution_px": [4032, 3024],
     "f_number": 1.6,
-    "sensor_width_from": "exif",
     "source": "https://example.test/exif",
 }
 

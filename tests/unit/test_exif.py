@@ -30,15 +30,15 @@ def test_the_lens_is_derived_from_the_exif_of_a_photo(tmp_path: Path) -> None:
     assert lens.equivalent_focal_mm == pytest.approx(26)
     assert lens.f_number == pytest.approx(1.6)
     assert lens.resolution_px == (4032, 3024)
-    assert lens.sensor_width_mm == pytest.approx(6.79, abs=0.02)
-    assert lens.sensor_width_from == "exif"
+    assert lens.sensor_width_mm is None
+    assert lens.sensor_sizes()["sensor_width_mm"] == pytest.approx(6.79, abs=0.02)
     assert "p.jpg" in lens.source
 
 
 def test_a_photo_stored_in_portrait_gives_a_landscape_resolution(tmp_path: Path) -> None:
     lens = lens_from_exif(photo(tmp_path / "p.jpg", size=(3024, 4032)))
     assert lens.resolution_px == (4032, 3024)
-    assert lens.sensor_width_mm == pytest.approx(6.79, abs=0.02)
+    assert lens.sensor_sizes()["sensor_width_mm"] == pytest.approx(6.79, abs=0.02)
 
 
 def test_the_given_source_is_recorded(tmp_path: Path) -> None:

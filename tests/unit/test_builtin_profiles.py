@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 import syren
-from syren.profiles import BUILTIN_DIR, Profile, equivalent_focal_mm
+from syren.profiles import BUILTIN_DIR, Profile
 
 FILES = sorted(BUILTIN_DIR.glob("*.json"))
 SOURCES = Path(__file__).parents[2] / "src" / "syren" / "assets" / "camera_profiles"
@@ -32,9 +32,7 @@ def test_every_lens_names_a_web_source_and_is_a_plausible_camera(path: Path) -> 
     for lens in profile.lenses.values():
         assert lens.source.startswith("EXIF of https://") or lens.source.startswith("https://")
         assert 1 <= lens.focal_length_mm <= 30
-        assert 5 <= lens.equivalent_focal_mm <= 200
         assert 0.9 <= lens.f_number <= 6
-        derived = equivalent_focal_mm(
-            lens.focal_length_mm, lens.sensor_width_mm, lens.resolution_px
-        )
-        assert derived == pytest.approx(lens.equivalent_focal_mm, rel=0.05)
+        sizes = lens.sensor_sizes()
+        assert 5 <= sizes["equivalent_focal_mm"] <= 200
+        assert 3 <= sizes["sensor_width_mm"] <= 11
