@@ -166,7 +166,7 @@ def _add(metadata: Path, target: Path, save: Layout, rules: Rules, split: str | 
     plain = _read_plain(metadata)
     labels, objects = _visible(metadata, plain)
     project, dataset = target.parent.name, target.name
-    state, split = _take_number(target, plain.labels, rules, split)
+    state, split = _register_next_image(target, plain.labels, rules, split)
     number = state.next_number - 1
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         render = Render(
@@ -377,7 +377,7 @@ def _next_split(rules: Rules, counts: Mapping[str, int], images: int = 1) -> str
     return max(rules.splits, key=lambda name: rules.splits[name] * total - counts.get(name, 0))
 
 
-def _take_number(
+def _register_next_image(
     target: Path, labels: dict[str, int], rules: Rules, chosen: str | None
 ) -> tuple[State, str | None]:
     state = _read_state(target) or State(layout=rules.layout)
