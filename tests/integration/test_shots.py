@@ -212,3 +212,52 @@ def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_bac
     assert not failed, edit
     assert edit["parent_name"] is None
     assert edit["location_mm"] == pytest.approx([1000, -4000, 1000], abs=1e-2)
+
+
+def test_a_crop_is_kept_by_edits_and_put_back_after_a_shot_list(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(Settings(), blender_client)
+    _, camera = call(
+        server,
+        "create_camera",
+        name="crop_phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        look_at_mm=[0, 0, 500],
+        frame_offset_pct=[70, 50],
+        crop={"aspect_ratio": [16, 9]},
+    )
+    name = camera["name"]
+    assert camera["resolution_px"] == [64, 36]
+    assert camera["frame_offset_pct"] == pytest.approx([70, 50], abs=0.01)
+
+    failed, edited = call(server, "edit_camera", name=name, resolution_px=[128, 96])
+    assert not failed, edited
+    assert edited["resolution_px"] == [128, 72]
+
+    failed, data = call(
+        server,
+        "render_shots",
+        samples=1,
+        shots=[
+            {"camera_name": name, "crop": {"aspect_ratio": 1}},
+            {"camera_name": name, "crop": {"size_px": [40, 60]}},
+            {"camera_name": name, "crop": "none"},
+        ],
+    )
+    assert not failed, data
+    renders = [json.loads(Path(s["render"]["metadata_path"]).read_text()) for s in data["shots"]]
+    assert [r["camera"]["resolution_px"] for r in renders] == [[96, 96], [40, 60], [128, 96]]
+    assert all(r["camera"]["frame"]["resolution_px"] == [128, 96] for r in renders)
+    assert all(
+        shot["camera"]["frame_offset_pct"] == pytest.approx([70, 50], abs=0.01)
+        for shot in data["shots"]
+    )
+
+    _, cameras = call(server, "list_cameras")
+    restored = next(c for c in cameras["cameras"] if c["name"] == name)
+    assert restored["resolution_px"] == [128, 72]
+    assert restored["frame"]["crop"] == {"aspect_ratio": [16, 9]}
