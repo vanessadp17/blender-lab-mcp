@@ -50,7 +50,8 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
 
         Everything is checked before the first render, and a list with any fault renders nothing.
         The cameras are put back as they were after the last shot, also when one fails. A failed
-        shot stops the list; the shots before it keep their files.
+        shot stops the list; the shots before it keep their files. Another project opened between
+        two shots stops it too, and then the cameras are left as they are.
 
         The other arguments are those of render_camera and apply to every shot. The result holds,
         for each shot, the camera as it was posed and what render_camera would return for it.

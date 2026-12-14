@@ -12,6 +12,8 @@ from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_pho
 from tests.unit.fake_blender import FakeBlender, error, ok, renders_a_chair
 
 MARKED = f"\nmark_scene({__version__!r})\n"
+SHOP = {"name": "shop", "path": "shop.blend", "object_count": 1}
+OTHER = {"name": "other", "path": "other.blend", "object_count": 1}
 Answer = Callable[[str, dict[str, Any]], dict[str, Any] | None]
 
 
@@ -70,6 +72,8 @@ class Shop:
             return ok(special)(request)
         if function == "check_cameras":
             return ok({"problems": []})(request)
+        if function == "current_project":
+            return ok(SHOP)(request)
         if function == "pose_camera":
             return ok(posed(asked))(request)
         if function == "restore_camera":
@@ -98,10 +102,14 @@ def test_each_shot_poses_its_camera_then_renders_through_it(tmp_path: Path) -> N
     assert not failed, data
     assert shop.functions() == [
         "check_cameras",
+        "current_project",
+        "current_project",
         "pose_camera",
         "render_image",
+        "current_project",
         "pose_camera",
         "render_image",
+        "current_project",
         "restore_camera",
     ]
     assert [shot["render"]["number"] for shot in data["shots"]] == [1, 2]
@@ -292,7 +300,6 @@ def test_shots_go_into_one_dataset_with_their_own_splits(tmp_path: Path) -> None
     assert not failed, data
     assert [shot["render"]["split"] for shot in data["shots"]] == ["val", "train"]
     assert [shot["render"]["number"] for shot in data["shots"]] == [1, 2]
-    assert shop.functions().count("current_project") == 1
 
 
 def test_an_unknown_split_of_one_shot_renders_nothing(tmp_path: Path) -> None:
@@ -384,3 +391,70 @@ def test_the_tool_text_warns_about_an_empty_val(tmp_path: Path) -> None:
         return next(t.description or "" for t in tools if t.name == "render_shots")
 
     assert "empty val" in asyncio.run(run())
+
+
+def opens_other_after(
+    asks: int, first: dict[str, Any] = SHOP, then: dict[str, Any] = OTHER
+) -> Answer:
+    seen = {"asks": 0}
+
+    def answer(function: str, _asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function != "current_project":
+            return None
+        seen["asks"] += 1
+        return first if seen["asks"] <= asks else then
+
+    return answer
+
+
+def test_another_project_opened_between_shots_stops_the_list(tmp_path: Path) -> None:
+    shop = Shop(opens_other_after(2))
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "render_shots", shots=shots("phone", "phone")
+        )
+    assert failed
+    assert "shot 2 of 2 (camera 'phone') failed" in text
+    assert "the open project changed from shop to other" in text
+    assert "0001.png" in text
+    assert "the cameras were not put back" in text
+    assert shop.functions().count("pose_camera") == 1
+    assert "restore_camera" not in shop.functions()
+
+
+def test_another_project_opened_after_the_last_shot_keeps_the_cameras_as_they_are(
+    tmp_path: Path,
+) -> None:
+    shop = Shop(opens_other_after(3))
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "render_shots", shots=shots("phone", "phone")
+        )
+    assert failed
+    assert "the open project changed from shop to other" in text
+    assert "the cameras were not put back" in text
+    assert "failed" not in text
+    assert shop.functions().count("render_image") == 2
+    assert "restore_camera" not in shop.functions()
+
+
+def test_an_untitled_scene_is_named_in_the_error(tmp_path: Path) -> None:
+    untitled = {"name": None, "path": None, "object_count": 1}
+    with FakeBlender(Shop(opens_other_after(2, first=untitled, then=SHOP))) as fake:
+        _, text = call_text(
+            server_for(fake.port, tmp_path), "render_shots", shots=shots("phone", "phone")
+        )
+    assert "changed from untitled to shop" in text
+
+
+def test_another_project_opened_before_the_first_shot_moves_no_camera(tmp_path: Path) -> None:
+    shop = Shop(opens_other_after(1))
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "render_shots", shots=shots("phone")
+        )
+    assert failed
+    assert "the open project changed from shop to other" in text
+    assert "no shot was rendered" in text
+    assert "not put back" not in text
+    assert shop.functions().count("current_project") == 2

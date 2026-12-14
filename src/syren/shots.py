@@ -14,6 +14,7 @@ from syren.rendering import OpenDataset, RenderOptions, render_image, render_int
 from syren.tools import Mm, Pct, Px, check_close
 
 CAMERA = "syren.blender_side.camera"
+PROJECT = "syren.blender_side.project"
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1)]
 Point = tuple[Finite, Finite, Finite]
@@ -70,31 +71,63 @@ def render_shot_list(
     splits = _splits(shots, split, dataset)
     _check_splits(dataset, splits)
     _check_names(client, shots)
+    start = _project(client)
     saved: dict[str, Any] = {}
     done: list[dict[str, Any]] = []
+    failure: str | None = None
+    unrestored: str | None = None
     try:
         for number, (shot, pose, shot_split) in enumerate(
             zip(shots, poses, splits, strict=True), 1
         ):
             try:
+                _same_project(client, start)
                 posed = _pose_camera(client, pose, saved)
-                render = _render(
-                    client,
-                    settings,
-                    replace(options, camera_name=shot.camera_name),
-                    dataset,
-                    shot_split,
-                )
+                shot_options = replace(options, camera_name=shot.camera_name)
+                render = _render(client, settings, shot_options, dataset, shot_split)
             except Exception as exc:
-                raise ValueError(_failure(number, shots, exc, done)) from exc
+                failure = _failure(number, shots, exc, done)
+                break
             done.append({"camera": posed, "render": render})
     finally:
-        for name, state in saved.items():
-            client.execute(
-                build_change(CAMERA, "restore_camera", name=name, state=state),
-                timeout=settings.render_timeout,
-            )
+        unrestored = _restore(client, settings, saved, start)
+    problems = [problem for problem in (failure, unrestored) if problem]
+    if problems:
+        raise ValueError("\n".join(problems))
     return done
+
+
+def _project(client: BlenderClient) -> tuple[str | None, str | None]:
+    opened = client.execute(build_call(PROJECT, "current_project")).result
+    return opened["name"], opened["path"]
+
+
+def _same_project(client: BlenderClient, start: tuple[str | None, str | None]) -> None:
+    now = _project(client)
+    if now != start:
+        raise ValueError(
+            f"the open project changed from {start[0] or 'untitled'} to {now[0] or 'untitled'}"
+        )
+
+
+def _restore(
+    client: BlenderClient,
+    settings: Settings,
+    saved: dict[str, Any],
+    start: tuple[str | None, str | None],
+) -> str | None:
+    if not saved:
+        return None
+    try:
+        _same_project(client, start)
+    except ValueError as exc:
+        return f"{exc}, so the cameras were not put back"
+    for name, state in saved.items():
+        client.execute(
+            build_change(CAMERA, "restore_camera", name=name, state=state),
+            timeout=settings.render_timeout,
+        )
+    return None
 
 
 def _pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
