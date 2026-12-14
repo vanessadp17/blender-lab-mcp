@@ -40,7 +40,7 @@ def render_image(
     if enlarge is not None:
         enlarge["quality"] = settings.get("quality", scene.render.image_settings.quality)
         file_format, extension, settings = _without_loss(file_format)
-    project, image_path, number = _next_image(out_dir, extension)
+    project, image_path, number = _reserve_next_image(out_dir, extension)
     try:
         saved = _snapshot(scene, settings)
         try:
@@ -291,7 +291,7 @@ def _render_png(scene: Any, path: Path, color_mode: str, color_depth: int) -> No
     bpy.ops.render.render(write_still=True, scene=scene.name)
 
 
-def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
+def _reserve_next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
