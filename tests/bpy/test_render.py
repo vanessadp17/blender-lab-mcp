@@ -1,6 +1,7 @@
 import json
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import bpy
@@ -182,6 +183,65 @@ def test_cycles_renders_on_the_gpu_when_one_is_present(tmp_path: Path) -> None:
     except ValueError as exc:
         pytest.skip(str(exc))
     assert image_size(info["image_path"]) == SIZE
+
+
+class FakeCyclesPreferences:
+    def __init__(self, supported: tuple[str, ...], devices: list[SimpleNamespace]) -> None:
+        self.supported = supported
+        self.devices = devices
+        self.chosen = "NONE"
+
+    @property
+    def compute_device_type(self) -> str:
+        return self.chosen
+
+    @compute_device_type.setter
+    def compute_device_type(self, kind: str) -> None:
+        if kind not in self.supported:
+            raise TypeError(kind)
+        self.chosen = kind
+
+    def refresh_devices(self) -> None:
+        pass
+
+
+def fake_gpus(monkeypatch: pytest.MonkeyPatch, *kinds: str) -> FakeCyclesPreferences:
+    devices = [SimpleNamespace(type=kind, use=False) for kind in ("CPU", *kinds)]
+    cycles = FakeCyclesPreferences(("CUDA", "HIP", "ONEAPI"), devices)
+    addons = {"cycles": SimpleNamespace(preferences=cycles)}
+    context = SimpleNamespace(preferences=SimpleNamespace(addons=addons))
+    monkeypatch.setattr(render_module, "bpy", SimpleNamespace(context=context))
+    return cycles
+
+
+def test_the_first_gpu_type_with_a_device_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    cycles = fake_gpus(monkeypatch, "HIP", "HIP", "ONEAPI")
+    render_module._use_gpu()
+    assert cycles.compute_device_type == "HIP"
+    assert [d.type for d in cycles.devices if d.use] == ["HIP", "HIP"]
+
+
+def test_asking_for_a_gpu_without_one_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    cycles = fake_gpus(monkeypatch)
+    with pytest.raises(ValueError, match="no gpu device"):
+        render_module._use_gpu()
+    assert not any(d.use for d in cycles.devices)
+
+
+def test_cycles_is_set_to_the_gpu_only_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(render_module, "_use_gpu", lambda: calls.append("gpu"))
+    scene: Any = bpy.context.scene
+    render_module._set_samples(scene, "CYCLES", 4, "GPU")
+    assert (scene.cycles.device, calls) == ("GPU", ["gpu"])
+    render_module._set_samples(scene, "CYCLES", 4, "CPU")
+    assert (scene.cycles.device, calls) == ("CPU", ["gpu"])
+
+
+def test_eevee_gets_the_sample_count() -> None:
+    scene: Any = bpy.context.scene
+    render_module._set_samples(scene, "BLENDER_EEVEE", 7, "CPU")
+    assert scene.eevee.taa_render_samples == 7
 
 
 def test_the_metadata_records_the_profile_lens_and_aperture(tmp_path: Path) -> None:
