@@ -96,3 +96,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0090](0090-cameras-held-upright.md) | Cameras held upright | Accepted | No | none |
 | [0091](0091-modes-in-device-profiles.md) | Modes in device profiles | Accepted | No | none |
 | [0092](0092-lenses-with-a-zoom-range.md) | Lenses with a zoom range | Accepted | No | none |
+| [0093](0093-renders-enlarged-to-the-output-size.md) | Renders enlarged to the output size | Accepted | No | none |
