@@ -21,6 +21,10 @@ A shot names an existing camera and gives only what changes. What it leaves out 
 - `f_number` and `focus_mm`.
 - `split`, so that views that look almost the same go into one split (0076).
 
+A camera that keeps its target is aimed at it again after it moves or gets other optics, so the target stays at its frame offset. A target object that has moved is followed. A camera with depth of field focuses on its target again, unless the shot gives `focus_mm`, and a camera without a target keeps its focus distance. A shot with other optics and no profile removes the profile and lens the camera had, because they no longer describe it. A profile without a lens takes `main`, as in `create_camera`.
+
+A `split` given for the whole list is used by every shot that gives none.
+
 Engine, samples, device, format, quality, the dataset, its layout, and `masks`, `depth`, `normals` and `boxes` are given once for the whole list. A dataset with images that differ in these is uneven ground truth. With a layout, the same arguments are refused as for `render_camera`.
 
 Everything that can be checked is checked before the first render: the ranges of each field, each profile and lens, each split, and in one call to Blender each camera and target name. A list with any fault renders nothing. The dataset is opened once.
