@@ -28,7 +28,7 @@ F_NUMBER = 33437
 _DIGITAL_ZOOM_TAG = 41988
 PHOTO_SHAPES = (4 / 3, 3 / 2)
 # iPhones write 1.0003 to 1.002 on photos without zoom
-NO_ZOOM = 1.01
+_MAX_UNZOOMED_RATIO = 1.01
 # 35mm equivalents are rounded, so a little less is still the full width
 FULL_WIDTH = 0.99
 
@@ -364,7 +364,7 @@ def _read_photo(path: Path) -> _Photo:
         values.append(float(tags[tag]))
     focal, equivalent, f_number = values
     zoom = float(tags.get(_DIGITAL_ZOOM_TAG, 1))
-    zoom = zoom if zoom > NO_ZOOM else 1
+    zoom = zoom if zoom > _MAX_UNZOOMED_RATIO else 1
     return _Photo(focal, equivalent, f_number, zoom, (width_px, height_px))
 
 
