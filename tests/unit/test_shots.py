@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from syren.shots import Circle, orbit
+from syren.shots import Circle, PointAim, TargetAim, orbit
 
 CENTRE = (1000.0, 2000.0, 400.0)
 
@@ -10,9 +10,8 @@ CENTRE = (1000.0, 2000.0, 400.0)
 def locations(**overrides: Any) -> list[tuple[float, float, float]]:
     shape: dict[str, Any] = {"distance_mm": 3000, "height_mm": 1500, "count": 4} | overrides
     circle = Circle(CENTRE, **shape)
-    return [
-        shot.location_mm or (0, 0, 0) for shot in orbit("phone", circle, {"look_at_mm": CENTRE})
-    ]
+    made = orbit("phone", circle, PointAim(look_at_mm=CENTRE))
+    return [shot.location_mm or (0, 0, 0) for shot in made]
 
 
 def test_a_full_circle_starts_in_front_and_turns_counterclockwise() -> None:
@@ -54,12 +53,12 @@ def test_each_shot_aims_at_the_target_and_shares_the_given_fields() -> None:
     shots = orbit(
         "phone",
         Circle(CENTRE, 3000, 1500, 3),
-        {"target_name": "chair"},
-        shared={"profile": "pixel", "lens": "tele", "f_number": 2.8, "split": "val"},
+        TargetAim(target_name="chair"),
+        shared={"f_number": 2.8, "split": "val"},
     )
     for shot in shots:
-        assert (shot.camera_name, shot.target_name) == ("phone", "chair")
-        assert (shot.profile, shot.lens, shot.f_number, shot.split) == ("pixel", "tele", 2.8, "val")
+        assert (shot.camera_name, shot.aim) == ("phone", TargetAim(target_name="chair"))
+        assert (shot.f_number, shot.split) == (2.8, "val")
 
 
 @pytest.mark.parametrize(
@@ -75,9 +74,3 @@ def test_each_shot_aims_at_the_target_and_shares_the_given_fields() -> None:
 def test_an_impossible_orbit_is_refused(overrides: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         locations(**overrides)
-
-
-def test_a_shot_that_render_shots_would_refuse_is_refused_here() -> None:
-    circle = Circle(CENTRE, 3000, 1500, 2)
-    with pytest.raises(ValueError, match="a lens needs its profile"):
-        orbit("phone", circle, {"look_at_mm": CENTRE}, shared={"lens": "tele"})

@@ -3,14 +3,59 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Discriminator, Tag
 
 from syren import profiles
 from syren.profiles import Positive
-from syren.tools import Px
+from syren.tools import Mm, Px
 
 OPTICS = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
 NAMES = {"profile", "lens"}
+
+
+class OwnOptics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    focal_length_mm: Mm | None = None
+    sensor_width_mm: Mm | None = None
+    resolution_px: tuple[Px, Px] | None = None
+
+
+class ProfileOptics(OwnOptics):
+    profile: str
+    lens: str = "main"
+
+
+class FullFrameOptics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    focal_length_mm: Mm
+    sensor_width_mm: Mm = 36
+    resolution_px: tuple[Px, Px] = (6000, 4000)
+
+
+def given_keys(value: object) -> set[str]:
+    if not isinstance(value, dict | BaseModel):
+        return set()
+    return {key for key, item in dict(cast("Any", value)).items() if item is not None}
+
+
+def _optics_form(value: object) -> str | None:
+    keys = given_keys(value)
+    if "profile" in keys:
+        return "profile"
+    return "own" if keys and "lens" not in keys else None
+
+
+_BY_FORM = Discriminator(
+    _optics_form,
+    custom_error_type="optics_form",
+    custom_error_message="optics takes a profile with an optional lens, or own values such as "
+    "focal_length_mm; a lens needs its profile",
+)
+_Profile = Annotated[ProfileOptics, Tag("profile")]
+Optics = Annotated[_Profile | Annotated[OwnOptics, Tag("own")], _BY_FORM]
+NewOptics = Annotated[_Profile | Annotated[FullFrameOptics, Tag("own")], _BY_FORM]
 
 
 class AspectCrop(BaseModel):
@@ -51,15 +96,17 @@ class Camera(BaseModel):
     lens: str | None = None
 
 
-def with_profile(profiles_dir: Path, given: Mapping[str, Any]) -> dict[str, Any]:
-    if "profile" not in given:
-        return dict(given)
-    name = given.get("lens", "main")
-    lens = profiles.load_lens(profiles_dir, given["profile"], name)
-    fields = lens.model_dump(include=OPTICS | {"f_number"}) | dict(given) | {"lens": name}
-    if _is_still(lens.model_dump(), name, given):
-        return fields
-    return {key: value for key, value in fields.items() if key not in NAMES}
+def with_profile(
+    profiles_dir: Path, optics: OwnOptics | ProfileOptics | FullFrameOptics
+) -> dict[str, Any]:
+    own = optics.model_dump(include=OPTICS, exclude_none=True)
+    if not isinstance(optics, ProfileOptics):
+        return own
+    lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
+    fields = lens.model_dump(include=OPTICS | {"f_number"}) | own
+    if _is_still(lens.model_dump(), optics.lens, own):
+        fields |= optics.model_dump(include=NAMES)
+    return fields
 
 
 def needs_frame(given: Mapping[str, Any]) -> bool:

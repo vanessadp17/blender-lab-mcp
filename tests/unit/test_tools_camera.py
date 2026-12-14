@@ -26,12 +26,11 @@ def camera_info(offset: list[float] | None = None, focal: float = 6.9) -> dict[s
 CAMERA: dict[str, object] = {
     "name": "phone",
     "location_mm": [0, -4000, 1000],
-    "focal_length_mm": 6.9,
-    "sensor_width_mm": 9.6,
-    "resolution_px": [4000, 3000],
-    "target_name": "table",
-    "frame_offset_pct": [70, 50],
+    "optics": {"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [4000, 3000]},
+    "aim": {"target_name": "table", "frame_offset_pct": [70, 50]},
 }
+TABLE: dict[str, object] = {"target_name": "table"}
+OWN: dict[str, object] = {"focal_length_mm": 6.9}
 
 
 def test_create_camera_sends_millimetres_and_returns_the_readback(tmp_path: Path) -> None:
@@ -48,11 +47,9 @@ def test_create_camera_sends_millimetres_and_returns_the_readback(tmp_path: Path
 
 
 def test_create_camera_can_look_at_a_point(tmp_path: Path) -> None:
-    args = {k: v for k, v in CAMERA.items() if k != "target_name"}
+    aim = {"look_at_mm": [0, 0, 370], "frame_offset_pct": [70, 50]}
     with FakeBlender(ok(camera_info())) as fake:
-        failed, _ = call(
-            server_for(fake.port, tmp_path), "create_camera", look_at_mm=[0, 0, 370], **args
-        )
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **{**CAMERA, "aim": aim})
     assert not failed
     assert "'look_at_mm': (0.0, 0.0, 370.0)" in fake.requests[0]["code"]
     assert "'target_name'" not in fake.requests[0]["code"]
@@ -78,26 +75,61 @@ def test_create_camera_fails_when_the_target_lands_elsewhere(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize(
-    "args",
+    ("args", "message"),
     [
-        {"target_name": None},
-        {"look_at_mm": [0, 0, 370]},
-        {"frame_offset_pct": [100, 0]},
-        {"frame_offset_pct": [0, -100]},
-        {"frame_offset_pct": [0]},
-        {"focal_length_mm": 0},
-        {"sensor_width_mm": -9.6},
-        {"resolution_px": [0, 3000]},
-        {"resolution_px": [4000]},
+        ({"aim": {}}, "aim takes target_name or look_at_mm"),
+        ({"aim": {**TABLE, "look_at_mm": [0, 0, 370]}}, "aim takes target_name or look_at_mm"),
+        ({"aim": {"frame_offset_pct": [10, 0]}}, "aim takes target_name or look_at_mm"),
+        ({"aim": {"rotation_deg": [90, 0, 0]}}, "aim takes target_name or look_at_mm"),
+        ({"aim": {**TABLE, "frame_offset_pct": [100, 0]}}, "less than 100"),
+        ({"aim": {**TABLE, "frame_offset_pct": [0, -100]}}, "greater than -100"),
+        ({"aim": {**TABLE, "frame_offset_pct": [0]}}, "frame_offset_pct"),
+        ({"aim": {**TABLE, "offset": [0, 0]}}, "offset"),
+        ({"optics": {}}, "optics takes a profile"),
+        ({"optics": {"lens": "tele"}}, "lens needs its profile"),
+        ({"optics": {"lens": "tele", **OWN}}, "lens needs its profile"),
+        ({"optics": "iphone_15_pro"}, "optics takes a profile"),
+        ({"optics": {"sensor_width_mm": 9.6}}, "focal_length_mm"),
+        ({"optics": {"focal_length_mm": 0}}, "greater than 0"),
+        ({"optics": {**OWN, "sensor_width_mm": -9.6}}, "greater than 0"),
+        ({"optics": {**OWN, "resolution_px": [0, 3000]}}, "greater than 0"),
+        ({"optics": {**OWN, "resolution_px": [4000]}}, "resolution_px"),
+        ({"optics": {**OWN, "f_number": 2}}, "f_number"),
     ],
 )
 def test_create_camera_rejects_bad_arguments_before_calling_blender(
-    args: dict[str, object], tmp_path: Path
+    args: dict[str, object], message: str, tmp_path: Path
 ) -> None:
     with FakeBlender(ok(camera_info())) as fake:
-        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **{**CAMERA, **args})
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "create_camera", **{**CAMERA, **args}
+        )
     assert failed
+    assert message in text
+    assert text.startswith("Error executing tool create_camera: 1 validation error")
     assert fake.requests == []
+
+
+@pytest.mark.parametrize("missing", ["optics", "aim"])
+def test_create_camera_needs_optics_and_an_aim(tmp_path: Path, missing: str) -> None:
+    given = {key: value for key, value in CAMERA.items() if key != missing}
+    failed, text = call_text(server_for(1, tmp_path), "create_camera", **given)
+    assert failed
+    assert f"{missing}\n  Field required" in text
+
+
+def test_a_focal_length_alone_is_a_full_frame_camera(tmp_path: Path) -> None:
+    info = {**camera_info(focal=50), "sensor_width_mm": 36, "resolution_px": [6000, 4000]}
+    with FakeBlender(ok(info)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "create_camera",
+            **{**CAMERA, "optics": {"focal_length_mm": 50}},
+        )
+    assert not failed, data
+    _, asked = called(fake.requests[0])
+    assert (asked["focal_length_mm"], asked["sensor_width_mm"]) == (50, 36)
+    assert asked["resolution_px"] == (6000, 4000)
 
 
 def test_instructions_mention_create_camera(tmp_path: Path) -> None:
@@ -117,8 +149,8 @@ def phone_readback(focal: float = 5.1, sensor: float = 6.79) -> dict[str, object
 PROFILE_CAMERA: dict[str, object] = {
     "name": "phone",
     "location_mm": [0, -4000, 1000],
-    "target_name": "table",
-    "profile": "phone_one",
+    "aim": {"target_name": "table"},
+    "optics": {"profile": "phone_one"},
 }
 
 
@@ -142,8 +174,7 @@ def test_explicit_optics_override_the_profile(tmp_path: Path) -> None:
         failed, _ = call(
             server_for(fake.port, tmp_path),
             "create_camera",
-            **PROFILE_CAMERA,
-            focal_length_mm=7,
+            **{**PROFILE_CAMERA, "optics": {"profile": "phone_one", "focal_length_mm": 7}},
             f_number=2.0,
         )
     assert not failed
@@ -159,7 +190,9 @@ def test_a_named_lens_of_a_profile_is_used(tmp_path: Path) -> None:
     write_phone(tmp_path, {"main": PHONE_LENS, "tele": {**PHONE_LENS, "f_number": 2.8}})
     with FakeBlender(ok(phone_readback())) as fake:
         failed, _ = call(
-            server_for(fake.port, tmp_path), "create_camera", **PROFILE_CAMERA, lens="tele"
+            server_for(fake.port, tmp_path),
+            "create_camera",
+            **{**PROFILE_CAMERA, "optics": {"profile": "phone_one", "lens": "tele"}},
         )
     assert not failed
     assert "'f_number': 2.8" in fake.requests[0]["code"]
@@ -167,18 +200,25 @@ def test_a_named_lens_of_a_profile_is_used(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "args",
-    [{"profile": "ghost"}, {"lens": "ghost"}, {"profile": None}],
+    ("optics", "message"),
+    [
+        ({"profile": "ghost"}, "unknown profile 'ghost'"),
+        ({"profile": "phone_one", "lens": "ghost"}, "has no lens 'ghost'; it has main"),
+        ({"profile": "phone_one", "resolution_px": [1920, 1080]}, 'crop={"aspect_ratio": [1920'),
+    ],
 )
-def test_a_bad_profile_or_missing_optics_is_rejected_before_calling_blender(
-    args: dict[str, object], tmp_path: Path
+@pytest.mark.parametrize("tool", ["create_camera", "edit_camera"])
+def test_a_profile_that_cannot_be_used_is_rejected_before_calling_blender(
+    tool: str, optics: dict[str, object], message: str, tmp_path: Path
 ) -> None:
     write_phone(tmp_path)
+    given = PROFILE_CAMERA if tool == "create_camera" else {"name": "phone"}
     with FakeBlender(ok(phone_readback())) as fake:
-        failed, _ = call(
-            server_for(fake.port, tmp_path), "create_camera", **{**PROFILE_CAMERA, **args}
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), tool, **{**given, "optics": optics}
         )
     assert failed
+    assert message in text
     assert fake.requests == []
 
 
@@ -232,7 +272,10 @@ def test_edit_camera_resolves_a_profile_into_optics(tmp_path: Path) -> None:
     write_phone(tmp_path)
     with FakeBlender(edits(edited(**phone_readback()))) as fake:
         failed, data = call(
-            server_for(fake.port, tmp_path), "edit_camera", name="phone", profile="phone_one"
+            server_for(fake.port, tmp_path),
+            "edit_camera",
+            name="phone",
+            optics={"profile": "phone_one"},
         )
     assert not failed, data
     code = fake.requests[-1]["code"]
@@ -254,42 +297,69 @@ def test_edit_camera_fails_when_blender_reports_another_place(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("field", "asked"),
+    ("argument", "field", "asked"),
     [
-        ("focal_length_mm", 12),
-        ("sensor_width_mm", 4.8),
-        ("resolution_px", [64, 48]),
-        ("frame_offset_pct", [-30, 0]),
+        ("optics", "focal_length_mm", 12),
+        ("optics", "sensor_width_mm", 4.8),
+        ("optics", "resolution_px", [64, 48]),
+        ("aim", "frame_offset_pct", [-30, 0]),
     ],
 )
 def test_edit_camera_fails_when_blender_reports_other_optics_or_framing(
-    tmp_path: Path, field: str, asked: object
+    tmp_path: Path, argument: str, field: str, asked: object
 ) -> None:
     with FakeBlender(edits(edited())) as fake:
         failed, text = call_text(
-            server_for(fake.port, tmp_path), "edit_camera", name="phone", **{field: asked}
+            server_for(fake.port, tmp_path),
+            "edit_camera",
+            name="phone",
+            **{argument: {field: asked}},
         )
     assert failed
     assert f"reports {field}" in text
 
 
 @pytest.mark.parametrize(
-    "arguments",
+    ("arguments", "message"),
     [
-        {},
-        {"rotation_deg": [80, 0, 10], "target_name": "table"},
-        {"target_name": "table", "look_at_mm": [0, 0, 0]},
-        {"lens": "main"},
-        {"profile": "missing"},
+        ({}, "give something to change"),
+        ({"aim": {}}, "aim takes one of"),
+        ({"aim": {"rotation_deg": [80, 0, 10], **TABLE}}, "aim takes one of"),
+        ({"aim": {"rotation_deg": [80, 0, 10], "frame_offset_pct": [9, 9]}}, "aim takes one of"),
+        ({"aim": {**TABLE, "look_at_mm": [0, 0, 0]}}, "aim takes one of"),
+        ({"optics": {}}, "optics takes a profile"),
+        ({"optics": {"focal_length_mm": None}}, "optics takes a profile"),
+        ({"optics": {"lens": "main"}}, "lens needs its profile"),
     ],
 )
 def test_edit_camera_rejects_bad_arguments_before_calling_blender(
-    tmp_path: Path, arguments: dict[str, object]
+    tmp_path: Path, arguments: dict[str, object], message: str
 ) -> None:
     with FakeBlender(ok(edited())) as fake:
-        failed, _ = call(server_for(fake.port, tmp_path), "edit_camera", name="phone", **arguments)
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "edit_camera", name="phone", **arguments
+        )
     assert failed
+    assert message in text
     assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "aim",
+    [
+        {"target_name": "table"},
+        {"target_name": "table", "frame_offset_pct": (20, 10)},
+        {"look_at_mm": (0, 0, 370)},
+        {"look_at_mm": (0, 0, 370), "frame_offset_pct": (20, 10)},
+        {"frame_offset_pct": (20, 10)},
+        {"rotation_deg": (80, 0, 10)},
+    ],
+)
+def test_edit_camera_sends_each_form_of_aim(tmp_path: Path, aim: dict[str, object]) -> None:
+    with FakeBlender(edits(edited())) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "edit_camera", name="phone", aim=aim)
+    assert not failed, data
+    assert called(fake.requests[-1]) == ("pose_camera", {"name": "phone", **aim})
 
 
 def test_instructions_mention_edit_camera(tmp_path: Path) -> None:

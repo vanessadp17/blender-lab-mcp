@@ -103,6 +103,25 @@ Projects are kept apart from renders, each in its own folder with a small manife
 
 Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
 
+## Cameras
+
+Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camera`, `render_shots` or `orbit_shots`, and each of them takes `optics` and `aim` in one of these forms:
+
+| `optics` | Meaning |
+|---|---|
+| `{"profile": "iphone_15_pro", "lens": "tele"}` | a lens of a device profile, `main` when `lens` is left out |
+| `{"profile": "iphone_15_pro", "resolution_px": [1008, 756]}` | the same view as a small preview |
+| `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes |
+
+| `aim` | Meaning |
+|---|---|
+| `{"target_name": "table", "frame_offset_pct": [70, 50]}` | an object, placed in the image as a percent of the half frame, or centred without the offset |
+| `{"look_at_mm": [0, 0, 500]}` | a point, with the same optional offset |
+| `{"frame_offset_pct": [20, 10]}` | the target it already has, at another place in the image |
+| `{"rotation_deg": [90, 0, 45]}` | no target, only angles |
+
+The last two need an existing camera, so `create_camera` and `orbit_shots` do not take them. A camera with another focal length or sensor width than its profile lens is no longer called by that name in the json.
+
 ## Datasets
 
 Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:

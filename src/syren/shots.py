@@ -2,17 +2,17 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, cast
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
 from syren.dataset import check_split, choose_split
-from syren.optics import Camera, Crop, needs_frame, reframe, with_profile
+from syren.optics import Camera, Crop, Optics, given_keys, needs_frame, reframe, with_profile
 from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
-from syren.tools import Mm, Pct, Px, check_close
+from syren.tools import Mm, Pct, check_close
 
 CAMERA = "syren.blender_side.camera"
 PROJECT = "syren.blender_side.project"
@@ -30,38 +30,75 @@ CHECKED = {
 }
 
 
+class TargetAim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    target_name: Name
+    frame_offset_pct: tuple[Pct, Pct] | None = None
+
+
+class PointAim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    look_at_mm: Point
+    frame_offset_pct: tuple[Pct, Pct] | None = None
+
+
+class OffsetAim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    frame_offset_pct: tuple[Pct, Pct]
+
+
+class RotationAim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rotation_deg: Point
+
+
+def _aim_form(value: object) -> str | None:
+    keys = given_keys(value)
+    forms = keys & {"target_name", "look_at_mm", "rotation_deg"}
+    if "frame_offset_pct" in keys and (not forms or "rotation_deg" in forms):
+        forms.add("frame_offset_pct")
+    return forms.pop() if len(forms) == 1 else None
+
+
+_Target = Annotated[TargetAim, Tag("target_name")] | Annotated[PointAim, Tag("look_at_mm")]
+NewAim = Annotated[
+    _Target,
+    Discriminator(
+        _aim_form,
+        custom_error_type="aim_form",
+        custom_error_message="aim takes target_name or look_at_mm, not both, with an optional "
+        "frame_offset_pct",
+    ),
+]
+Aim = Annotated[
+    _Target
+    | Annotated[OffsetAim, Tag("frame_offset_pct")]
+    | Annotated[RotationAim, Tag("rotation_deg")],
+    Discriminator(
+        _aim_form,
+        custom_error_type="aim_form",
+        custom_error_message="aim takes one of target_name or look_at_mm, each with an optional "
+        "frame_offset_pct, or frame_offset_pct alone, or rotation_deg alone",
+    ),
+]
+
+
 class Shot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     camera_name: Name
     location_mm: Point | None = None
-    target_name: Name | None = None
-    look_at_mm: Point | None = None
-    frame_offset_pct: tuple[Pct, Pct] | None = None
-    rotation_deg: Point | None = None
-    profile: Name | None = None
-    lens: Name | None = None
-    focal_length_mm: Mm | None = None
-    sensor_width_mm: Mm | None = None
-    resolution_px: tuple[Px, Px] | None = None
+    aim: Aim | None = None
+    optics: Optics | None = None
     crop: Crop | None = None
     f_number: Mm | None = None
     focus_mm: Mm | None = None
     parent_name: str | None = None
     split: Name | None = None
-
-    @model_validator(mode="after")
-    def _one_aim_and_a_profile_for_a_lens(self) -> Self:
-        if self.target_name is not None and self.look_at_mm is not None:
-            raise ValueError("aim at one of target_name and look_at_mm, not both")
-        aimed = (self.target_name, self.look_at_mm, self.frame_offset_pct) != (None, None, None)
-        if self.rotation_deg is not None and aimed:
-            raise ValueError(
-                "aim with rotation_deg or with a target and frame_offset_pct, not both"
-            )
-        if self.lens is not None and self.profile is None:
-            raise ValueError("a lens needs its profile")
-        return self
 
 
 @dataclass(frozen=True)
@@ -77,7 +114,7 @@ class Circle:
 def orbit(
     camera_name: str,
     circle: Circle,
-    aim: Mapping[str, Any],
+    aim: TargetAim | PointAim,
     shared: Mapping[str, Any] | None = None,
 ) -> list[Shot]:
     _check_circle(circle)
@@ -92,7 +129,7 @@ def orbit(
             round(centre[1] - distance * math.cos(angle), 3),
             round(circle.height_mm, 3),
         )
-        fields: dict[str, Any] = {**(shared or {}), **aim, "location_mm": location}
+        fields: dict[str, Any] = {**(shared or {}), "aim": aim, "location_mm": location}
         shots.append(Shot.model_validate({"camera_name": camera_name, **fields}))
     return shots
 
@@ -178,10 +215,15 @@ def _restore(
 
 
 def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
-    fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split", "crop"})
+    nested = {"aim", "optics", "crop"}
+    fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split", *nested})
+    if shot.optics is not None:
+        fields = with_profile(profiles_dir, shot.optics) | fields
+    if shot.aim is not None:
+        fields |= shot.aim.model_dump(exclude_none=True)
     if shot.crop is not None:
         fields["crop"] = shot.crop
-    return {"name": shot.camera_name, **with_profile(profiles_dir, fields)}
+    return {"name": shot.camera_name, **fields}
 
 
 def _framed(
@@ -227,7 +269,8 @@ def _check_splits(dataset: OpenDataset | None, splits: list[str | None]) -> None
 
 def read_cameras(client: BlenderClient, shots: Sequence[Shot]) -> dict[str, Camera]:
     cameras = list(dict.fromkeys(shot.camera_name for shot in shots))
-    targets = list(dict.fromkeys(shot.target_name for shot in shots if shot.target_name))
+    aims = (shot.aim for shot in shots)
+    targets = list(dict.fromkeys(aim.target_name for aim in aims if isinstance(aim, TargetAim)))
     mounts = ((shot.camera_name, shot.parent_name) for shot in shots if shot.parent_name)
     parents = [list(pair) for pair in dict.fromkeys(mounts)]
     code = build_call(CAMERA, "check_cameras", cameras=cameras, targets=targets, parents=parents)

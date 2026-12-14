@@ -24,10 +24,8 @@ CHANGING: list[tuple[str, dict[str, Any]]] = [
         "create_camera",
         {
             **TABLE,
-            "look_at_mm": [0, 0, 1],
-            "focal_length_mm": 5,
-            "sensor_width_mm": 7,
-            "resolution_px": [4, 3],
+            "optics": {"focal_length_mm": 5},
+            "aim": {"look_at_mm": [0, 0, 1]},
         },
     ),
 ]

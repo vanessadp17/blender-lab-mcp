@@ -6,7 +6,7 @@ import pytest
 from syren.bridge.client import BlenderClient
 from syren.config import Settings
 from syren.mcp_server import create_server
-from tests.mcp_helpers import call
+from tests.mcp_helpers import call, write_phone
 
 
 def test_three_shots_of_one_camera_each_write_their_own_image_and_json(
@@ -18,11 +18,9 @@ def test_three_shots_of_one_camera_each_write_their_own_image_and_json(
         server,
         "create_camera",
         name="shot_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
     )
     name = camera["name"]
     failed, data = call(
@@ -31,8 +29,8 @@ def test_three_shots_of_one_camera_each_write_their_own_image_and_json(
         samples=1,
         shots=[
             {"camera_name": name, "location_mm": [2000, -3000, 1500]},
-            {"camera_name": name, "focal_length_mm": 15, "resolution_px": [32, 32]},
-            {"camera_name": name, "rotation_deg": [80, 0, 10]},
+            {"camera_name": name, "optics": {"focal_length_mm": 15, "resolution_px": [32, 32]}},
+            {"camera_name": name, "aim": {"rotation_deg": [80, 0, 10]}},
         ],
     )
     assert not failed, data
@@ -61,17 +59,15 @@ def test_an_orbit_around_an_object_renders_from_every_side(blender_client: Blend
         server,
         "create_camera",
         name="orbit_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[32, 24],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [32, 24]},
         location_mm=[0, -3000, 1200],
-        target_name=crate["name"],
+        aim={"target_name": crate["name"]},
     )
     failed, made = call(
         server,
         "orbit_shots",
         camera_name=camera["name"],
-        target_name=crate["name"],
+        aim={"target_name": crate["name"]},
         distance_mm=2500,
         height_mm=1200,
         count=4,
@@ -95,11 +91,9 @@ def test_a_shot_list_poses_a_parented_camera_at_its_world_place_and_puts_it_back
         server,
         "create_camera",
         name="rig_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
     )
     parent = (
         "import bpy, math\n"
@@ -139,19 +133,17 @@ def test_an_edited_camera_keeps_the_change_and_reports_its_framing(
         server,
         "create_camera",
         name="edit_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
     )
     failed, edit = call(
         server,
         "edit_camera",
         name=camera["name"],
         location_mm=[2000, -3000, 1500],
-        focal_length_mm=12,
-        frame_offset_pct=[20, 10],
+        optics={"focal_length_mm": 12},
+        aim={"frame_offset_pct": [20, 10]},
     )
     assert not failed, edit
     assert edit["location_mm"] == pytest.approx([2000, -3000, 1500])
@@ -163,9 +155,35 @@ def test_an_edited_camera_keeps_the_change_and_reports_its_framing(
     assert kept["focal_length_mm"] == pytest.approx(12)
     assert kept["target"]["name"] == table["name"]
 
-    failed, cropped = call(server, "edit_camera", name=camera["name"], focal_length_mm=50)
+    failed, cropped = call(
+        server, "edit_camera", name=camera["name"], optics={"focal_length_mm": 50}
+    )
     assert not failed, cropped
     assert cropped["target_fully_in_frame"] is False
+
+
+def test_a_camera_keeps_its_lens_name_until_it_has_other_optics(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    write_phone(tmp_path)
+    server = create_server(Settings(), blender_client)
+    phone = {"profile": "phone_one"}
+    _, camera = call(
+        server, "create_camera", name="named_phone", optics=phone, aim={"look_at_mm": [0, 900, 0]}
+    )
+    names: list[str | None] = []
+    for optics in (
+        {"resolution_px": [1008, 756]},
+        {"focal_length_mm": 5.1, "sensor_width_mm": 6.79},
+        {"focal_length_mm": 7},
+        phone,
+    ):
+        failed, edited = call(server, "edit_camera", name=camera["name"], optics=optics)
+        assert not failed, edited
+        _, cameras = call(server, "list_cameras")
+        kept = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
+        names.append(kept["profile"])
+    assert names == ["phone_one", "phone_one", None, "phone_one"]
 
 
 def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_back(
@@ -178,11 +196,9 @@ def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_bac
         server,
         "create_camera",
         name="mount_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
         parent_name=rig["name"],
     )
     assert not failed, camera
@@ -222,19 +238,16 @@ def test_a_crop_is_kept_by_edits_and_put_back_after_a_shot_list(
         server,
         "create_camera",
         name="crop_phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        look_at_mm=[0, 0, 500],
-        frame_offset_pct=[70, 50],
+        aim={"look_at_mm": [0, 0, 500], "frame_offset_pct": [70, 50]},
         crop={"aspect_ratio": [16, 9]},
     )
     name = camera["name"]
     assert camera["resolution_px"] == [64, 36]
     assert camera["frame_offset_pct"] == pytest.approx([70, 50], abs=0.01)
 
-    failed, edited = call(server, "edit_camera", name=name, resolution_px=[128, 96])
+    failed, edited = call(server, "edit_camera", name=name, optics={"resolution_px": [128, 96]})
     assert not failed, edited
     assert edited["resolution_px"] == [128, 72]
 
