@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from syren import __version__
-from tests.mcp_helpers import call, server_for
+from tests.mcp_helpers import call, call_text, server_for
 from tests.unit.fake_blender import FakeBlender, error, ok
 
 
@@ -101,3 +101,40 @@ def test_tools_are_described(tool: str, tmp_path: Path) -> None:
         return next(t.description or "" for t in tools if t.name == tool)
 
     assert asyncio.run(run())
+
+
+OPTICS = {"focal_length_mm": 50}
+AIM = {"look_at_mm": [0, 0, 0]}
+ORBIT = {"camera_name": "cam", "distance_mm": 1, "height_mm": 1, "count": 1, "aim": AIM}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "unknown"),
+    [
+        ("create_camera", {"name": "cam", "optics": OPTICS, "aim": AIM, "lens": "tele"}, "lens"),
+        ("edit_camera", {"name": "cam", "location_mm": [0, 0, 0], **OPTICS}, "focal_length_mm"),
+        ("edit_camera", {"name": "cam", "optics": OPTICS, "target_name": "box"}, "target_name"),
+        ("orbit_shots", {**ORBIT, "profile": "pixel", "lens": "tele"}, "lens, profile"),
+        ("orbit_shots", {**ORBIT, "frame_offset_pct": [10, 0]}, "frame_offset_pct"),
+        ("move_object", {"name": "box", "location_mm": [0, 0, 0], "locaton": 1}, "locaton"),
+    ],
+)
+def test_an_argument_that_a_tool_does_not_have_is_refused(
+    tmp_path: Path, tool: str, arguments: dict[str, object], unknown: str
+) -> None:
+    with FakeBlender(ok({})) as fake:
+        failed, text = call_text(server_for(fake.port, tmp_path), tool, **arguments)
+    assert failed
+    assert text.startswith(f"{tool} does not take {unknown}; it takes ")
+    assert fake.requests == []
+
+
+def test_the_refusal_names_the_arguments_that_replace_the_old_ones(tmp_path: Path) -> None:
+    _, text = call_text(server_for(1, tmp_path), "edit_camera", name="cam", focal_length_mm=50)
+    assert "it takes name, location_mm, aim, optics, crop" in text
+
+
+def test_an_unknown_tool_is_still_named_in_the_error(tmp_path: Path) -> None:
+    failed, text = call_text(server_for(1, tmp_path), "nope", name="cam")
+    assert failed
+    assert "nope" in text
