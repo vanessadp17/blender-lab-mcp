@@ -36,7 +36,7 @@ SAMPLE_CAMERA: dict[str, Any] = {
     "sensor_width_mm": 9.6,
     "sensor_height_mm": 3.2,
     "resolution_px": [3, 1],
-    "frame": {"sensor_width_mm": 9.6, "resolution_px": [3, 1], "crop": None},
+    "frame": {"sensor_width_mm": 9.6, "resolution_px": [3, 1], "portrait": False, "crop": None},
     "intrinsics_px": {"fx": 2.15625, "fy": 2.15625, "cx": 1.5, "cy": 0.5},
 }
 SAMPLE_TARGET = {"name": "table 1", "point_mm": [0, 0, 1000], "frame_offset_pct": [0, 0]}

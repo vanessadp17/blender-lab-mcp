@@ -434,7 +434,8 @@ def _frame(obj: Any, size: tuple[int, int]) -> dict[str, Any]:
     # a sensor changed by hand no longer is a crop of the stored frame
     if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
         return stored
-    return {"sensor_width_mm": width, "resolution_px": list(size), "crop": None}
+    full = {"sensor_width_mm": width, "resolution_px": list(size)}
+    return {**full, "portrait": False, "crop": None}
 
 
 def _target(camera: Any) -> dict[str, Any] | None:

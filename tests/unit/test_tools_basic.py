@@ -131,7 +131,7 @@ def test_an_argument_that_a_tool_does_not_have_is_refused(
 
 def test_the_refusal_names_the_arguments_that_replace_the_old_ones(tmp_path: Path) -> None:
     _, text = call_text(server_for(1, tmp_path), "edit_camera", name="cam", focal_length_mm=50)
-    assert "it takes name, location_mm, aim, optics, crop" in text
+    assert "it takes name, location_mm, aim, optics, portrait" in text
 
 
 @pytest.mark.parametrize(

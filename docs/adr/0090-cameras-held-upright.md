@@ -13,7 +13,7 @@ Profiles describe the landscape frame of each lens (0027), but phone photos are 
 
 `portrait` turns the frame upright. It swaps the two sides of the sensor and of the resolution, after the lens, mode and zoom are known and before the crop and the aim. `false` turns it back, and leaving it out keeps what the camera has. It is kept on the camera with the full frame, and the json of a render records it.
 
-The camera does not roll. Its sensor has another shape, so the level aim of 0025 and the frame offset work as before. A crop by size counts in the upright frame.
+The camera does not roll. Its sensor has another shape, so the level aim of 0025 and the frame offset work as before. A crop by size counts in the upright frame. `resolution_px` stays the size of the wide image. A frame that is already taller than wide stays as it is, because swapping its sides would lay it flat.
 
 A roll of 90 degrees was rejected because the image would be saved on its side. Upright copies of the profiles were rejected because they would repeat every lens.
 

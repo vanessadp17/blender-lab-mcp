@@ -98,6 +98,7 @@ class Frame(BaseModel):
 
     sensor_width_mm: float
     resolution_px: tuple[int, int]
+    portrait: bool = False
     crop: AspectCrop | SizeCrop | None = None
 
 
@@ -131,7 +132,7 @@ def with_profile(
 
 
 def needs_frame(given: Mapping[str, Any]) -> bool:
-    return not given.keys().isdisjoint(OPTICS | {"crop"})
+    return not given.keys().isdisjoint(OPTICS | {"portrait", "crop"})
 
 
 def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], Camera]:
@@ -146,12 +147,13 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     frame = Frame(
         sensor_width_mm=fields.get("sensor_width_mm", camera.frame.sensor_width_mm),
         resolution_px=fields.get("resolution_px", camera.frame.resolution_px),
+        portrait=fields.pop("portrait", camera.frame.portrait),
         crop=None if crop == "none" else crop,
     )
     focal = fields.get("focal_length_mm", camera.focal_length_mm)
     camera = Camera(focal_length_mm=focal, frame=frame, **names)
-    fields["sensor_width_mm"], fields["resolution_px"] = cropped(frame, camera.names)
-    if frame.crop is not None:
+    fields["sensor_width_mm"], fields["resolution_px"] = cropped(_upright(frame), camera.names)
+    if frame.portrait or frame.crop is not None:
         fields["frame"] = frame.model_dump(mode="json")
     return fields | names, camera
 
@@ -169,18 +171,38 @@ def _is_still(real: Mapping[str, Any], names: Mapping[str, str], given: Mapping[
             return False
     full = real["resolution_px"]
     size = given.get("resolution_px", full)
-    (width, height), (full_width, full_height) = sorted((size, full))
+    if not _same_shape(size, full):
+        fix = (
+            f"for an upright image give resolution_px [{size[1]}, {size[0]}] with portrait=true"
+            if _same_shape(size[::-1], full)
+            else f"keep that shape and cut the image with "
+            f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}'
+        )
+        raise ValueError(
+            f"resolution_px {size[0]} x {size[1]} is not the shape of {_image(names)}, "
+            f"{full[0]} x {full[1]}; {fix}"
+        )
+    return True
+
+
+def _same_shape(one: tuple[int, int], other: tuple[int, int]) -> bool:
+    (width, height), (full_width, full_height) = sorted((one, other))
     off = min(
         abs(height - width * full_height / full_width),
         abs(width - height * full_width / full_height),
     )
-    if off > 1:
-        raise ValueError(
-            f"resolution_px {size[0]} x {size[1]} is not the shape of {_image(names)}, "
-            f"{full[0]} x {full[1]}; keep that shape and cut the image with "
-            f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}'
-        )
-    return True
+    return off <= 1
+
+
+def _upright(frame: Frame) -> Frame:
+    width, height = frame.resolution_px
+    if not frame.portrait or height >= width:
+        return frame
+    turned = {
+        "sensor_width_mm": frame.sensor_width_mm * height / width,
+        "resolution_px": (height, width),
+    }
+    return frame.model_copy(update=turned)
 
 
 def cropped(frame: Frame, names: Mapping[str, str] | None = None) -> tuple[float, tuple[int, int]]:

@@ -230,6 +230,33 @@ def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_bac
     assert edit["location_mm"] == pytest.approx([1000, -4000, 1000], abs=1e-2)
 
 
+def test_a_phone_held_upright_keeps_its_target_and_is_recorded(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    server = create_server(Settings(out_dir=tmp_path), blender_client)
+    failed, wide = call(
+        server,
+        "create_camera",
+        name="upright_phone",
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
+        location_mm=[0, -2000, 600],
+        aim={"look_at_mm": [0, 0, 300], "frame_offset_pct": [30, 40]},
+    )
+    assert not failed, wide
+    failed, tall = call(server, "edit_camera", name=wide["name"], portrait=True)
+    assert not failed, tall
+    assert tall["fov_deg"] == pytest.approx(wide["fov_deg"][::-1])
+    assert tall["frame_offset_pct"] == pytest.approx([30, 40], abs=0.01)
+    shot = {"camera_name": wide["name"], "crop": {"aspect_ratio": [9, 16]}}
+    failed, rendered = call(server, "render_shots", shots=[shot], samples=1)
+    assert not failed, rendered
+    image = Path(rendered["shots"][0]["render"]["metadata_path"])
+    meta = json.loads(image.read_text())["camera"]
+    assert meta["resolution_px"] == [36, 64]
+    assert meta["frame"]["portrait"] is True
+    assert meta["frame"]["resolution_px"] == [64, 48]
+
+
 def test_a_crop_is_kept_by_edits_and_put_back_after_a_shot_list(
     blender_client: BlenderClient,
 ) -> None:

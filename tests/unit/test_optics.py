@@ -106,10 +106,74 @@ def test_a_crop_alone_keeps_the_profile_and_lens() -> None:
         "frame": {
             "sensor_width_mm": 8,
             "resolution_px": [4032, 3024],
+            "portrait": False,
             "crop": {"aspect_ratio": [16, 9]},
         },
     }
     assert (after.profile, after.lens) == ("pixel", "main")
+
+
+def upright(crop: Any = None, size: tuple[int, int] = (4032, 3024)) -> Camera:
+    return reframe({"portrait": True}, camera(crop, size))[1]
+
+
+def test_portrait_swaps_the_sides_and_keeps_the_lens_and_the_full_frame() -> None:
+    fields, after = reframe({"portrait": True}, camera())
+    assert fields == {
+        "sensor_width_mm": 6,
+        "resolution_px": (3024, 4032),
+        "profile": "pixel",
+        "lens": "main",
+        "frame": {
+            "sensor_width_mm": 8,
+            "resolution_px": [4032, 3024],
+            "portrait": True,
+            "crop": None,
+        },
+    }
+    assert after.frame.portrait
+
+
+def test_turning_back_gives_the_first_camera() -> None:
+    fields, after = reframe({"portrait": False}, upright())
+    assert (fields["sensor_width_mm"], fields["resolution_px"]) == (8, (4032, 3024))
+    assert "frame" not in fields
+    assert after == camera()
+
+
+def test_turning_an_upright_camera_upright_changes_nothing() -> None:
+    fields, after = reframe({"portrait": True}, upright())
+    assert fields["resolution_px"] == (3024, 4032)
+    assert after == upright()
+
+
+@pytest.mark.parametrize("size", [(300, 400), (300, 300)])
+def test_a_frame_that_is_not_wide_is_already_upright(size: tuple[int, int]) -> None:
+    fields, _ = reframe({"portrait": True}, camera(size=size))
+    assert (fields["sensor_width_mm"], fields["resolution_px"]) == (8, size)
+
+
+def test_a_crop_comes_after_the_turn() -> None:
+    fields, _ = reframe({"crop": crop_of({"aspect_ratio": [9, 16]})}, upright())
+    assert fields["resolution_px"] == (2268, 4032)
+    assert fields["sensor_width_mm"] == pytest.approx(8 * 2268 / 4032)
+    fields, _ = reframe({"crop": crop_of({"size_px": [3000, 4000]})}, upright())
+    assert fields["resolution_px"] == (3000, 4000)
+
+
+def test_a_size_that_no_longer_fits_the_turned_frame_is_an_error() -> None:
+    with pytest.raises(ValueError, match="4000 x 2000 is larger than the 'main' image, 3024 x 403"):
+        reframe({"portrait": True}, camera({"size_px": (4000, 2000)}))
+
+
+def test_another_lens_or_preview_stays_upright() -> None:
+    lens = {"profile": "pixel", "lens": "tele", "sensor_width_mm": 4, "resolution_px": (400, 300)}
+    fields, after = reframe(lens, upright())
+    assert (fields["sensor_width_mm"], fields["resolution_px"]) == (3, (300, 400))
+    assert after.frame.portrait
+    fields, after = reframe({"resolution_px": (400, 300)}, upright())
+    assert fields["resolution_px"] == (300, 400)
+    assert after.lens == "main"
 
 
 def test_a_second_crop_starts_from_the_full_frame() -> None:
@@ -175,7 +239,15 @@ def test_a_rough_preview_can_go_back_to_the_full_resolution() -> None:
     assert fields["profile"] == "pixel"
 
 
-@pytest.mark.parametrize("size", [(1920, 1080), (3024, 4032)])
+@pytest.mark.parametrize("held", [camera, upright])
+def test_an_upright_size_through_a_profile_lens_points_to_portrait(held: Any) -> None:
+    with pytest.raises(ValueError, match="756 x 1008 is not the shape") as info:
+        reframe({"resolution_px": (756, 1008)}, held())
+    assert "give resolution_px [1008, 756] with portrait=true" in str(info.value)
+    assert "crop=" not in str(info.value)
+
+
+@pytest.mark.parametrize("size", [(1920, 1080), (1080, 1920)])
 def test_another_shape_through_a_profile_lens_points_to_crop(size: tuple[int, int]) -> None:
     with pytest.raises(ValueError, match="not the shape of the 'main' image, 4032 x 3024") as info:
         reframe({"resolution_px": size}, camera())
@@ -268,7 +340,12 @@ def test_a_profile_lens_in_another_shape_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("given", "needed"),
-    [({"crop": "none"}, True), ({"focal_length_mm": 5}, True), ({"f_number": 2}, False)],
+    [
+        ({"crop": "none"}, True),
+        ({"portrait": False}, True),
+        ({"focal_length_mm": 5}, True),
+        ({"f_number": 2}, False),
+    ],
 )
 def test_only_optics_and_the_crop_need_the_camera_as_it_is(
     given: dict[str, Any], needed: bool

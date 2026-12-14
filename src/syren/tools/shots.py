@@ -50,22 +50,22 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         """Render a list of shots, each through an existing camera that it may move first.
 
         A shot gives camera_name and only what changes; anything left out keeps the camera's value,
-        as in edit_camera. location_mm moves it. aim gives it a target, such as
-        {"target_name": "table"}, or {"frame_offset_pct": [20, 10]} alone moves the target it has
-        in the image, and a camera that keeps its target is aimed at it again after a move.
-        {"rotation_deg": [90, 0, 45]} instead sets its XYZ Euler angles in degrees, where x is 90
-        for a level view and z is the heading, and drops its target. optics is a profile lens such
-        as {"profile": "iphone_15_pro", "lens": "tele"}, which replaces all its optics, or own
-        values such as {"focal_length_mm": 50}, which change only what they name. crop cuts the
-        frame as in create_camera, always from the full frame, and "none" brings that back. A
-        camera keeps its crop when its optics change. f_number and focus_mm set the depth of field,
-        focused on the target unless focus_mm is given. parent_name mounts it on that object, or
-        takes it off its parent when empty, and the camera keeps its place in the world. split puts
-        that image in a split of the dataset, overriding split. Shots that give no split share
-        split, or without it one split chosen once for the whole list, because views that look
-        alike must not be both trained and checked on. A dataset made from one list therefore has
-        an empty val, which YOLO needs images in: render another arrangement or scene into it with
-        split="val".
+        as in edit_camera. location_mm moves it. aim gives it a target, such as {"target_name":
+        "table"}, or {"frame_offset_pct": [20, 10]} alone moves the target it has in the image, and
+        a camera that keeps its target is aimed at it again after a move. {"rotation_deg": [90, 0,
+        45]} instead sets its XYZ Euler angles in degrees, where x is 90 for a level view and z is
+        the heading, and drops its target. optics is a profile lens such as {"profile":
+        "iphone_15_pro", "lens": "tele"}, which replaces all its optics, or own values such as
+        {"focal_length_mm": 50}, which change only what they name. portrait turns it upright as in
+        create_camera, and false turns it back. crop cuts the frame as in create_camera, always from
+        the full frame, and "none" brings that back. A camera stays upright and keeps its crop when
+        its optics change. f_number and focus_mm set the depth of field, focused on the target
+        unless focus_mm is given. parent_name mounts it on that object, or takes it off its parent
+        when empty, and the camera keeps its place in the world. split puts that image in a split of
+        the dataset, overriding split. Shots that give no split share split, or without it one split
+        chosen once for the whole list, because views that look alike must not be both trained and
+        checked on. A dataset made from one list therefore has an empty val, which YOLO needs images
+        in: render another arrangement or scene into it with split="val".
 
         Everything is checked before the first render, and a list with any fault renders nothing.
         The cameras are put back as they were after the last shot, also when one fails. A failed
@@ -103,6 +103,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         start_deg: Finite = 0,
         span_deg: Finite = 360,
         optics: Optics | None = None,
+        portrait: bool | None = None,
         crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
@@ -117,9 +118,9 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         looking along +Y, and angles grow counterclockwise seen from above. A full circle of 360
         does not repeat its first view; a smaller span is an arc with both ends included.
 
-        aim, optics, crop, f_number, focus_mm and split are copied into every shot. Check or change
-        the list as you like, join it with others, such as an orbit at another height or with
-        another lens, then pass it to render_shots.
+        aim, optics, portrait, crop, f_number, focus_mm and split are copied into every shot. Check
+        or change the list as you like, join it with others, such as an orbit at another height or
+        with another lens, then pass it to render_shots.
         """
         centre: Sequence[float]
         if isinstance(aim, PointAim):
@@ -129,6 +130,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             centre = client.execute(code).result["centre_mm"]
         shared = {
             "optics": optics,
+            "portrait": portrait,
             "crop": crop,
             "f_number": f_number,
             "focus_mm": focus_mm,

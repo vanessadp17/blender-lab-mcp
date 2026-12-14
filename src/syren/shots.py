@@ -95,6 +95,7 @@ class Shot(BaseModel):
     location_mm: Point | None = None
     aim: Aim | None = None
     optics: Optics | None = None
+    portrait: bool | None = None
     crop: Crop | None = None
     f_number: Mm | None = None
     focus_mm: Mm | None = None
