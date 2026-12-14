@@ -393,7 +393,7 @@ def dataset_export(
         if script is None:
             save, rules = layout_library.new_layout(settings, layout)
         elif layout is None:
-            save, rules = dataset.load_layout(script), None
+            save, rules = dataset.load_layout_script(script), None
         else:
             raise ValueError("give a layout or a script, not both")
         target, count, skipped = dataset.export(
@@ -425,7 +425,7 @@ def dataset_test(
     """Try a layout on three made-up images, without Blender and without keeping files."""
     with _explained():
         if layout.endswith(".py"):
-            _show_script_trial(dataset.try_layout(dataset.load_layout(Path(layout))))
+            _show_script_trial(dataset.try_layout(dataset.load_layout_script(Path(layout))))
         else:
             from_file = layout.endswith(".json")
             _show_preview(

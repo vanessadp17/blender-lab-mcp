@@ -139,7 +139,7 @@ def default_layout(render: Render, out: Path) -> None:
         file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def load_layout(script: Path | None) -> Layout:
+def load_layout_script(script: Path | None) -> Layout:
     if script is None:
         return default_layout
     try:

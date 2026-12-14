@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from syren.config import Settings
-from syren.dataset import Layout, Rules, load_layout, load_state, renders_for, try_layout
+from syren.dataset import Layout, Rules, load_layout_script, load_state, renders_for, try_layout
 from syren.layout_writer import compile_layout
 from syren.layouts import BUILTIN_DIR, custom_dir, load, resolve
 from syren.profiles import PLAIN_NAME, find_files
@@ -17,7 +17,7 @@ def new_layout(settings: Settings, name: str | None = None) -> tuple[Layout, Rul
         )
     name = name or settings.layout
     if name is None:
-        return load_layout(settings.layout_script), Rules()
+        return load_layout_script(settings.layout_script), Rules()
     return compile_layout(name, load(name))
 
 
@@ -34,7 +34,7 @@ def layout_for(target: Path, name: str | None, settings: Settings) -> tuple[Layo
         )
         raise ValueError(f"the dataset {target.name} {used}, so it cannot use {name}")
     if stored is None:
-        return load_layout(settings.layout_script), Rules()
+        return load_layout_script(settings.layout_script), Rules()
     return compile_layout(stored.name, stored.layout)
 
 
