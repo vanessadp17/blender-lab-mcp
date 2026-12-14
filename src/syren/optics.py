@@ -214,7 +214,7 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     return fields | names, camera
 
 
-def _image(names: Mapping[str, Any]) -> str:
+def _describe_image(names: Mapping[str, Any]) -> str:
     if "lens" not in names:
         return "the image"
     mode = f" {names['mode']}" if "mode" in names else ""
@@ -235,7 +235,7 @@ def _is_still(real: Mapping[str, Any], names: Mapping[str, Any], given: Mapping[
             f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}'
         )
         raise ValueError(
-            f"resolution_px {size[0]} x {size[1]} is not the shape of {_image(names)}, "
+            f"resolution_px {size[0]} x {size[1]} is not the shape of {_describe_image(names)}, "
             f"{full[0]} x {full[1]}; {fix}"
         )
     return True
@@ -270,7 +270,7 @@ def cropped(frame: Frame, names: Mapping[str, Any] | None = None) -> tuple[float
         if size[0] > width or size[1] > height:
             raise ValueError(
                 f"the crop {size[0]} x {size[1]} is larger than "
-                f"{_image(names or {})}, {width} x {height}; "
+                f"{_describe_image(names or {})}, {width} x {height}; "
                 'give a smaller size_px, use aspect_ratio, or remove it with crop="none"'
             )
     else:
