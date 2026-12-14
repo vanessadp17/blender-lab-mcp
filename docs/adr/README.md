@@ -100,4 +100,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0094](0094-phone-zoom-by-steps.md) | Phone zoom by steps | Accepted | No | none |
 | [0095](0095-video-modes-measured-from-a-photo.md) | Video modes measured from a photo | Accepted | No | none |
 | [0096](0096-unknown-arguments-are-refused.md) | Unknown arguments are refused | Accepted | Yes | [30263f6](https://github.com/vanessadp17/syren/commit/30263f6f0c099d074739a147b2dcf74bbe44954b), [7279507](https://github.com/vanessadp17/syren/commit/7279507a5482d7e3a0dda0240ca15337183d8457) |
-| [0097](0097-each-fact-in-a-profile-once.md) | Each fact in a profile once | Accepted | No | none |
+| [0097](0097-each-fact-in-a-profile-once.md) | Each fact in a profile once | Accepted | Partial | [6aa66b5](https://github.com/vanessadp17/syren/commit/6aa66b506b44aced78aa00a4c730cf403ebbc924) |
