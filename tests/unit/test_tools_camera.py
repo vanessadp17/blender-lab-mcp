@@ -238,6 +238,26 @@ def test_edit_camera_fails_when_blender_reports_another_place(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
+    ("field", "asked"),
+    [
+        ("focal_length_mm", 12),
+        ("sensor_width_mm", 4.8),
+        ("resolution_px", [64, 48]),
+        ("frame_offset_pct", [-30, 0]),
+    ],
+)
+def test_edit_camera_fails_when_blender_reports_other_optics_or_framing(
+    tmp_path: Path, field: str, asked: object
+) -> None:
+    with FakeBlender(ok(edited())) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path), "edit_camera", name="phone", **{field: asked}
+        )
+    assert failed
+    assert f"reports {field}" in text
+
+
+@pytest.mark.parametrize(
     "arguments",
     [
         {},
