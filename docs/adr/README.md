@@ -91,3 +91,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0085](0085-camera-poses-in-world-space.md) | Camera poses in world space | Accepted | Yes | [f9e33e7](https://github.com/vanessadp17/syren/commit/f9e33e7d53d2a7b65d47a0813f0fc49ce859a867) |
 | [0086](0086-edit-camera-tool.md) | A tool that edits a camera and keeps the change | Accepted | Yes | [2c11a5a](https://github.com/vanessadp17/syren/commit/2c11a5ace4e7a0c695cb1ec94316414e14e0c8ff) |
 | [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | Yes | [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc) |
+| [0088](0088-a-crop-before-the-aim.md) | A crop before the aim | Accepted | No | none |
