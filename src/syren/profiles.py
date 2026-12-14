@@ -26,7 +26,7 @@ FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
 _DIGITAL_ZOOM_TAG = 41988
-PHOTO_SHAPES = (4 / 3, 3 / 2)
+_PHOTO_SHAPES = (4 / 3, 3 / 2)
 # iPhones write 1.0003 to 1.002 on photos without zoom
 _MAX_UNZOOMED_RATIO = 1.01
 # 35mm equivalents are rounded, so a little less is still the full width
@@ -438,7 +438,7 @@ def refuse_zoomed(profiles_dir: Path, slug: str, lens: Lens) -> None:
 
 def shape_warning(size_px: tuple[int, int]) -> str | None:
     width, height = size_px
-    if any(math.isclose(width / height, shape, rel_tol=0.01) for shape in PHOTO_SHAPES):
+    if any(math.isclose(width / height, shape, rel_tol=0.01) for shape in _PHOTO_SHAPES):
         return None
     return (
         f"{width} x {height} is not 4:3 or 3:2, so it is probably cropped; "
