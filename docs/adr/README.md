@@ -83,3 +83,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0077](0077-layout-tools-for-the-ai.md) | Layout tools for the AI | Accepted | Yes | [157c932](https://github.com/vanessadp17/syren/commit/157c9329d5c3ec77dd33d72610592f45c4653ba7) |
 | [0078](0078-blender-tiers-by-changed-files.md) | Blender tiers by changed files | Accepted | Yes | [2dcbacb](https://github.com/vanessadp17/syren/commit/2dcbacb97c6e5d252837cad9a5db01acf3812f7b) |
 | [0079](0079-the-checkout-server-through-python.md) | The checkout server through python | Accepted | No | none |
+| [0080](0080-shot-lists.md) | Shot lists | Accepted | No | none |
