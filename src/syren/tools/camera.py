@@ -78,6 +78,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         resolution_px: tuple[Px, Px] | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
+        parent_name: Name | None = None,
     ) -> dict[str, Any]:
         """Create a camera at location_mm with real optics and aim it at a target, level.
 
@@ -90,7 +91,8 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         Optics come from a device profile and its lens (see list_profiles), or from
         focal_length_mm, sensor_width_mm and resolution_px (width, height); explicit values
         override the profile. f_number sets the depth of field, focused on the target or at
-        focus_mm.
+        focus_mm. parent_name mounts the camera on that object, such as a rig; location_mm stays
+        a world position, so the camera does not move, and it follows the parent afterwards.
         """
         if (target_name is None) == (look_at_mm is None):
             raise ValueError("aim at exactly one of target_name and look_at_mm")
@@ -99,6 +101,8 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         )
         if focus_mm is not None:
             extra["focus_mm"] = focus_mm
+        if parent_name is not None:
+            extra["parent_name"] = parent_name
         aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
         code = build_change(
             "syren.blender_side.camera",
@@ -131,6 +135,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         resolution_px: tuple[Px, Px] | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
+        parent_name: str | None = None,
     ) -> dict[str, Any]:
         """Change an existing camera and keep the change. Anything left out stays as it is.
 
@@ -139,8 +144,10 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         rotation_deg instead sets its XYZ Euler angles in degrees, where x is 90 for a level view
         and z is the heading, and drops its target. profile and lens, or focal_length_mm,
         sensor_width_mm and resolution_px, change its optics. f_number and focus_mm set the depth
-        of field, focused on the target unless focus_mm is given. The result reports where the
-        target landed and whether all of it is in the frame.
+        of field, focused on the target unless focus_mm is given. parent_name mounts it on that
+        object, or takes it off its parent when empty; the camera keeps its place in the world,
+        and location_mm and rotation_deg are world values. The result reports where the target
+        landed and whether all of it is in the frame.
         """
         shot = Shot(
             camera_name=name,
@@ -156,6 +163,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
             resolution_px=resolution_px,
             f_number=f_number,
             focus_mm=focus_mm,
+            parent_name=parent_name,
         )
         pose = shot_pose(profiles_dir, shot)
         if len(pose) == 1:

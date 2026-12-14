@@ -260,3 +260,31 @@ def test_instructions_mention_edit_camera(tmp_path: Path) -> None:
     server = server_for(1, tmp_path)
     assert server.instructions is not None
     assert "edit_camera" in server.instructions
+
+
+def test_create_camera_sends_its_parent(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, _ = call(
+            server_for(fake.port, tmp_path), "create_camera", **CAMERA, parent_name="rig"
+        )
+    assert not failed
+    assert "'parent_name': 'rig'" in fake.requests[0]["code"]
+
+
+def test_create_camera_without_a_parent_sends_none(tmp_path: Path) -> None:
+    with FakeBlender(ok(camera_info())) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "create_camera", **CAMERA)
+    assert not failed
+    assert "'parent_name'" not in fake.requests[0]["code"]
+
+
+@pytest.mark.parametrize("parent_name", ["rig", ""])
+def test_edit_camera_sends_a_parent_or_an_empty_one_to_remove_it(
+    tmp_path: Path, parent_name: str
+) -> None:
+    with FakeBlender(ok(edited(parent_name=parent_name or None))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "edit_camera", name="phone", parent_name=parent_name
+        )
+    assert not failed, data
+    assert f"'parent_name': {parent_name!r}" in fake.requests[0]["code"]

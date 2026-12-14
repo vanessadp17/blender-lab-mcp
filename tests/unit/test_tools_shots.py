@@ -211,7 +211,7 @@ def test_a_bad_shot_renders_nothing(tmp_path: Path, shot: dict[str, Any], messag
 def test_unknown_cameras_and_targets_are_listed_before_anything_renders(tmp_path: Path) -> None:
     def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
         if function == "check_cameras":
-            assert asked == {"cameras": ["phone", "nope"], "targets": ["ghost"]}
+            assert asked == {"cameras": ["phone", "nope"], "targets": ["ghost"], "parents": []}
             return {"problems": ["camera 'nope' does not exist", "no target 'ghost'"]}
         return None
 
@@ -556,3 +556,22 @@ def test_an_orbit_can_be_rendered_as_it_is(tmp_path: Path) -> None:
         failed, data = call(server, "render_shots", shots=orbit["shots"])
     assert not failed, data
     assert len(data["shots"]) == 3
+
+
+def test_parents_are_checked_with_the_cameras_and_sent_with_the_pose(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "parent_name": "rig"},
+                {"camera_name": "phone", "parent_name": ""},
+                {"camera_name": "phone", "parent_name": "rig"},
+            ],
+        )
+    assert not failed, data
+    checked = next(asked for function, asked in shop.calls if function == "check_cameras")
+    assert checked["parents"] == [["phone", "rig"]]
+    poses = [asked for function, asked in shop.calls if function == "pose_camera"]
+    assert [pose["parent_name"] for pose in poses] == ["rig", "", "rig"]
