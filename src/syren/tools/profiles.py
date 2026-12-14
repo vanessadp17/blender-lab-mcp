@@ -19,6 +19,8 @@ of a jpeg from your phone, and save_profile stores one from typed values. save_m
 lens of your own profile. A built in profile cannot be changed, so copy_profile makes one of your
 own from it."""
 
+TYPED_BY_HAND = "typed by hand"
+
 
 def register(server: FastMCP, profiles_dir: Path) -> None:
     @server.tool()
@@ -68,7 +70,7 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
     def save_profile(
         profile: str,
         lens: str,
-        resolution_px: tuple[Px, Px],
+        resolution_px: tuple[Px, Px] | None = None,
         focal_length_mm: Mm | None = None,
         f_number: Mm | None = None,
         range: list[profiles.LensPoint] | None = None,
@@ -95,18 +97,24 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         Never guess them. A lens with a range takes no zoom_from.
 
         A lens that is already there is replaced and keeps its modes, and its zoom_from unless you
-        give another. A built in profile cannot be changed; copy it with copy_profile first.
+        give another. With zoom_from or max_zoom and no values of the lens, only those change and
+        the lens keeps its values and its source. A built in profile cannot be changed; copy it with
+        copy_profile first.
         """
-        values = profiles.Lens(
-            focal_length_mm=focal_length_mm,
-            equivalent_focal_mm=equivalent_focal_mm,
-            sensor_width_mm=sensor_width_mm,
-            range=range,
-            resolution_px=resolution_px,
-            f_number=f_number,
-            zoom_from=zoom_from,
-            source="typed by hand",
-        )
+        typed = {
+            "focal_length_mm": focal_length_mm,
+            "equivalent_focal_mm": equivalent_focal_mm,
+            "sensor_width_mm": sensor_width_mm,
+            "range": range,
+            "resolution_px": resolution_px,
+            "f_number": f_number,
+        }
+        if any(typed.values()):
+            values = profiles.Lens.model_validate(
+                {**typed, "zoom_from": zoom_from, "source": TYPED_BY_HAND}
+            )
+        else:
+            values = _same_lens(profiles_dir, (profile, lens), zoom_from, max_zoom)
         saved = profiles.save_profile(
             profiles_dir, profile, lens, values, name=name, max_zoom=max_zoom
         )
@@ -120,7 +128,7 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         resolution_px: tuple[Px, Px] | None = None,
         sensor_width_mm: Mm | None = None,
         equivalent_focal_mm: Mm | None = None,
-        source: str = "typed by hand",
+        source: str | None = None,
         zoom_from: Positive | None = None,
     ) -> dict[str, Any]:
         """Save a photo mode of a lens in a custom profile, such as 48mp or 2x.
@@ -132,16 +140,17 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         value: source says where it comes from, such as a web page or a photo. zoom_from is the
         zoom at which the phone changes to this mode, such as 2 for a 2x made from the middle of
         the sensor; the profile needs a max_zoom first, from save_profile. A mode of that name is
-        replaced and keeps its zoom_from unless you give another. A built in profile cannot be
-        changed; copy it with copy_profile first.
+        replaced and keeps its zoom_from unless you give another. With zoom_from and no size, only
+        that changes, and the source when you give one. A built in profile cannot be changed; copy
+        it with copy_profile first.
         """
-        values = profiles.Mode(
-            resolution_px=resolution_px,
-            sensor_width_mm=sensor_width_mm,
-            equivalent_focal_mm=equivalent_focal_mm,
-            zoom_from=zoom_from,
-            source=source,
-        )
+        sizes = {
+            "resolution_px": resolution_px,
+            "sensor_width_mm": sensor_width_mm,
+            "equivalent_focal_mm": equivalent_focal_mm,
+        }
+        old = profiles.load_lens(profiles_dir, profile, lens).modes.get(mode)
+        values = _mode(old, sizes, zoom_from, source)
         saved = profiles.save_mode(profiles_dir, profile, lens, mode, values)
         return _saved(profiles_dir, saved, lens, mode)
 
@@ -154,6 +163,24 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         """
         path = profiles.copy_profile(profiles_dir, profile, new_profile)
         return {"profile": new_profile, "copied_from": profile, "path": str(path)}
+
+
+def _same_lens(
+    profiles_dir: Path, names: tuple[str, str], zoom_from: float | None, max_zoom: float | None
+) -> profiles.Lens:
+    if zoom_from is None and max_zoom is None:
+        raise ValueError(
+            "give the values of the lens, or zoom_from or max_zoom to change only those"
+        )
+    return profiles.load_lens(profiles_dir, *names).model_copy(update={"zoom_from": zoom_from})
+
+
+def _mode(
+    old: profiles.Mode | None, sizes: dict[str, Any], zoom_from: float | None, source: str | None
+) -> profiles.Mode:
+    if old and zoom_from and not any(sizes.values()):
+        return old.model_copy(update={"zoom_from": zoom_from, "source": source or old.source})
+    return profiles.Mode(**sizes, zoom_from=zoom_from, source=source or TYPED_BY_HAND)
 
 
 def _saved(profiles_dir: Path, path: Path, lens: str, mode: str | None = None) -> dict[str, Any]:
