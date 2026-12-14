@@ -138,7 +138,3 @@ Each needs an ADR before its code starts (label `needs-adr`):
 - The Blender tiers run on a dev pull request only when it changes the listed files (ADR 0078), so a change elsewhere, or a commit pushed straight to `dev`, can still break an integration test until the release.
 - Real-world accuracy, the GPU path and GUI Blender have never been verified ([#69](https://github.com/vanessadp17/syren/issues/69)).
 - Integration tests need a local Blender 5.3 per contributor and skip silently without one; `syren doctor` ([#90](https://github.com/vanessadp17/syren/issues/90)) would make setup failures clearer.
-
-## Housekeeping
-
-- On Windows, `uv sync` fails while an MCP client holds `syren.exe` ([#30](https://github.com/vanessadp17/syren/issues/30)).
