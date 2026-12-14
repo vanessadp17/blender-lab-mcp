@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from syren import config
 from syren.profiles import PLAIN_NAME, find_files
 
-BUILTIN_DIR = Path(__file__).parent / "dataset_layouts"
+BUILTIN_DIR = Path(__file__).parents[1] / "dataset_layouts"
 PIXEL_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG"}
 DATA_SUFFIXES = (".json", ".jsonl", ".txt", ".yaml")
 NAME_PLACEHOLDERS = {"#", "project", "dataset", "split"}

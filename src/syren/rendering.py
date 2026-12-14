@@ -8,7 +8,7 @@ from typing import Any, Literal
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
-from syren.dataset import (
+from syren.dataset.dataset import (
     Layout,
     Rules,
     add_label_mask,
@@ -19,8 +19,8 @@ from syren.dataset import (
     remove_object_mask,
     renders_for,
 )
+from syren.dataset.layout_library import layout_for
 from syren.formats import FORMATS, ImageFormat, format_settings
-from syren.layout_library import layout_for
 from syren.projects import check_name
 
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}

@@ -3,9 +3,16 @@ from pathlib import Path
 from typing import Any
 
 from syren.config import Settings
-from syren.dataset import Layout, Rules, load_layout_script, load_state, renders_for, try_layout
-from syren.layout_writer import compile_layout
-from syren.layouts import BUILTIN_DIR, custom_dir, load, resolve
+from syren.dataset.dataset import (
+    Layout,
+    Rules,
+    load_layout_script,
+    load_state,
+    renders_for,
+    try_layout,
+)
+from syren.dataset.layout_writer import compile_layout
+from syren.dataset.layouts import BUILTIN_DIR, custom_dir, load, resolve
 from syren.profiles import PLAIN_NAME, find_files
 
 

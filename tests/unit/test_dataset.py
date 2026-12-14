@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.dataset import (
+from syren.dataset.dataset import (
     LayoutError,
     Render,
     add_label_mask,

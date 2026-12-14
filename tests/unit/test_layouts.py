@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from syren import layouts
-from syren.layouts import LayoutFile, custom_dir, fill, load, merge, resolve, safe_name
+from syren.dataset import layouts
+from syren.dataset.layouts import LayoutFile, custom_dir, fill, load, merge, resolve, safe_name
 
 IMAGE = {"path": "images/{name}.png", "source": "image"}
 

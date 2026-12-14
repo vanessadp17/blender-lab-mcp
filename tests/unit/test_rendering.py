@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from syren.bridge.client import BlenderClient
-from syren.dataset import default_layout
+from syren.dataset.dataset import default_layout
 from syren.formats import ImageFormat
 from syren.rendering import MASKS, RenderOptions, add_image, render_image
 from tests.unit.fake_blender import FakeBlender, arguments, ok, renders_a_chair
