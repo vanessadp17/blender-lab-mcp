@@ -93,7 +93,7 @@ def test_each_shot_poses_its_camera_then_renders_through_it(tmp_path: Path) -> N
             "render_shots",
             shots=[
                 {"camera_name": "phone", "location_mm": [0, -2000, 1500]},
-                {"camera_name": "phone", "rotation_deg": [90, 0, 45]},
+                {"camera_name": "phone", "aim": {"rotation_deg": [90, 0, 45]}},
             ],
         )
     assert not failed, data
@@ -165,7 +165,7 @@ def test_a_profile_fills_in_the_optics_of_its_lens(tmp_path: Path) -> None:
         call(
             server_for(fake.port, tmp_path),
             "render_shots",
-            shots=shots("phone", profile="phone_one", resolution_px=[400, 300]),
+            shots=shots("phone", optics={"profile": "phone_one", "resolution_px": [400, 300]}),
         )
     pose = next(asked for function, asked in shop.calls if function == "pose_camera")
     assert pose == {
@@ -182,11 +182,13 @@ def test_a_profile_fills_in_the_optics_of_its_lens(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("shot", "message"),
     [
-        ({"profile": "nope"}, "unknown profile 'nope'"),
-        ({"profile": "phone_one", "lens": "tele"}, "has no lens 'tele'"),
-        ({"lens": "main"}, "a lens needs its profile"),
-        ({"target_name": "box", "look_at_mm": [0, 0, 0]}, "not both"),
-        ({"rotation_deg": [90, 0, 0], "frame_offset_pct": [10, 0]}, "rotation_deg"),
+        ({"optics": {"profile": "nope"}}, "unknown profile 'nope'"),
+        ({"optics": {"profile": "phone_one", "lens": "tele"}}, "has no lens 'tele'"),
+        ({"optics": {"lens": "main"}}, "lens needs its profile"),
+        ({"optics": {"resolution_px": [400, 200]}}, "shot 2 of 2 (camera 'phone'): resolution_px"),
+        ({"aim": {"target_name": "box", "look_at_mm": [0, 0, 0]}}, "aim takes one of"),
+        ({"aim": {"rotation_deg": [9, 0, 0], "frame_offset_pct": [9, 0]}}, "aim takes one of"),
+        ({"focal_length_mm": 12}, "focal_length_mm"),
         ({"split": "train"}, "split needs a dataset"),
     ],
 )
@@ -218,7 +220,7 @@ def test_unknown_cameras_and_targets_are_listed_before_anything_renders(tmp_path
             server_for(fake.port, tmp_path),
             "render_shots",
             shots=[
-                {"camera_name": "phone", "target_name": "ghost"},
+                {"camera_name": "phone", "aim": {"target_name": "ghost"}},
                 {"camera_name": "nope"},
                 {"camera_name": "phone"},
             ],
@@ -252,7 +254,7 @@ def test_a_failed_shot_stops_the_list_and_still_restores(tmp_path: Path) -> None
             "render_shots",
             shots=[
                 {"camera_name": "phone"},
-                {"camera_name": "phone", "rotation_deg": [90, 0, 0]},
+                {"camera_name": "phone", "aim": {"rotation_deg": [90, 0, 0]}},
                 {"camera_name": "phone"},
             ],
         )
@@ -275,7 +277,7 @@ def test_a_target_that_lands_elsewhere_fails_the_shot(tmp_path: Path) -> None:
         failed, text = call_text(
             server_for(fake.port, tmp_path),
             "render_shots",
-            shots=shots("phone", look_at_mm=[0, 0, 0], frame_offset_pct=[20, 10]),
+            shots=shots("phone", aim={"look_at_mm": [0, 0, 0], "frame_offset_pct": [20, 10]}),
         )
     assert failed
     assert "frame_offset_pct" in text
@@ -470,7 +472,7 @@ def test_an_orbit_around_an_object_asks_blender_for_its_centre_only(tmp_path: Pa
             server_for(fake.port, tmp_path),
             "orbit_shots",
             camera_name="phone",
-            target_name="chair",
+            aim={"target_name": "chair"},
             distance_mm=2000,
             height_mm=1200,
             count=4,
@@ -481,7 +483,7 @@ def test_an_orbit_around_an_object_asks_blender_for_its_centre_only(tmp_path: Pa
     assert data["shots"][0] == {
         "camera_name": "phone",
         "location_mm": [0, -2000, 1200],
-        "target_name": "chair",
+        "aim": {"target_name": "chair"},
     }
     assert [shot["location_mm"] for shot in data["shots"][1:]] == [
         [2000, 0, 1200],
@@ -495,14 +497,12 @@ def test_an_orbit_around_a_point_needs_no_blender(tmp_path: Path) -> None:
         server_for(1, tmp_path),
         "orbit_shots",
         camera_name="phone",
-        look_at_mm=[0, 0, 500],
+        aim={"look_at_mm": [0, 0, 500], "frame_offset_pct": [10, 0]},
         distance_mm=1000,
         height_mm=800,
         count=3,
         span_deg=90,
-        frame_offset_pct=[10, 0],
-        profile="phone_one",
-        lens="main",
+        optics={"profile": "phone_one"},
         f_number=2.8,
     )
     assert not failed, data
@@ -514,15 +514,21 @@ def test_an_orbit_around_a_point_needs_no_blender(tmp_path: Path) -> None:
     assert data["shots"][1] == {
         "camera_name": "phone",
         "location_mm": [707.107, -707.107, 800],
-        "look_at_mm": [0, 0, 500],
-        "frame_offset_pct": [10, 0],
-        "profile": "phone_one",
-        "lens": "main",
+        "aim": {"look_at_mm": [0, 0, 500], "frame_offset_pct": [10, 0]},
+        "optics": {"profile": "phone_one", "lens": "main"},
         "f_number": 2.8,
     }
 
 
-@pytest.mark.parametrize("aim", [{}, {"target_name": "chair", "look_at_mm": [0, 0, 0]}])
+@pytest.mark.parametrize(
+    "aim",
+    [
+        {},
+        {"target_name": "chair", "look_at_mm": [0, 0, 0]},
+        {"frame_offset_pct": [10, 0]},
+        {"rotation_deg": [90, 0, 0]},
+    ],
+)
 def test_an_orbit_goes_around_exactly_one_target(tmp_path: Path, aim: dict[str, Any]) -> None:
     failed, text = call_text(
         server_for(1, tmp_path),
@@ -531,13 +537,17 @@ def test_an_orbit_goes_around_exactly_one_target(tmp_path: Path, aim: dict[str, 
         distance_mm=1000,
         height_mm=800,
         count=3,
-        **aim,
+        aim=aim,
     )
     assert failed
-    assert "exactly one of target_name and look_at_mm" in text
+    assert "aim takes target_name or look_at_mm" in text
 
 
-def test_an_orbit_can_be_rendered_as_it_is(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "optics", [{"profile": "phone_one"}, {"focal_length_mm": 12, "resolution_px": [40, 30]}]
+)
+def test_an_orbit_can_be_rendered_as_it_is(tmp_path: Path, optics: dict[str, Any]) -> None:
+    write_phone(tmp_path)
     shop = Shop()
     with FakeBlender(shop) as fake:
         server = server_for(fake.port, tmp_path)
@@ -545,7 +555,8 @@ def test_an_orbit_can_be_rendered_as_it_is(tmp_path: Path) -> None:
             server,
             "orbit_shots",
             camera_name="phone",
-            look_at_mm=[0, 0, 500],
+            aim={"look_at_mm": [0, 0, 500]},
+            optics=optics,
             distance_mm=1000,
             height_mm=800,
             count=3,
@@ -582,7 +593,7 @@ def test_each_shot_crops_from_the_full_frame_left_by_the_one_before(tmp_path: Pa
             "render_shots",
             shots=[
                 {"camera_name": "phone", "crop": {"aspect_ratio": [16, 9]}},
-                {"camera_name": "phone", "resolution_px": [800, 600]},
+                {"camera_name": "phone", "optics": {"resolution_px": [800, 600]}},
                 {"camera_name": "tablet", "crop": {"aspect_ratio": 1}},
                 {"camera_name": "phone", "crop": {"aspect_ratio": 1}},
                 {"camera_name": "phone", "crop": "none"},
@@ -608,7 +619,7 @@ def test_a_crop_that_does_not_fit_in_a_later_shot_renders_nothing(tmp_path: Path
             "render_shots",
             shots=[
                 {"camera_name": "phone", "crop": {"size_px": [300, 200]}},
-                {"camera_name": "phone", "resolution_px": [200, 150]},
+                {"camera_name": "phone", "optics": {"resolution_px": [200, 150]}},
             ],
         )
     assert failed
@@ -627,7 +638,7 @@ def test_an_orbit_copies_the_crop_into_every_shot(tmp_path: Path) -> None:
             distance_mm=1000,
             height_mm=500,
             count=2,
-            look_at_mm=[0, 0, 0],
+            aim={"look_at_mm": [0, 0, 0]},
             crop={"aspect_ratio": [1, 1]},
         )
         failed, data = call(server, "render_shots", shots=made["shots"])

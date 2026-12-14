@@ -110,12 +110,9 @@ def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient)
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[4000, 3000],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [4000, 3000]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
-        frame_offset_pct=[50, 40],
+        aim={"target_name": table["name"], "frame_offset_pct": [50, 40]},
     )
     assert not failed
     assert cam["frame_offset_pct"] == pytest.approx([50, 40], abs=0.01)
@@ -143,12 +140,9 @@ def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
-        frame_offset_pct=[50, 40],
+        aim={"target_name": table["name"], "frame_offset_pct": [50, 40]},
     )
     failed, png = call(server, "render_camera", samples=4)
     assert not failed
@@ -172,10 +166,9 @@ def test_render_through_a_device_profile_records_it(
         server,
         "create_camera",
         name="phone",
-        profile="phone_one",
-        resolution_px=[64, 48],
+        optics={"profile": "phone_one", "resolution_px": [64, 48]},
         location_mm=[0, -2500, 800],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
     )
     assert not failed
     assert cam["focal_length_mm"] == pytest.approx(5.1)
@@ -249,11 +242,9 @@ def test_masks_match_the_labels_of_a_box_and_a_cylinder(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[80, 60],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [80, 60]},
         location_mm=[500, -3000, 300],
-        look_at_mm=[500, 0, 300],
+        aim={"look_at_mm": [500, 0, 300]},
         f_number=1.8,
     )
     failed, data = call(server, "render_camera", samples=1)
@@ -289,11 +280,9 @@ def test_depth_normals_and_boxes_match_a_crate_of_known_size(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6,
-        sensor_width_mm=9,
-        resolution_px=[90, 60],
+        optics={"focal_length_mm": 6, "sensor_width_mm": 9, "resolution_px": [90, 60]},
         location_mm=[0, -2500, 500],
-        look_at_mm=[0, 0, 500],
+        aim={"look_at_mm": [0, 0, 500]},
     )
     failed, data = call(
         server, "render_camera", samples=1, dataset="crates", depth=True, normals=True, boxes=True
@@ -326,11 +315,9 @@ def test_a_yolo_dataset_is_made_from_real_renders(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6,
-        sensor_width_mm=9,
-        resolution_px=[90, 60],
+        optics={"focal_length_mm": 6, "sensor_width_mm": 9, "resolution_px": [90, 60]},
         location_mm=[0, -2500, 500],
-        look_at_mm=[0, 0, 500],
+        aim={"look_at_mm": [0, 0, 500]},
     )
     render = {"samples": 1, "dataset": "crates"}
     failed, data = call(server, "render_camera", **render, layout="yolo_detect")
@@ -401,11 +388,9 @@ def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderCli
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=50,
-        sensor_width_mm=36,
-        resolution_px=[32, 24],
+        optics={"focal_length_mm": 50, "sensor_width_mm": 36, "resolution_px": [32, 24]},
         location_mm=[0, -4000, 1500],
-        target_name=crate["name"],
+        aim={"target_name": crate["name"]},
     )
     _, lit = call(server, "render_camera", samples=8)
     call(server, "delete_object", name=sun["name"])
@@ -492,11 +477,9 @@ def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_p
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=50,
-        sensor_width_mm=36,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 50, "sensor_width_mm": 36, "resolution_px": [64, 48]},
         location_mm=[0, -2000, 2000],
-        look_at_mm=[0, 0, 0],
+        aim={"look_at_mm": [0, 0, 0]},
     )
     failed, shot = call(server, "render_camera", samples=8)
     assert not failed

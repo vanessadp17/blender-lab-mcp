@@ -74,11 +74,9 @@ def test_renders_and_datasets_go_to_the_folder_of_the_project(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -3000, 1000],
-        target_name="crate",
+        aim={"target_name": "crate"},
     )
     failed, plain = call(server, "render_camera", samples=1)
     assert not failed

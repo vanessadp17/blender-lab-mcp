@@ -4,7 +4,16 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from syren.optics import Camera, Crop, Frame, cropped, needs_frame, reframe, with_profile
+from syren.optics import (
+    Camera,
+    Crop,
+    Frame,
+    ProfileOptics,
+    cropped,
+    needs_frame,
+    reframe,
+    with_profile,
+)
 from tests.mcp_helpers import write_phone
 
 WIDE = {"aspect_ratio": (16, 9)}
@@ -190,7 +199,7 @@ def test_a_profile_lens_with_other_optics_is_not_named(
     tmp_path: Path, own: dict[str, Any], named: bool
 ) -> None:
     write_phone(tmp_path)
-    fields = with_profile(tmp_path, {"profile": "phone_one", **own})
+    fields = with_profile(tmp_path, ProfileOptics(profile="phone_one", **own))
     assert fields.items() >= own.items()
     assert fields["f_number"] == 1.6
     assert fields.get("profile") == ("phone_one" if named else None)
@@ -199,7 +208,7 @@ def test_a_profile_lens_with_other_optics_is_not_named(
 
 def test_a_profile_lens_in_another_shape_is_refused(tmp_path: Path) -> None:
     write_phone(tmp_path)
-    given = {"profile": "phone_one", "resolution_px": (1920, 1080)}
+    given = ProfileOptics(profile="phone_one", resolution_px=(1920, 1080))
     with pytest.raises(ValueError, match="1920 x 1080 is not the shape of the 'main' image"):
         with_profile(tmp_path, given)
 
