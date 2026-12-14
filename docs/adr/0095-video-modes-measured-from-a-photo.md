@@ -1,6 +1,6 @@
 # 0095. Video modes measured from a photo
 
-- Status: Accepted
+- Status: Deprecated
 - Date: 2026-12-14
 - Implemented: No
 - Commits: none
@@ -20,3 +20,5 @@ Typical crop factors were rejected because 0027 does not guess.
 ## Consequences
 
 Only phones that were measured have video modes. The images do not show motion, the rolling shutter or the movement of the stabilisation. A measurement holds for the settings it was made with.
+
+Deprecated because no iPhone 16 Pro is available to measure, so the method cannot be tried on a real phone.
