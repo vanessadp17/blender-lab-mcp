@@ -65,7 +65,9 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         unless they give another sensor_width_mm or resolution_px (width, height). A profile takes
         them too: "resolution_px": [1008, 756] makes a small preview in the shape of the full image,
         and another focal length or sensor width is no longer that lens, so the camera loses its
-        name. A mode has its own sensor width, so the two do not go together.
+        name. A mode has its own sensor width, so the two do not go together. A mode that uses part
+        of the sensor, such as a 2x, is rendered with the pixels the sensor has there and enlarged
+        to the size of the photo, as the phone does.
 
         portrait holds the camera upright: 4032 x 3024 becomes 3024 x 4032 and sees more above and
         below. Give resolution_px as for the wide image. A frame that is already taller than wide

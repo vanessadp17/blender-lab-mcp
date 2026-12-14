@@ -11,11 +11,13 @@ Digital zoom (0094) and some modes (0091) use part of the sensor and enlarge it 
 
 ## Decision
 
-When a mode or a zoom narrows the sensor of a profile, the image is rendered with the pixels that the sensor has in that part, if those are fewer than the output has, and the server enlarges it afterwards. The number of pixels comes from the sharpest mode of the lens that uses its full width. A phone with a 48 MP mode therefore has 4032 pixels across at 2x, and nothing is enlarged when the output is 4032 wide.
+When a mode or a zoom narrows the sensor of a profile, the image is rendered with the pixels that the sensor has in that part, if those are fewer than the output has, and the server enlarges it afterwards. The number of pixels comes from the sharpest mode of the lens that uses its full width, where a width within one percent counts as full because 35mm equivalents are rounded. A phone with a 48 MP mode therefore has 4032 pixels across at 2x, and nothing is enlarged when the output is 4032 wide.
 
 The image is enlarged smoothly. Object masks, depth and normals are enlarged by repeating pixels, because a blend of two ids or two distances is a wrong value. The label mask and the visible boxes are then made from the enlarged object mask, as the server does already (0056, 0059). The intrinsics and the full boxes are scaled. The json holds the size of the image and the size it was rendered at. A jpeg is rendered as a png first, so it is compressed once.
 
-A crop, own values and a small preview are never enlarged.
+Blender writes a json that is true for the size it rendered, and the server changes it after the files. A render that is cut off by a timeout is then small but not wrong.
+
+A crop, own values and a small preview are never enlarged. A preview is small when it has fewer pixels than that part of the sensor.
 
 Rendering at the output size was rejected because it hides what zoom does to detail. Enlarging in Blender was rejected because the server already makes the label mask and the boxes.
 

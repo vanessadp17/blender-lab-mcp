@@ -16,7 +16,13 @@ from syren.blender_side.camera import (
 from syren.blender_side.inspect import list_cameras
 from syren.optics import Camera, Crop, Frame, reframe
 
-FULL = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "portrait": False, "crop": None}
+FULL = {
+    "sensor_width_mm": 9.6,
+    "resolution_px": [64, 48],
+    "portrait": False,
+    "crop": None,
+    "detail_width_px": None,
+}
 SQUARE = {**FULL, "crop": {"aspect_ratio": 1}}
 
 

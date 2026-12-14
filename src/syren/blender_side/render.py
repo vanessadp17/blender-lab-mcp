@@ -12,6 +12,8 @@ GPU_TYPES = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
 MAX_LABELS = 255
 MAX_OBJECTS = 32767
 DEPTH_UNIT_MM = 0.5
+# blender renders no fewer pixels a side
+MIN_SIDE = 4
 SHAPES = ("MESH", "CURVE", "SURFACE", "FONT", "META")
 NUMBERED = r"(\d{4,})(?:_[a-z]+)?"
 
@@ -34,23 +36,19 @@ def render_image(
     scene = bpy.context.scene
     camera = _find_camera(scene, camera_name)
     labels, numbers = _label_ids(scene)
+    size, enlarge = _rendered_size(camera, _image_size(scene, camera))
+    if enlarge is not None:
+        enlarge["quality"] = settings.get("quality", scene.render.image_settings.quality)
+        file_format, extension, settings = _without_loss(file_format)
     project, image_path, number = _next_image(out_dir, extension)
     try:
-        size = _image_size(scene, camera)
         saved = _snapshot(scene, settings)
         try:
             _configure(scene, camera, image_path, size, (file_format, settings), engine)
             _set_samples(scene, engine, samples, device)
             bpy.ops.render.render(write_still=True)
-            files = {
-                # the server makes the label mask from the object mask
-                "mask": None,
-                "object_mask": _write_object_mask(scene, image_path, numbers)
-                if object_mask
-                else None,
-                "depth": _write_depth(scene, image_path) if depth else None,
-                "normals": _write_normals(scene, image_path) if normals else None,
-            }
+            masked = numbers if object_mask else {}
+            files = _write_ground_truth(scene, image_path, masked, depth, normals)
         finally:
             _restore(scene, saved)
 
@@ -76,6 +74,19 @@ def render_image(
         "format": file_format,
         "engine": engine,
         "resolution_px": list(size),
+        "enlarge": enlarge,
+    }
+
+
+def _write_ground_truth(
+    scene: Any, image_path: Path, numbers: dict[Any, int], depth: bool, normals: bool
+) -> dict[str, Path | None]:
+    return {
+        # the server makes the label mask from the object mask
+        "mask": None,
+        "object_mask": _write_object_mask(scene, image_path, numbers),
+        "depth": _write_depth(scene, image_path) if depth else None,
+        "normals": _write_normals(scene, image_path) if normals else None,
     }
 
 
@@ -387,6 +398,23 @@ def _image_size(scene: Any, camera: Any) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def _rendered_size(
+    camera: Any, size: tuple[int, int]
+) -> tuple[tuple[int, int], dict[str, Any] | None]:
+    frame = _frame(camera, size)
+    scale = (frame.get("detail_width_px") or math.inf) / frame["resolution_px"][0]
+    if scale >= 1:
+        return size, None
+    width, height = (max(MIN_SIDE, round(side * scale)) for side in size)
+    return (width, height), {"size_px": list(size)}
+
+
+def _without_loss(file_format: str) -> tuple[str, str, dict[str, Any]]:
+    # the server enlarges it and then compresses it once; a jpeg has no transparency
+    colours = {} if file_format == "PNG" else {"color_mode": "RGB"}
+    return "PNG", ".png", {**colours, "color_depth": "8"}
+
+
 def _use_gpu() -> None:
     prefs = bpy.context.preferences.addons["cycles"].preferences
     for kind in GPU_TYPES:
@@ -423,6 +451,7 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
         "resolution_px": [width_px, height_px],
+        "rendered_px": [width_px, height_px],
         "frame": _frame(camera, (width_px, height_px)),
         "intrinsics_px": {"fx": focal_px, "fy": focal_px, "cx": width_px / 2, "cy": height_px / 2},
     }
@@ -435,7 +464,7 @@ def _frame(obj: Any, size: tuple[int, int]) -> dict[str, Any]:
     if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
         return stored
     full = {"sensor_width_mm": width, "resolution_px": list(size)}
-    return {**full, "portrait": False, "crop": None}
+    return {**full, "portrait": False, "crop": None, "detail_width_px": None}
 
 
 def _target(camera: Any) -> dict[str, Any] | None:

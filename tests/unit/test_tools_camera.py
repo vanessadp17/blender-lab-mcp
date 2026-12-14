@@ -261,6 +261,7 @@ FRAME: dict[str, object] = {
     "resolution_px": [4000, 3000],
     "portrait": False,
     "crop": None,
+    "detail_width_px": None,
 }
 
 

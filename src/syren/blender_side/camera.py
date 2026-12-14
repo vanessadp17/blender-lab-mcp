@@ -208,7 +208,7 @@ def _frame(obj: Any) -> dict[str, Any]:
     if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
         return stored
     full = {"sensor_width_mm": width, "resolution_px": list(_size(obj))}
-    return {**full, "portrait": False, "crop": None}
+    return {**full, "portrait": False, "crop": None, "detail_width_px": None}
 
 
 def _size(obj: Any) -> tuple[int, int]:
