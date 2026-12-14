@@ -156,6 +156,8 @@ A zoom lens may let in less light at its long end. Between two points of its ran
 
 A phone that uses part of its sensor, such as a `2x` mode, has fewer pixels there than its photo has, and enlarges them. Syren does the same: it renders the pixels that part has and enlarges the image, masks, depth and normals to the size of the photo. The part gets its pixels from the sharpest mode of the lens that uses the full width, so a lens with a `48mp` mode keeps more detail at 2x. The json holds both sizes, as `resolution_px` and `rendered_px`. A crop or a small preview is not enlarged.
 
+A video mode, such as `video_4k30`, gives still images with the view of a phone's video, which often uses less of the sensor than a photo. The built-in phones have none yet, because it has to be measured with the real phone: see [how to measure a video mode](docs/video_modes.md).
+
 ## Datasets
 
 Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:
