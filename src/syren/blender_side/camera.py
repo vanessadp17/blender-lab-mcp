@@ -146,6 +146,12 @@ def check_cameras(cameras: list[str], targets: list[str], **_options: object) ->
     return {"problems": problems}
 
 
+def target_centre(target_name: str, **_options: object) -> dict[str, Any]:
+    unit = 1000 * bpy.context.scene.unit_settings.scale_length
+    _corners, centre = _resolve_target(target_name, None, unit)
+    return {"centre_mm": _scaled(centre, unit)}
+
+
 def _find_camera(name: str) -> Any:
     obj = bpy.data.objects.get(name)
     if obj is None:

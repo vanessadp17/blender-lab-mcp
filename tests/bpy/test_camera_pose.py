@@ -7,7 +7,13 @@ import pytest
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-from syren.blender_side.camera import check_cameras, create_camera, pose_camera, restore_camera
+from syren.blender_side.camera import (
+    check_cameras,
+    create_camera,
+    pose_camera,
+    restore_camera,
+    target_centre,
+)
 from syren.blender_side.objects import create_box
 
 PHONE = {"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": (4000, 3000)}
@@ -286,3 +292,13 @@ def test_check_cameras_lists_every_problem() -> None:
 def test_check_cameras_finds_nothing_wrong_in_a_good_list() -> None:
     aimed_phone()
     assert check_cameras(cameras=["phone"], targets=[]) == {"problems": []}
+
+
+def test_target_centre_is_the_middle_of_the_bounding_box_in_millimetres() -> None:
+    create_box("box", (400, 600, 800), (1000, -500, 0))
+    assert target_centre("box")["centre_mm"] == pytest.approx([1000, -500, 400])
+
+
+def test_target_centre_of_a_missing_object_is_an_error() -> None:
+    with pytest.raises(ValueError, match="target object 'nope' does not exist"):
+        target_centre("nope")
