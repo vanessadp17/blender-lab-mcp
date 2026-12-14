@@ -39,6 +39,42 @@ class RenderOptions:
     needs: frozenset[str] = MASKS
 
 
+@dataclass(frozen=True)
+class Switches:
+    format: ImageFormat | None = None
+    quality: int | None = None
+    masks: bool = True
+    depth: bool = False
+    normals: bool = False
+    boxes: bool = False
+
+    @property
+    def needs(self) -> frozenset[str]:
+        return frozenset(
+            {
+                *(MASKS if self.masks else ()),
+                *(BOXES if self.boxes else ()),
+                *(("depth",) if self.depth else ()),
+                *(("normals",) if self.normals else ()),
+            }
+        )
+
+    def refuse_with(self, dataset: "OpenDataset") -> None:
+        given = {
+            "format": self.format is not None,
+            "quality": self.quality is not None,
+            "masks": not self.masks,
+            "depth": self.depth,
+            "normals": self.normals,
+            "boxes": self.boxes,
+        }
+        if dataset.rules.layout is not None and any(given.values()):
+            raise ValueError(
+                f"the layout {dataset.rules.layout.name} decides what is rendered and saved, "
+                f"so leave out {', '.join(key for key, used in given.items() if used)}"
+            )
+
+
 def render_image(
     client: BlenderClient, out_dir: Path, options: RenderOptions, timeout: float
 ) -> dict[str, Any]:
