@@ -83,6 +83,23 @@ def test_an_unknown_profile_names_the_ones_that_exist(tmp_path: Path, builtin_di
         load_profile(tmp_path, "ghost")
 
 
+def test_a_broken_profile_names_its_file_and_each_fault(tmp_path: Path) -> None:
+    broken = {"main": {**LENS, "f_number": 0}, "tele": {**LENS, "colour": "red"}}
+    write_profile(tmp_path / "custom", "mine", broken)
+    path = str(tmp_path / "custom" / "mine.json")
+    with pytest.raises(ValueError, match="is not a valid profile") as load:
+        load_profile(tmp_path, "mine")
+    with pytest.raises(ValueError, match="is not a valid profile") as listing:
+        list_profiles(tmp_path)
+    with pytest.raises(ValueError, match="is not a valid profile") as save:
+        save_profile(tmp_path, "mine", "wide", Lens.model_validate(LENS))
+    for caught in (load, listing, save):
+        text = str(caught.value)
+        assert text.startswith(path)
+        assert "lenses.main.f_number: Input should be greater than 0" in text
+        assert "lenses.tele.colour: Extra inputs are not permitted" in text
+
+
 def test_a_lens_is_found_by_its_name(tmp_path: Path, builtin_dir: Path) -> None:
     write_profile(builtin_dir, "phone_one", {"main": LENS, "wide": {**LENS, "f_number": 2.4}})
     assert load_lens(tmp_path, "phone_one", "wide").f_number == 2.4

@@ -4,7 +4,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    ValidationError,
+    model_validator,
+)
 
 FULL_FRAME_DIAGONAL_MM = 43.267
 EQUIVALENT_TOLERANCE = 0.05
@@ -70,11 +77,19 @@ def find_files(builtin_dir: Path, custom_dir: Path) -> dict[str, tuple[Path, boo
     return found
 
 
+def _read(path: Path) -> Profile:
+    try:
+        return Profile.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValidationError as exc:
+        faults = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+        raise ValueError(f"{path} is not a valid profile; {'; '.join(faults)}") from exc
+
+
 def load_profile(profiles_dir: Path, slug: str) -> Profile:
     files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
     if slug not in files:
         raise ValueError(f"unknown profile {slug!r}; available: {', '.join(sorted(files))}")
-    return Profile.model_validate_json(files[slug][0].read_text(encoding="utf-8"))
+    return _read(files[slug][0])
 
 
 def load_lens(profiles_dir: Path, slug: str, name: str) -> Lens:
@@ -88,7 +103,7 @@ def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
     listed: list[dict[str, Any]] = []
     files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
     for slug, (path, custom) in sorted(files.items()):
-        profile = Profile.model_validate_json(path.read_text(encoding="utf-8"))
+        profile = _read(path)
         listed.append(
             {
                 "slug": slug,
@@ -154,7 +169,7 @@ def save_profile(
         raise ValueError(f"{slug!r} is a built in profile, pick another name")
     lenses: dict[str, Lens] = {}
     if path.exists():
-        existing = Profile.model_validate_json(path.read_text(encoding="utf-8"))
+        existing = _read(path)
         lenses = dict(existing.lenses)
         name = name or existing.name
     lenses[lens_name] = lens
