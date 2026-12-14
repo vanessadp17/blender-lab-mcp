@@ -107,20 +107,31 @@ def test_a_missing_parent_leaves_the_camera_as_it_was() -> None:
     assert world_values("phone") == pytest.approx(before, abs=1e-6)
 
 
+def stored(obj: Any) -> dict[str, Any]:
+    return {key: getattr(value, "to_list", lambda v=value: v)() for key, value in obj.items()}
+
+
+def untouched_by(parent_name: str, message: str) -> None:
+    obj: Any = bpy.data.objects["phone"]
+    before = (world_values("phone"), obj.data.lens, stored(obj))
+    with pytest.raises(ValueError, match=message):
+        pose_camera("phone", parent_name=parent_name, location_mm=(5000, 0, 0), focal_length_mm=20)
+    assert obj.parent is None
+    assert world_values("phone") == pytest.approx(before[0], abs=1e-6)
+    assert (obj.data.lens, stored(obj)) == before[1:]
+
+
 def test_a_camera_cannot_be_its_own_parent() -> None:
-    phone()
-    with pytest.raises(ValueError, match="cannot be parented to itself"):
-        pose_camera("phone", parent_name="phone")
+    phone(look_at_mm=(0, 0, 500))
+    untouched_by("phone", "cannot be parented to itself")
 
 
 def test_a_camera_cannot_be_parented_to_its_own_child() -> None:
-    phone()
+    phone(look_at_mm=(0, 0, 500))
     child = bpy.data.objects.new("child", None)
     bpy.context.scene.collection.objects.link(child)
     child.parent = bpy.data.objects["phone"]
-    with pytest.raises(ValueError, match="is a child of 'phone'"):
-        pose_camera("phone", parent_name="child")
-    assert bpy.data.objects["phone"].parent is None
+    untouched_by("child", "is a child of 'phone'")
 
 
 def test_restore_puts_the_parent_back() -> None:
