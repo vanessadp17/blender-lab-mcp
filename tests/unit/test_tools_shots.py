@@ -1,4 +1,3 @@
-import ast
 import asyncio
 import json
 from collections.abc import Callable
@@ -9,18 +8,12 @@ import pytest
 
 from syren import __version__
 from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_phone
-from tests.unit.fake_blender import FakeBlender, error, ok, renders_a_chair
+from tests.unit.fake_blender import FakeBlender, called, error, ok, renders_a_chair
 
 MARKED = f"\nmark_scene({__version__!r})\n"
 SHOP = {"name": "shop", "path": "shop.blend", "object_count": 1}
 OTHER = {"name": "other", "path": "other.blend", "object_count": 1}
 Answer = Callable[[str, dict[str, Any]], dict[str, Any] | None]
-
-
-def called(request: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    line = next(line for line in request["code"].splitlines() if line.startswith("result = "))
-    function, _, rest = line.removeprefix("result = ").partition("(**")
-    return function, ast.literal_eval(rest.removesuffix(")"))
 
 
 def posed(asked: dict[str, Any]) -> dict[str, Any]:
@@ -71,7 +64,10 @@ class Shop:
         if special is not None:
             return ok(special)(request)
         if function == "check_cameras":
-            return ok({"problems": []})(request)
+            frame = {"sensor_width_mm": 9.6, "resolution_px": [400, 300], "crop": None}
+            known = {"frame": frame, "profile": "pixel", "lens": "main"}
+            cameras = dict.fromkeys(asked["cameras"], known)
+            return ok({"problems": [], "cameras": cameras})(request)
         if function == "current_project":
             return ok(SHOP)(request)
         if function == "pose_camera":
@@ -575,3 +571,66 @@ def test_parents_are_checked_with_the_cameras_and_sent_with_the_pose(tmp_path: P
     assert checked["parents"] == [["phone", "rig"]]
     poses = [asked for function, asked in shop.calls if function == "pose_camera"]
     assert [pose["parent_name"] for pose in poses] == ["rig", "", "rig"]
+
+
+def test_each_shot_crops_from_the_full_frame_left_by_the_one_before(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "crop": {"aspect_ratio": [16, 9]}},
+                {"camera_name": "phone", "resolution_px": [800, 600]},
+                {"camera_name": "tablet", "crop": {"aspect_ratio": 1}},
+                {"camera_name": "phone", "crop": {"aspect_ratio": 1}},
+                {"camera_name": "phone", "crop": "none"},
+            ],
+        )
+    assert not failed, data
+    poses = [asked for function, asked in shop.calls if function == "pose_camera"]
+    assert [pose["resolution_px"] for pose in poses] == [
+        (400, 225),
+        (800, 450),
+        (300, 300),
+        (600, 600),
+        (800, 600),
+    ]
+    assert poses[0]["profile"] == "pixel"
+    assert all("profile" not in poses[index] for index in (1, 3, 4))
+
+
+def test_a_crop_that_does_not_fit_in_a_later_shot_renders_nothing(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "crop": {"size_px": [300, 200]}},
+                {"camera_name": "phone", "resolution_px": [200, 150]},
+            ],
+        )
+    assert failed
+    assert "shot 2 of 2 (camera 'phone'): the crop 300 x 200 is larger" in text
+    assert shop.functions() == ["check_cameras"]
+
+
+def test_an_orbit_copies_the_crop_into_every_shot(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        server = server_for(fake.port, tmp_path)
+        _, made = call(
+            server,
+            "orbit_shots",
+            camera_name="phone",
+            distance_mm=1000,
+            height_mm=500,
+            count=2,
+            look_at_mm=[0, 0, 0],
+            crop={"aspect_ratio": [1, 1]},
+        )
+        failed, data = call(server, "render_shots", shots=made["shots"])
+    assert not failed, data
+    poses = [asked for function, asked in shop.calls if function == "pose_camera"]
+    assert [pose["resolution_px"] for pose in poses] == [(300, 300), (300, 300)]

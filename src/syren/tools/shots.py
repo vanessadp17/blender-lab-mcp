@@ -8,6 +8,7 @@ from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
 from syren.formats import ImageFormat
+from syren.optics import Crop
 from syren.rendering import OpenDataset, RenderOptions, Switches, open_dataset
 from syren.shots import CAMERA, Circle, Finite, Name, Point, Shot, orbit, render_shot_list
 from syren.tools import Mm, Pct, Px
@@ -43,7 +44,9 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         create_camera, and a camera that keeps its target is aimed at it again after a move.
         rotation_deg instead sets its XYZ Euler angles in degrees, where x is 90 for a level view
         and z is the heading, and drops its target. profile and lens, or focal_length_mm,
-        sensor_width_mm and resolution_px, change its optics. f_number and focus_mm set the depth
+        sensor_width_mm and resolution_px, change its optics. crop cuts the frame as in
+        create_camera, always from the full frame, and "none" brings that back. A camera keeps its
+        crop when its optics change. f_number and focus_mm set the depth
         of field, focused on the target unless focus_mm is given. parent_name mounts it on that
         object, or takes it off its parent when empty, and the camera keeps its place in the
         world. split puts that image in a split
@@ -95,6 +98,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         focal_length_mm: Mm | None = None,
         sensor_width_mm: Mm | None = None,
         resolution_px: tuple[Px, Px] | None = None,
+        crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
         split: Name | None = None,
@@ -108,7 +112,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         full circle of 360 does not repeat its first view; a smaller span is an arc with both
         ends included.
 
-        frame_offset_pct, profile and lens or the optics, f_number, focus_mm and split are
+        frame_offset_pct, profile and lens or the optics, crop, f_number, focus_mm and split are
         copied into every shot. Check or change the list as you like, join it with others, such
         as an orbit at another height or with another lens, then pass it to render_shots.
         """
@@ -127,6 +131,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             "focal_length_mm": focal_length_mm,
             "sensor_width_mm": sensor_width_mm,
             "resolution_px": resolution_px,
+            "crop": crop,
             "f_number": f_number,
             "focus_mm": focus_mm,
             "split": split,
