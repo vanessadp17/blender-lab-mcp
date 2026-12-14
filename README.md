@@ -42,6 +42,8 @@ Setup finds Blender, installs the Blender Lab add-on into it, asks where to keep
 
 The command that starts the server was `syren serve` up to version 0.5.1 and is now `syren mcp serve`. Run `syren setup` after upgrading to correct Claude Code. In another client, change the arguments to `mcp serve`.
 
+On Windows, close your AI client before `uv tool upgrade syren`. If it is open, uv reports that it could not replace `syren.exe`, although syren itself is upgraded.
+
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
 When something does not work, `syren doctor` checks Blender, the add-on and the connection, and prints a fix for each problem.
