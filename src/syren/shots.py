@@ -6,11 +6,11 @@ from typing import Annotated, Any, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from syren import profiles
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
 from syren.dataset import check_split, choose_split
+from syren.optics import with_profile
 from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
 from syren.tools import Mm, Pct, Px, check_close
 
@@ -178,19 +178,7 @@ def _restore(
 
 def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
     fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split"})
-    if shot.profile is not None:
-        lens = shot.lens or "main"
-        device = profiles.load_profile(profiles_dir, shot.profile)
-        if lens not in device.lenses:
-            raise ValueError(
-                f"profile {shot.profile!r} has no lens {lens!r}; it has {', '.join(device.lenses)}"
-            )
-        chosen = device.lenses[lens]
-        optics = chosen.model_dump(
-            include={"focal_length_mm", "sensor_width_mm", "resolution_px", "f_number"}
-        )
-        fields = optics | fields | {"lens": lens}
-    return {"name": shot.camera_name, **fields}
+    return {"name": shot.camera_name, **with_profile(profiles_dir, fields)}
 
 
 def _splits(

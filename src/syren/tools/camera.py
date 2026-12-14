@@ -3,9 +3,9 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from syren import profiles
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_change
+from syren.optics import with_profile
 from syren.shots import Name, Point, Shot, apply_pose, shot_pose
 from syren.tools import Mm, Pct, Px, check_close
 
@@ -17,35 +17,17 @@ the half frame from its centre: (0, 0) is centred, (70, 50) is right of centre a
 edit_camera changes an existing camera and keeps the change: where it stands, what it looks at, its
 lens or its focus. It gives only what changes and reports the new framing."""
 
+REQUIRED = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
 
-def _resolve_optics(
-    profiles_dir: Path,
-    profile: str | None,
-    lens: str,
-    focal: float | None,
-    sensor: float | None,
-    resolution_px: tuple[int, int] | None,
-    f_number: float | None,
-) -> tuple[float, float, tuple[int, int], float | None, dict[str, Any]]:
-    resolution = None if resolution_px is None else (resolution_px[0], resolution_px[1])
-    extra: dict[str, Any] = {}
-    if profile is not None:
-        device = profiles.load_profile(profiles_dir, profile)
-        if lens not in device.lenses:
-            raise ValueError(
-                f"profile {profile!r} has no lens {lens!r}; it has {', '.join(device.lenses)}"
-            )
-        chosen = device.lenses[lens]
-        focal = chosen.focal_length_mm if focal is None else focal
-        sensor = chosen.sensor_width_mm if sensor is None else sensor
-        resolution = chosen.resolution_px if resolution is None else resolution
-        f_number = chosen.f_number if f_number is None else f_number
-        extra = {"profile": profile, "lens": lens}
-    if focal is None or sensor is None or resolution is None:
+
+def _resolve_optics(profiles_dir: Path, given: dict[str, Any]) -> dict[str, Any]:
+    if "profile" not in given:
+        # lens has a default, and means nothing without a profile
+        given.pop("lens", None)
+    optics = with_profile(profiles_dir, given)
+    if not optics.keys() >= REQUIRED:
         raise ValueError("give a profile, or focal_length_mm, sensor_width_mm and resolution_px")
-    if f_number is not None:
-        extra["f_number"] = f_number
-    return focal, sensor, resolution, f_number, extra
+    return optics
 
 
 def _verify_camera(
@@ -96,28 +78,32 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         """
         if (target_name is None) == (look_at_mm is None):
             raise ValueError("aim at exactly one of target_name and look_at_mm")
-        focal, sensor, resolution, f_number, extra = _resolve_optics(
-            profiles_dir, profile, lens, focal_length_mm, sensor_width_mm, resolution_px, f_number
+        given = {
+            "profile": profile,
+            "lens": lens,
+            "focal_length_mm": focal_length_mm,
+            "sensor_width_mm": sensor_width_mm,
+            "resolution_px": resolution_px,
+            "f_number": f_number,
+            "focus_mm": focus_mm,
+            "parent_name": parent_name,
+        }
+        optics = _resolve_optics(
+            profiles_dir, {key: value for key, value in given.items() if value is not None}
         )
-        if focus_mm is not None:
-            extra["focus_mm"] = focus_mm
-        if parent_name is not None:
-            extra["parent_name"] = parent_name
         aim = {"target_name": target_name} if look_at_mm is None else {"look_at_mm": look_at_mm}
         code = build_change(
             "syren.blender_side.camera",
             "create_camera",
             name=name,
             location_mm=tuple(location_mm),
-            focal_length_mm=focal,
-            sensor_width_mm=sensor,
-            resolution_px=resolution,
             frame_offset_pct=tuple(frame_offset_pct),
             **aim,
-            **extra,
+            **optics,
         )
         info = client.execute(code).result
-        _verify_camera(info, [focal, sensor, *resolution], frame_offset_pct)
+        wanted = [optics["focal_length_mm"], optics["sensor_width_mm"], *optics["resolution_px"]]
+        _verify_camera(info, wanted, frame_offset_pct)
         return info
 
     @server.tool()

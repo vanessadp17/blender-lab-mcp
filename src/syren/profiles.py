@@ -77,6 +77,13 @@ def load_profile(profiles_dir: Path, slug: str) -> Profile:
     return Profile.model_validate_json(files[slug][0].read_text(encoding="utf-8"))
 
 
+def load_lens(profiles_dir: Path, slug: str, name: str) -> Lens:
+    lenses = load_profile(profiles_dir, slug).lenses
+    if name not in lenses:
+        raise ValueError(f"profile {slug!r} has no lens {name!r}; it has {', '.join(lenses)}")
+    return lenses[name]
+
+
 def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
     listed: list[dict[str, Any]] = []
     files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
