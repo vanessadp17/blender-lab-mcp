@@ -17,7 +17,7 @@ In a profile, a lens or a mode (0091) may have `zoom_from`, the zoom at which th
 
 Zoom picks the lens and the mode, so giving them too, or a focal length or sensor width, is an error that says so. A phone without zoom values refuses `zoom` and names its lenses. A zoom below the first step or above the highest is an error that gives the range. The json of a render records `zoom` and `digital_zoom` beside the lens and mode that were picked, and they go when the camera gets other optics.
 
-`save_profile` takes `zoom_from` and `max_zoom`, and `save_mode` takes `zoom_from`. A lens or mode that is saved again keeps its `zoom_from` unless another is given, because it says how the phone uses the lens and not what the lens is. `list_profiles` shows the steps of each phone in order.
+`save_profile` takes `zoom_from` and `max_zoom`, and `save_mode` takes `zoom_from`. A lens or mode that is saved again keeps its `zoom_from` unless another is given, because it says how the phone uses the lens and not what the lens is. Given without any values of the lens or mode, they change only the zoom, so the values and their source stay as they are. `list_profiles` shows the steps of each phone in order.
 
 Working out the steps from the focal lengths was rejected because it is wrong for phones such as the S21. A zoom for cameras was rejected because 3x has no fixed meaning there. They use a focal length (0092), so a lens with a `range` takes no `zoom_from`.
 

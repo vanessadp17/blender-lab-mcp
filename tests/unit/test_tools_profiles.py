@@ -5,7 +5,17 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from tests.mcp_helpers import HIGH, ZOOM_LENS, call, call_text, server_for, write_phone
+from tests.mcp_helpers import (
+    HIGH,
+    PHONE_LENS,
+    WITH_MODES,
+    ZOOM_LENS,
+    ZOOMING,
+    call,
+    call_text,
+    server_for,
+    write_phone,
+)
 
 
 def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> None:
@@ -274,6 +284,65 @@ def test_a_copied_phone_gets_zoom_values_and_uses_them(tmp_path: Path) -> None:
             {"zoom_from": 2, "lens": "main", "mode": "2x"},
         ],
     }
+
+
+def saved_lenses(tmp_path: Path) -> dict[str, Any]:
+    path = tmp_path / "assets" / "camera_profiles" / "custom" / "mine.json"
+    return json.loads(path.read_text())["lenses"]
+
+
+def test_zoom_values_alone_change_nothing_else(tmp_path: Path) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    main = {"profile": "mine", "lens": "main"}
+    before = saved_lenses(tmp_path)["main"]
+    failed, data = call(server, "save_profile", **main, zoom_from=1, max_zoom=30)
+    assert not failed, data
+    assert data["values"]["source"] == PHONE_LENS["source"]
+    failed, data = call(server, "save_mode", **main, mode="2x", zoom_from=2)
+    assert not failed, data
+    modes = {**before["modes"], "2x": {**before["modes"]["2x"], "zoom_from": 2}}
+    assert saved_lenses(tmp_path)["main"] == {**before, "zoom_from": 1, "modes": modes}
+    failed, data = call(server, "save_profile", **main, max_zoom=20)
+    assert not failed, data
+    assert saved_lenses(tmp_path)["main"]["zoom_from"] == 1
+    _, listed = call(server, "list_profiles")
+    mine = next(entry for entry in listed["profiles"] if entry["slug"] == "mine")
+    assert mine["zoom"]["max_zoom"] == 20
+
+
+def test_a_mode_can_get_a_source_with_its_zoom(tmp_path: Path) -> None:
+    write_phone(tmp_path, ZOOMING, max_zoom=25)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    half = {"profile": "mine", "lens": "main", "mode": "2x"}
+    failed, data = call(server, "save_mode", **half, zoom_from=3, source="the maker")
+    assert not failed, data
+    assert data["values"] == {"sensor_width_mm": 3.395, "zoom_from": 3, "source": "the maker"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "given", "fault"),
+    [
+        ("save_profile", {"lens": "main"}, "give the values of the lens, or zoom_from or max_zoom"),
+        ("save_profile", {"lens": "tele", "zoom_from": 5}, "has no lens 'tele'; it has main"),
+        ("save_profile", {"lens": "main", "f_number": 2, "zoom_from": 1}, "resolution_px"),
+        ("save_mode", {"lens": "main", "mode": "3x", "zoom_from": 3}, "give resolution_px or"),
+        ("save_mode", {"lens": "main", "mode": "2x"}, "give resolution_px or"),
+    ],
+)
+def test_zoom_values_alone_need_a_saved_lens_or_mode(
+    tmp_path: Path, tool: str, given: dict[str, Any], fault: str
+) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    before = saved_lenses(tmp_path)
+    failed, text = call_text(server, tool, profile="mine", **given)
+    assert failed
+    assert fault in text
+    assert saved_lenses(tmp_path) == before
 
 
 def test_saving_a_lens_reports_the_modes_it_kept(tmp_path: Path) -> None:
