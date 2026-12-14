@@ -63,7 +63,7 @@ def render_image(
         }
         metadata_path.write_text(json.dumps(metadata, indent=2))
     except Exception:
-        _free(image_path)
+        _delete_render_files(image_path)
         raise
     return {
         "image_path": str(image_path),
@@ -307,7 +307,7 @@ def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
             return project, folder / f"{number:04d}{extension}", number
 
 
-def _free(image_path: Path) -> None:
+def _delete_render_files(image_path: Path) -> None:
     for path in image_path.parent.iterdir():
         match = re.fullmatch(NUMBERED, path.stem)
         if match and match[1] == image_path.stem:
