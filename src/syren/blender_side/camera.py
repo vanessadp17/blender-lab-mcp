@@ -6,6 +6,16 @@ import bpy
 
 Point = tuple[float, float, float]
 PERCENT = 100
+POSE_KEYS = (
+    "resolution_px",
+    "f_number",
+    "focus_distance_mm",
+    "profile",
+    "lens",
+    "target_mm",
+    "frame_offset_pct",
+    "target_name",
+)
 
 
 def create_camera(
@@ -56,13 +66,137 @@ def create_camera(
     scene.render.resolution_percentage = PERCENT
     scene.camera = obj
     bpy.context.view_layer.update()
+    return _report(obj, unit, corners, target, focus)
 
-    def project(point: Sequence[float]) -> tuple[float, float] | None:
-        return _project(obj.matrix_world, point, focal_length_mm, sensor_width_mm, sensor_height_mm)
 
-    bounds, in_frame = _frame_bounds([project(c) for c in corners])
-    offset = project(target) if target is not None else None
-    return _report(scene, obj, unit, (target, offset), (bounds, in_frame), focus)
+def pose_camera(
+    name: str,
+    location_mm: Point | None = None,
+    target_name: str | None = None,
+    look_at_mm: Point | None = None,
+    frame_offset_pct: tuple[float, float] | None = None,
+    focal_length_mm: float | None = None,
+    sensor_width_mm: float | None = None,
+    resolution_px: tuple[int, int] | None = None,
+    f_number: float | None = None,
+    focus_mm: float | None = None,
+    profile: str | None = None,
+    lens: str | None = None,
+    **_options: object,
+) -> dict[str, Any]:
+    obj = _find_camera(name)
+    unit = 1000 * bpy.context.scene.unit_settings.scale_length
+    previous = _camera_state(obj)
+    optics, resolution = _pose_optics(obj, focal_length_mm, sensor_width_mm, resolution_px)
+    location = tuple(obj.location) if location_mm is None else _metres(location_mm, unit)
+    corners, target, kept_name, offset = _pose_aim(
+        obj, (target_name, look_at_mm), frame_offset_pct, unit
+    )
+    rotation = (
+        tuple(obj.rotation_euler) if target is None else _aim(location, target, *optics, offset)
+    )
+    f_number = obj.get("f_number") if f_number is None else f_number
+    if focus_mm is None and target is None:
+        focus_mm = obj.get("focus_distance_mm")
+    focus = _focus_distance(f_number, focus_mm, unit, location, target)
+    new_optics = (focal_length_mm, sensor_width_mm, resolution_px) != (None, None, None)
+    labels = (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
+
+    _set_optics(obj.data, optics, (f_number, focus))
+    obj.location, obj.rotation_euler = location, rotation
+    properties = _custom_properties(
+        resolution, (f_number, focus, unit), labels, (target, offset, kept_name)
+    )
+    _replace_properties(obj, properties)
+    bpy.context.view_layer.update()
+    return {**_report(obj, unit, corners, target, focus), "previous": previous}
+
+
+def restore_camera(name: str, state: dict[str, Any], **_options: object) -> dict[str, Any]:
+    obj = _find_camera(name)
+    data = obj.data
+    dof: Any = data.dof
+    obj.location, obj.rotation_euler = state["location"], state["rotation"]
+    data.lens, data.sensor_width, data.sensor_height = state["optics"]
+    dof.use_dof, dof.aperture_fstop, dof.focus_distance = state["dof"]
+    _replace_properties(obj, state["properties"])
+    bpy.context.view_layer.update()
+    return {"name": obj.name}
+
+
+def _find_camera(name: str) -> Any:
+    obj = bpy.data.objects.get(name)
+    if obj is None:
+        raise ValueError(f"camera {name!r} does not exist")
+    if obj.type != "CAMERA":
+        raise ValueError(f"{name!r} is not a camera")
+    return obj
+
+
+def _camera_state(obj: Any) -> dict[str, Any]:
+    data = obj.data
+    dof: Any = data.dof
+    return {
+        "location": list(obj.location),
+        "rotation": list(obj.rotation_euler),
+        "optics": [data.lens, data.sensor_width, data.sensor_height],
+        "dof": [dof.use_dof, dof.aperture_fstop, dof.focus_distance],
+        "properties": {key: _plain(obj[key]) for key in POSE_KEYS if key in obj},
+    }
+
+
+def _plain(value: Any) -> Any:
+    return value.to_list() if hasattr(value, "to_list") else value
+
+
+def _replace_properties(obj: Any, properties: dict[str, Any]) -> None:
+    for key in POSE_KEYS:
+        if key in obj:
+            del obj[key]
+    for key, value in properties.items():
+        obj[key] = value
+
+
+def _metres(point_mm: Sequence[float], unit: float) -> Point:
+    return (point_mm[0] / unit, point_mm[1] / unit, point_mm[2] / unit)
+
+
+def _pose_optics(
+    obj: Any,
+    focal_length_mm: float | None,
+    sensor_width_mm: float | None,
+    resolution_px: tuple[int, int] | None,
+) -> tuple[tuple[float, float, float], tuple[int, int]]:
+    data = obj.data
+    focal = data.lens if focal_length_mm is None else focal_length_mm
+    sensor_w = data.sensor_width if sensor_width_mm is None else sensor_width_mm
+    render = bpy.context.scene.render
+    size: Any = (
+        resolution_px or obj.get("resolution_px") or (render.resolution_x, render.resolution_y)
+    )
+    resolution = (int(size[0]), int(size[1]))
+    return (focal, sensor_w, sensor_w * resolution[1] / resolution[0]), resolution
+
+
+def _pose_aim(
+    obj: Any,
+    aim: tuple[str | None, Point | None],
+    frame_offset_pct: tuple[float, float] | None,
+    unit: float,
+) -> tuple[list[Point], Point | None, str | None, tuple[float, float]]:
+    target_name, look_at_mm = aim
+    if target_name is None and look_at_mm is None:
+        stored = obj.get("target_name")
+        if stored is not None and stored in bpy.data.objects:
+            target_name = stored
+        elif "target_mm" in obj:
+            look_at_mm = tuple(obj["target_mm"])
+        elif frame_offset_pct is not None:
+            raise ValueError(f"camera {obj.name!r} has no target to place at frame_offset_pct")
+    if frame_offset_pct is None:
+        frame_offset_pct = tuple(obj.get("frame_offset_pct", (0.0, 0.0)))
+    corners, target = _resolve_target(target_name, look_at_mm, unit)
+    return corners, target, target_name, (frame_offset_pct[0], frame_offset_pct[1])
 
 
 def _new_camera(
@@ -73,42 +207,50 @@ def _new_camera(
     dof_settings: tuple[float | None, float | None],
 ) -> Any:
     data = bpy.data.cameras.new(name)
-    data.lens, data.sensor_width, data.sensor_height = optics
     data.sensor_fit = "HORIZONTAL"
-    f_number, focus = dof_settings
-    if focus is not None and f_number is not None:
-        dof: Any = data.dof
-        dof.use_dof = True
-        dof.aperture_fstop = f_number
-        dof.focus_distance = focus
+    _set_optics(data, optics, dof_settings)
     obj = bpy.data.objects.new(name, data)
     scene.collection.objects.link(obj)
     obj.location, obj.rotation_euler = pose
     return obj
 
 
-def _report(
-    scene: Any,
-    obj: Any,
-    unit: float,
-    aim: tuple[Point | None, tuple[float, float] | None],
-    framing: tuple[list[list[float]] | None, bool | None],
-    focus: float | None,
-) -> dict[str, Any]:
-    data, target, offset = obj.data, aim[0], aim[1]
+def _set_optics(
+    data: Any, optics: tuple[float, float, float], dof_settings: tuple[float | None, float | None]
+) -> None:
+    data.lens, data.sensor_width, data.sensor_height = optics
+    f_number, focus = dof_settings
     dof: Any = data.dof
+    dof.use_dof = focus is not None and f_number is not None
+    if dof.use_dof:
+        dof.aperture_fstop = f_number
+        dof.focus_distance = focus
+
+
+def _report(
+    obj: Any, unit: float, corners: list[Point], target: Point | None, focus: float | None
+) -> dict[str, Any]:
+    data = obj.data
+    dof: Any = data.dof
+    optics = (data.lens, data.sensor_width, data.sensor_height)
+
+    def project(point: Sequence[float]) -> tuple[float, float] | None:
+        return _project(obj.matrix_world, point, *optics)
+
+    bounds, in_frame = _frame_bounds([project(c) for c in corners])
+    offset = project(target) if target is not None else None
     return {
         "name": obj.name,
         "location_mm": [value * unit for value in obj.location],
         "focal_length_mm": data.lens,
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
-        "resolution_px": [scene.render.resolution_x, scene.render.resolution_y],
+        "resolution_px": [int(value) for value in obj["resolution_px"]],
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
         "target_mm": _scaled(target, unit),
         "frame_offset_pct": list(offset) if offset is not None else None,
-        "target_bounds_pct": framing[0],
-        "target_fully_in_frame": framing[1],
+        "target_bounds_pct": bounds,
+        "target_fully_in_frame": in_frame,
         "f_number": dof.aperture_fstop if focus is not None else None,
         "focus_distance_mm": dof.focus_distance * unit if focus is not None else None,
     }
