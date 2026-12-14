@@ -79,8 +79,10 @@ def _read(path: Path) -> Profile:
     try:
         return Profile.model_validate_json(path.read_text(encoding="utf-8"))
     except ValidationError as exc:
-        faults = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+        faults = (f"{'.'.join(map(str, e['loc'])) or 'file'}: {e['msg']}" for e in exc.errors())
         raise ValueError(f"{path} is not a valid profile; {'; '.join(faults)}") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path} is not a valid profile; it is not utf-8 text") from exc
 
 
 def load_profile(profiles_dir: Path, slug: str) -> Profile:
@@ -97,11 +99,16 @@ def load_lens(profiles_dir: Path, slug: str, name: str) -> Lens:
     return lenses[name]
 
 
-def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
+def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
     listed: list[dict[str, Any]] = []
+    broken: list[dict[str, Any]] = []
     files = find_files(BUILTIN_DIR, profiles_dir / CUSTOM_DIR)
     for slug, (path, custom) in sorted(files.items()):
-        profile = _read(path)
+        try:
+            profile = _read(path)
+        except ValueError as exc:
+            broken.append({"slug": slug, "error": str(exc)})
+            continue
         listed.append(
             {
                 "slug": slug,
@@ -111,7 +118,7 @@ def list_profiles(profiles_dir: Path) -> list[dict[str, Any]]:
                 "lenses": list(profile.lenses),
             }
         )
-    return listed
+    return {"profiles": listed, "broken": broken}
 
 
 def lens_from_exif(path: Path, source: str | None = None) -> Lens:

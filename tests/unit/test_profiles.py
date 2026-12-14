@@ -130,11 +130,9 @@ def test_a_broken_profile_names_its_file_and_each_fault(tmp_path: Path) -> None:
     path = str(tmp_path / "custom" / "mine.json")
     with pytest.raises(ValueError, match="is not a valid profile") as load:
         load_profile(tmp_path, "mine")
-    with pytest.raises(ValueError, match="is not a valid profile") as listing:
-        list_profiles(tmp_path)
     with pytest.raises(ValueError, match="is not a valid profile") as save:
         save_profile(tmp_path, "mine", "wide", Lens.model_validate(LENS))
-    for caught in (load, listing, save):
+    for caught in (load, save):
         text = str(caught.value)
         assert text.startswith(path)
         assert "lenses.main.f_number: Input should be greater than 0" in text
@@ -166,14 +164,37 @@ def test_a_custom_profile_is_found_beside_the_built_in_ones(tmp_path: Path) -> N
 def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path, builtin_dir: Path) -> None:
     write_profile(builtin_dir, "phone_one")
     write_profile(tmp_path / "custom", "mine", {"main": LENS, "tele": LENS})
-    listed = {entry["slug"]: entry for entry in list_profiles(tmp_path)}
+    listed = {entry["slug"]: entry for entry in list_profiles(tmp_path)["profiles"]}
     assert listed["phone_one"]["custom"] is False
     assert listed["mine"]["custom"] is True
     assert listed["mine"]["lenses"] == ["main", "tele"]
 
 
 def test_a_missing_profiles_folder_lists_nothing(tmp_path: Path) -> None:
-    assert list_profiles(tmp_path / "nowhere") == []
+    assert list_profiles(tmp_path / "nowhere") == {"profiles": [], "broken": []}
+
+
+@pytest.mark.parametrize(
+    ("content", "fault"),
+    [
+        (json.dumps({"name": "Mine", "maker": "x", "lenses": {"main": OLD}}), "old profile format"),
+        ("{not json", "Invalid JSON"),
+        ("\U000000ff", "utf-8"),
+    ],
+)
+def test_a_broken_profile_is_listed_apart_from_the_good_ones(
+    tmp_path: Path, builtin_dir: Path, content: str, fault: str
+) -> None:
+    write_profile(builtin_dir, "phone_one")
+    write_profile(tmp_path / "custom", "yours")
+    path = tmp_path / "custom" / "mine.json"
+    path.write_bytes(content.encode("latin-1"))
+    listed = list_profiles(tmp_path)
+    assert [entry["slug"] for entry in listed["profiles"]] == ["phone_one", "yours"]
+    [broken] = listed["broken"]
+    assert broken["slug"] == "mine"
+    assert str(path) in broken["error"]
+    assert fault in broken["error"]
 
 
 def test_a_saved_profile_is_loaded_back_from_the_custom_folder(tmp_path: Path) -> None:
@@ -221,7 +242,8 @@ def test_a_custom_profile_wins_over_a_built_in_one_added_later(
     save_profile(tmp_path, "phone_one", "main", Lens.model_validate(LENS), name="Mine")
     write_profile(builtin_dir, "phone_one")
     assert load_profile(tmp_path, "phone_one").name == "Mine"
-    assert [(p["name"], p["custom"]) for p in list_profiles(tmp_path)] == [("Mine", True)]
+    listed = list_profiles(tmp_path)["profiles"]
+    assert [(p["name"], p["custom"]) for p in listed] == [("Mine", True)]
     save_profile(tmp_path, "phone_one", "tele", Lens.model_validate(LENS))
     assert set(load_profile(tmp_path, "phone_one").lenses) == {"main", "tele"}
 

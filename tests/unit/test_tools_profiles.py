@@ -20,6 +20,7 @@ def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> No
             "lenses": ["main"],
         }
     ]
+    assert data["broken"] == []
 
 
 def exif_photo(path: Path) -> Path:
