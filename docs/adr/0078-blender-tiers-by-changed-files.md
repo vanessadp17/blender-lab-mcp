@@ -19,6 +19,6 @@ When the tiers run, the floor and the check of changed lines both include blende
 
 Nobody has to remember a label. These pull requests use two more jobs of about a minute each.
 
-Only the bpy tier counts for coverage of blender_side, because the integration tier runs that code in a separate Blender process. A changed line that only a GPU can reach needs a `# pragma: no cover` with its reason, because CI has no GPU.
+Only the bpy tier counts for coverage of blender_side, because the integration tier runs that code in a separate Blender process. CI has no GPU, so the code that picks one is tested there with made-up devices. Whether a real GPU renders is only tested on a developer machine, by the tests with the gpu marker (0026).
 
 A change outside the list can still break an integration test, for example in the MCP tools, and is found at release time. So is a commit pushed straight to dev.
