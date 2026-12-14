@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from tests.mcp_helpers import call, server_for, write_phone
+from tests.mcp_helpers import call, call_text, server_for, write_phone
 
 
 def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> None:
@@ -42,6 +42,8 @@ def test_profile_from_photo_saves_a_custom_profile(tmp_path: Path) -> None:
     saved = tmp_path / "assets" / "camera_profiles" / "custom" / "my_phone.json"
     assert data["path"] == str(saved)
     assert data["values"]["equivalent_focal_mm"] == 26
+    assert "sensor_width_mm" not in data["values"]
+    assert data["sensor"]["sensor_width_mm"] == pytest.approx(6.79, abs=0.005)
     assert json.loads(saved.read_text())["lenses"]["main"]["f_number"] == 1.6
 
 
@@ -53,20 +55,22 @@ def test_profile_from_photo_rejects_a_file_without_exif(tmp_path: Path) -> None:
     assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
 
 
-def test_save_profile_stores_typed_values(tmp_path: Path) -> None:
+@pytest.mark.parametrize("size", [{"sensor_width_mm": 6.79}, {"equivalent_focal_mm": 26}])
+def test_save_profile_stores_typed_values(tmp_path: Path, size: dict[str, float]) -> None:
     failed, data = call(
         server_for(1, tmp_path),
         "save_profile",
         profile="typed",
         lens="main",
         focal_length_mm=5.1,
-        sensor_width_mm=6.79,
         resolution_px=[4032, 3024],
         f_number=1.6,
+        **size,
     )
     assert not failed
-    assert data["values"]["sensor_width_from"] == "typed"
-    assert data["values"]["equivalent_focal_mm"] == pytest.approx(26, abs=0.2)
+    assert data["values"].items() >= size.items()
+    assert data["sensor"]["sensor_width_mm"] == pytest.approx(6.79, abs=0.005)
+    assert data["sensor"]["equivalent_focal_mm"] == pytest.approx(26, abs=0.02)
     failed, listed = call(server_for(1, tmp_path), "list_profiles")
     assert [entry["slug"] for entry in listed["profiles"]] == ["typed"]
 
@@ -86,6 +90,25 @@ def test_save_profile_rejects_bad_values(args: dict[str, object], tmp_path: Path
     }
     failed, _ = call(server_for(1, tmp_path), "save_profile", **{**values, **args})
     assert failed
+    assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
+
+
+@pytest.mark.parametrize("sizes", [{}, {"sensor_width_mm": 6.79, "equivalent_focal_mm": 26}])
+def test_save_profile_takes_the_sensor_size_in_one_way(
+    tmp_path: Path, sizes: dict[str, float]
+) -> None:
+    failed, text = call_text(
+        server_for(1, tmp_path),
+        "save_profile",
+        profile="typed",
+        lens="main",
+        focal_length_mm=5.1,
+        resolution_px=[4032, 3024],
+        f_number=1.6,
+        **sizes,
+    )
+    assert failed
+    assert "give one of equivalent_focal_mm and sensor_width_mm" in text
     assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
 
 

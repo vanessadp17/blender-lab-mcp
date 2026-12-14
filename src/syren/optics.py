@@ -103,8 +103,9 @@ def with_profile(
     if not isinstance(optics, ProfileOptics):
         return own
     lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
-    fields = lens.model_dump(include=OPTICS | {"f_number"}) | own
-    if _is_still(lens.model_dump(), optics.lens, own):
+    real = lens.model_dump(include=OPTICS) | lens.sensor_sizes()
+    fields = {key: real[key] for key in OPTICS} | {"f_number": lens.f_number} | own
+    if _is_still(real, optics.lens, own):
         fields |= optics.model_dump(include=NAMES)
     return fields
 

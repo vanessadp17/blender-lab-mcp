@@ -36,44 +36,42 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         """
         values = profiles.lens_from_exif(Path(path), source)
         saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
-        return {
-            "profile": profile,
-            "lens_name": lens,
-            "values": values.model_dump(),
-            "path": str(saved),
-        }
+        return _saved(profile, lens, values, saved)
 
     @server.tool()
     def save_profile(
         profile: str,
         lens: str,
         focal_length_mm: Mm,
-        sensor_width_mm: Mm,
         resolution_px: tuple[Px, Px],
         f_number: Mm,
+        sensor_width_mm: Mm | None = None,
+        equivalent_focal_mm: Mm | None = None,
         name: str | None = None,
     ) -> dict[str, Any]:
         """Save a custom profile lens from typed values, in millimetres.
 
-        resolution_px is (width, height). The 35mm equivalent focal length is worked out from the
-        sensor. A built in profile name cannot be reused.
+        resolution_px is (width, height). Give the size of the sensor as sensor_width_mm or as the
+        35mm equivalent focal length, equivalent_focal_mm, and not both. The result has both, to
+        compare with the spec sheet. A built in profile name cannot be reused.
         """
-        resolution = (resolution_px[0], resolution_px[1])
         values = profiles.Lens(
             focal_length_mm=focal_length_mm,
-            equivalent_focal_mm=profiles.equivalent_focal_mm(
-                focal_length_mm, sensor_width_mm, resolution
-            ),
+            equivalent_focal_mm=equivalent_focal_mm,
             sensor_width_mm=sensor_width_mm,
-            resolution_px=resolution,
+            resolution_px=resolution_px,
             f_number=f_number,
-            sensor_width_from="typed",
             source="typed by hand",
         )
         saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
-        return {
-            "profile": profile,
-            "lens_name": lens,
-            "values": values.model_dump(),
-            "path": str(saved),
-        }
+        return _saved(profile, lens, values, saved)
+
+
+def _saved(profile: str, lens: str, values: profiles.Lens, path: Path) -> dict[str, Any]:
+    return {
+        "profile": profile,
+        "lens_name": lens,
+        "values": values.model_dump(exclude_none=True),
+        "sensor": values.sensor_sizes(),
+        "path": str(path),
+    }

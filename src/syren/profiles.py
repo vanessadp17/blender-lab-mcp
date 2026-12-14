@@ -1,7 +1,7 @@
 import math
 import re
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Self, cast
 
 from PIL import Image, UnidentifiedImageError
 from pydantic import (
@@ -14,7 +14,6 @@ from pydantic import (
 )
 
 FULL_FRAME_DIAGONAL_MM = 43.267
-EQUIVALENT_TOLERANCE = 0.05
 BUILTIN_DIR = Path(__file__).parent / "assets" / "camera_profiles"
 CUSTOM_DIR = "custom"
 PLAIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -26,39 +25,38 @@ F_NUMBER = 33437
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
-def equivalent_focal_mm(
-    focal_length_mm: float, sensor_width_mm: float, resolution_px: tuple[int, int]
-) -> float:
-    width_px, height_px = resolution_px
-    diagonal = sensor_width_mm * math.hypot(width_px, height_px) / width_px
-    return focal_length_mm * FULL_FRAME_DIAGONAL_MM / diagonal
-
-
 class Lens(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     focal_length_mm: Positive
-    equivalent_focal_mm: Positive
-    sensor_width_mm: Positive
+    equivalent_focal_mm: Positive | None = None
+    sensor_width_mm: Positive | None = None
     resolution_px: tuple[PositiveInt, PositiveInt]
     f_number: Positive
-    sensor_width_from: Literal["exif", "pixel_pitch", "typed"]
     source: str = Field(min_length=1)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _is_not_the_old_format(cls, data: object) -> object:
+        origin = cast("Any", data).get("sensor_width_from") if isinstance(data, dict) else None
+        if origin is not None:
+            spare = "sensor_width_mm" if origin == "exif" else "equivalent_focal_mm"
+            raise ValueError(f"old profile format, delete sensor_width_from and {spare}")
+        return cast("object", data)
+
     @model_validator(mode="after")
-    def _equivalent_matches_the_sensor(self) -> "Lens":
-        derived = equivalent_focal_mm(
-            self.focal_length_mm, self.sensor_width_mm, self.resolution_px
-        )
-        if (
-            abs(derived - self.equivalent_focal_mm)
-            > EQUIVALENT_TOLERANCE * self.equivalent_focal_mm
-        ):
-            raise ValueError(
-                f"equivalent focal length {self.equivalent_focal_mm} mm does not match the "
-                f"sensor, which gives {derived:.1f} mm"
-            )
+    def _one_sensor_size(self) -> Self:
+        if (self.equivalent_focal_mm is None) == (self.sensor_width_mm is None):
+            raise ValueError("give one of equivalent_focal_mm and sensor_width_mm")
         return self
+
+    def sensor_sizes(self) -> dict[str, float]:
+        width_px, height_px = self.resolution_px
+        shape = width_px / math.hypot(width_px, height_px)
+        # the two sizes of a lens always have this product, so each gives the other
+        product = self.focal_length_mm * FULL_FRAME_DIAGONAL_MM * shape
+        width = self.sensor_width_mm or product / cast("float", self.equivalent_focal_mm)
+        return {"equivalent_focal_mm": product / width, "sensor_width_mm": width}
 
 
 class Profile(BaseModel):
@@ -138,14 +136,11 @@ def lens_from_exif(path: Path, source: str | None = None) -> Lens:
             raise ValueError(f"{path.name} has no {name} in its EXIF")
         values.append(float(tags[tag]))
     focal, equivalent, f_number = values
-    diagonal = FULL_FRAME_DIAGONAL_MM * focal / equivalent
     return Lens(
         focal_length_mm=focal,
         equivalent_focal_mm=equivalent,
-        sensor_width_mm=diagonal * width_px / math.hypot(width_px, height_px),
         resolution_px=(width_px, height_px),
         f_number=f_number,
-        sensor_width_from="exif",
         source=source or f"EXIF of {path.name}",
     )
 
@@ -175,5 +170,5 @@ def save_profile(
     lenses[lens_name] = lens
     profile = Profile(name=name or slug, maker=maker, lenses=lenses)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(profile.model_dump_json(indent=2), encoding="utf-8")
+    path.write_text(profile.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
     return path
