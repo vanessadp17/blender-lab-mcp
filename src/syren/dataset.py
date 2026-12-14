@@ -424,12 +424,17 @@ def build_index(folder: Path) -> tuple[Path, list[str]]:
 
 
 def _plain_renders(folder: Path) -> tuple[list[tuple[Path, PlainRender]], list[str]]:
-    numbered = [path for path in folder.glob("*.json") if re.fullmatch(r"\d{4,}", path.stem)]
-    found = [(path, _read_plain(path)) for path in sorted(numbered, key=lambda p: int(p.stem))]
+    numbered = sorted(
+        (path for path in folder.glob("*.json") if re.fullmatch(r"\d{4,}", path.stem)),
+        key=lambda path: int(path.stem),
+    )
+    # an empty json holds the number of a render that has not finished
+    found = [(path, _read_plain(path)) for path in numbered if path.stat().st_size]
     renders = [(path, plain) for path, plain in found if (folder / plain.image).is_file()]
     if not renders:
         raise ValueError(f"no renders in {folder}")
-    return renders, [path.name for path, plain in found if not (folder / plain.image).is_file()]
+    kept = {path for path, _ in renders}
+    return renders, [path.name for path in numbered if path not in kept]
 
 
 def _read_plain(path: Path) -> PlainRender:
