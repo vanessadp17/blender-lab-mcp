@@ -102,3 +102,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0096](0096-unknown-arguments-are-refused.md) | Unknown arguments are refused | Accepted | Yes | [30263f6](https://github.com/vanessadp17/syren/commit/30263f6f0c099d074739a147b2dcf74bbe44954b), [7279507](https://github.com/vanessadp17/syren/commit/7279507a5482d7e3a0dda0240ca15337183d8457) |
 | [0097](0097-each-fact-in-a-profile-once.md) | Each fact in a profile once | Accepted | Partial | [6aa66b5](https://github.com/vanessadp17/syren/commit/6aa66b506b44aced78aa00a4c730cf403ebbc924) |
 | [0098](0098-the-thing-before-the-action-in-commands.md) | The thing before the action in commands | Accepted | No | none |
+| [0099](0099-guided-editing-in-the-terminal.md) | Guided editing in the terminal | Partly accepted | No | none |
