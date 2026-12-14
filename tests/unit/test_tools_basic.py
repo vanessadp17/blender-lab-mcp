@@ -82,6 +82,7 @@ def test_instructions_point_at_real_tools(tmp_path: Path) -> None:
         "create_camera",
         "render_camera",
         "render_shots",
+        "orbit_shots",
         "list_objects",
         "get_object",
         "list_cameras",

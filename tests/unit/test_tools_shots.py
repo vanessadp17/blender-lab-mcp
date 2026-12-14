@@ -458,3 +458,101 @@ def test_another_project_opened_before_the_first_shot_moves_no_camera(tmp_path: 
     assert "no shot was rendered" in text
     assert "not put back" not in text
     assert shop.functions().count("current_project") == 2
+
+
+def test_an_orbit_around_an_object_asks_blender_for_its_centre_only(tmp_path: Path) -> None:
+    def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function == "target_centre":
+            assert asked == {"target_name": "chair"}
+            return {"centre_mm": [0, 0, 450]}
+        return None
+
+    shop = Shop(answer)
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "orbit_shots",
+            camera_name="phone",
+            target_name="chair",
+            distance_mm=2000,
+            height_mm=1200,
+            count=4,
+        )
+    assert not failed, data
+    assert shop.functions() == ["target_centre"]
+    assert "mark_scene" not in fake.requests[0]["code"]
+    assert data["shots"][0] == {
+        "camera_name": "phone",
+        "location_mm": [0, -2000, 1200],
+        "target_name": "chair",
+    }
+    assert [shot["location_mm"] for shot in data["shots"][1:]] == [
+        [2000, 0, 1200],
+        [0, 2000, 1200],
+        [-2000, 0, 1200],
+    ]
+
+
+def test_an_orbit_around_a_point_needs_no_blender(tmp_path: Path) -> None:
+    failed, data = call(
+        server_for(1, tmp_path),
+        "orbit_shots",
+        camera_name="phone",
+        look_at_mm=[0, 0, 500],
+        distance_mm=1000,
+        height_mm=800,
+        count=3,
+        span_deg=90,
+        frame_offset_pct=[10, 0],
+        profile="phone_one",
+        lens="main",
+        f_number=2.8,
+    )
+    assert not failed, data
+    assert [shot["location_mm"] for shot in data["shots"]] == [
+        [0, -1000, 800],
+        [707.107, -707.107, 800],
+        [1000, 0, 800],
+    ]
+    assert data["shots"][1] == {
+        "camera_name": "phone",
+        "location_mm": [707.107, -707.107, 800],
+        "look_at_mm": [0, 0, 500],
+        "frame_offset_pct": [10, 0],
+        "profile": "phone_one",
+        "lens": "main",
+        "f_number": 2.8,
+    }
+
+
+@pytest.mark.parametrize("aim", [{}, {"target_name": "chair", "look_at_mm": [0, 0, 0]}])
+def test_an_orbit_goes_around_exactly_one_target(tmp_path: Path, aim: dict[str, Any]) -> None:
+    failed, text = call_text(
+        server_for(1, tmp_path),
+        "orbit_shots",
+        camera_name="phone",
+        distance_mm=1000,
+        height_mm=800,
+        count=3,
+        **aim,
+    )
+    assert failed
+    assert "exactly one of target_name and look_at_mm" in text
+
+
+def test_an_orbit_can_be_rendered_as_it_is(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        server = server_for(fake.port, tmp_path)
+        _, orbit = call(
+            server,
+            "orbit_shots",
+            camera_name="phone",
+            look_at_mm=[0, 0, 500],
+            distance_mm=1000,
+            height_mm=800,
+            count=3,
+        )
+        failed, data = call(server, "render_shots", shots=orbit["shots"])
+    assert not failed, data
+    assert len(data["shots"]) == 3
