@@ -55,4 +55,4 @@ The public list is a promise: removing or renaming a name on it is a breaking ch
 
 Code that imports `syren.layouts`, `syren.layout_writer`, `syren.layout_library` or `syren.regions` has to change. These were never documented. Tests that replace a value in `syren.dataset` have to replace it in `syren.dataset.dataset`.
 
-Branches that edit the moved files have to be rebased, so the move waits for the dataset formats in progress (0059). The history of a moved file needs `git log --follow`.
+Branches that edit the moved files have to be rebased, so the move comes before the new dataset formats (0059). The history of a moved file needs `git log --follow`.
