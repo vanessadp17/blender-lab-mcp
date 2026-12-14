@@ -23,7 +23,7 @@ A shot names an existing camera and gives only what changes. What it leaves out 
 
 A camera that keeps its target is aimed at it again after it moves or gets other optics, so the target stays at its frame offset. A target object that has moved is followed. A camera with depth of field focuses on its target again, unless the shot gives `focus_mm`, and a camera without a target keeps its focus distance. A shot with other optics and no profile removes the profile and lens the camera had, because they no longer describe it. A profile without a lens takes `main`, as in `create_camera`.
 
-A `split` given for the whole list is used by every shot that gives none.
+A `split` given for the whole list is used by every shot that gives none. Without one, the shots that give none share one split, which `choose_split` picks once for all of them, because the views of one list look alike (0058). A dataset made from one list therefore has an empty `val`, which YOLO needs images in, so the tool text says to render another arrangement into it.
 
 Engine, samples, device, format, quality, the dataset, its layout, and `masks`, `depth`, `normals` and `boxes` are given once for the whole list. A dataset with images that differ in these is uneven ground truth. With a layout, the same arguments are refused as for `render_camera`.
 
@@ -33,10 +33,12 @@ The server renders the shots one after another, with one call to Blender to pose
 
 Before the first shot the server saves the pose, optics and custom properties of each camera in the list, and it puts them back after the last one, also when a shot fails. A list leaves the scene as it found it, and the json of each image holds the pose that made it. Posing and restoring change the scene, so both go through `build_change` and the scene gets the mark (0054). A crash between the two then leaves a changed scene that has the mark too.
 
+Other clients can change the scene between two shots. Before each shot and before the cameras are put back, the server asks Blender which project is open, which takes about a millisecond. When another project was opened, the list stops with an error that names both, and the cameras are not put back, because the cameras of that name now belong to the other project. Other changes inside the same project are accepted.
+
 The list stops at the first shot that fails: Blender raises an error, an image is missing or empty, a render runs past its timeout, a target does not land where it was asked to, the layout refuses an image, or another client opened another project (0076). Such a cause usually holds for the shots after it too. The error names the shot that failed and lists the shots that were done. Their files and dataset images stay.
 
 The result holds, for each shot, what the render returned and where the target landed, with `target_fully_in_frame` as `create_camera` reports it.
 
 ## Consequences
 
-Moving, aiming and changing the optics of an existing camera is built here, which is most of editing cameras (#67). A long list holds the camera of the user for its whole run, and another client that moves that camera meanwhile has its change undone at the end. Shots in one list cannot use other render settings, so a test of several engines takes several lists. Two Blenders that render plain numbered images into one project can still pick the same number, which a later change fixes.
+Moving, aiming and changing the optics of an existing camera is built here, which is most of editing cameras (#67). A long list holds the camera of the user for its whole run, and another client that moves that camera meanwhile has its change undone at the end. A list that stops because another project was opened leaves its cameras where the last shot put them, in a project that is no longer open. Shots in one list cannot use other render settings, so a test of several engines takes several lists. Two Blenders that render plain numbered images into one project can still pick the same number, which a later change fixes.
