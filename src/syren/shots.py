@@ -1,5 +1,6 @@
-from collections.abc import Sequence
-from dataclasses import replace
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Any, Self, cast
 
@@ -18,6 +19,8 @@ PROJECT = "syren.blender_side.project"
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Name = Annotated[str, Field(min_length=1)]
 Point = tuple[Finite, Finite, Finite]
+MAX_ORBIT = 1000
+FULL_TURN = 360
 CHECKED = {
     "location_mm": 1e-3,
     "focal_length_mm": 1e-3,
@@ -57,6 +60,48 @@ class Shot(BaseModel):
         if self.lens is not None and self.profile is None:
             raise ValueError("a lens needs its profile")
         return self
+
+
+@dataclass(frozen=True)
+class Circle:
+    centre_mm: Sequence[float]
+    distance_mm: float
+    height_mm: float
+    count: int
+    start_deg: float = 0
+    span_deg: float = FULL_TURN
+
+
+def orbit(
+    camera_name: str,
+    circle: Circle,
+    aim: Mapping[str, Any],
+    shared: Mapping[str, Any] | None = None,
+) -> list[Shot]:
+    _check_circle(circle)
+    # a full circle would repeat its first view at its end, an arc includes both ends
+    gaps = circle.count if circle.span_deg == FULL_TURN else max(circle.count - 1, 1)
+    centre, distance = circle.centre_mm, circle.distance_mm
+    shots: list[Shot] = []
+    for index in range(circle.count):
+        angle = math.radians(circle.start_deg + index * circle.span_deg / gaps)
+        location = (
+            round(centre[0] + distance * math.sin(angle), 3),
+            round(centre[1] - distance * math.cos(angle), 3),
+            round(circle.height_mm, 3),
+        )
+        fields: dict[str, Any] = {**(shared or {}), **aim, "location_mm": location}
+        shots.append(Shot.model_validate({"camera_name": camera_name, **fields}))
+    return shots
+
+
+def _check_circle(circle: Circle) -> None:
+    if not 1 <= circle.count <= MAX_ORBIT:
+        raise ValueError(f"count must be from 1 to {MAX_ORBIT}, not {circle.count}")
+    if not 0 < circle.span_deg <= FULL_TURN:
+        raise ValueError(f"span_deg must be more than 0 and at most 360, not {circle.span_deg}")
+    if not circle.distance_mm > 0:
+        raise ValueError(f"distance_mm must be more than 0, not {circle.distance_mm}")
 
 
 def render_shot_list(

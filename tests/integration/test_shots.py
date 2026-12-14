@@ -50,3 +50,37 @@ def test_three_shots_of_one_camera_each_write_their_own_image_and_json(
     restored = next(c for c in cameras["cameras"] if c["name"] == name)
     assert restored["location_mm"] == pytest.approx([0, -4000, 1000])
     assert restored["focal_length_mm"] == pytest.approx(6.9)
+
+
+def test_an_orbit_around_an_object_renders_from_every_side(blender_client: BlenderClient) -> None:
+    server = create_server(Settings(), blender_client)
+    _, crate = call(
+        server, "create_object", name="orbit_crate", size_mm=[600, 600, 600], location_mm=[0, 0, 0]
+    )
+    _, camera = call(
+        server,
+        "create_camera",
+        name="orbit_phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[32, 24],
+        location_mm=[0, -3000, 1200],
+        target_name=crate["name"],
+    )
+    failed, made = call(
+        server,
+        "orbit_shots",
+        camera_name=camera["name"],
+        target_name=crate["name"],
+        distance_mm=2500,
+        height_mm=1200,
+        count=4,
+    )
+    assert not failed, made
+    failed, data = call(server, "render_shots", samples=1, shots=made["shots"])
+    assert not failed, data
+    for shot in data["shots"]:
+        x, y, z = shot["camera"]["location_mm"]
+        assert (x**2 + y**2) ** 0.5 == pytest.approx(2500)
+        assert z == pytest.approx(1200)
+        assert shot["camera"]["target_fully_in_frame"] is True

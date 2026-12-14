@@ -1,19 +1,22 @@
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call
 from syren.config import Settings
 from syren.formats import ImageFormat
 from syren.rendering import OpenDataset, RenderOptions, Switches, open_dataset
-from syren.shots import Shot, render_shot_list
-from syren.tools import Px
+from syren.shots import CAMERA, Circle, Finite, Name, Point, Shot, orbit, render_shot_list
+from syren.tools import Mm, Pct, Px
 
 INSTRUCTIONS = """\
 render_shots renders many views of one scene in one call. Each shot names an existing camera and
 changes only what it gives, such as its place, its aim, its lens or its focus, and the cameras are
-put back afterwards. It takes the same render settings as render_camera, once for all shots."""
+put back afterwards. It takes the same render settings as render_camera, once for all shots.
+orbit_shots makes such a list around a target, at one distance and height, without rendering."""
 
 
 def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None:
@@ -73,3 +76,60 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             raise ValueError("a layout needs a dataset")
         rendered = render_shot_list(client, settings, shots, options, opened, split)
         return {"shots": rendered}
+
+    @server.tool()
+    def orbit_shots(
+        camera_name: Name,
+        distance_mm: Mm,
+        height_mm: Finite,
+        count: int,
+        target_name: Name | None = None,
+        look_at_mm: Point | None = None,
+        start_deg: Finite = 0,
+        span_deg: Finite = 360,
+        frame_offset_pct: tuple[Pct, Pct] | None = None,
+        profile: Name | None = None,
+        lens: Name | None = None,
+        focal_length_mm: Mm | None = None,
+        sensor_width_mm: Mm | None = None,
+        resolution_px: tuple[Px, Px] | None = None,
+        f_number: Mm | None = None,
+        focus_mm: Mm | None = None,
+        split: Name | None = None,
+    ) -> dict[str, Any]:
+        """Make a shot list that circles a target, for render_shots. Nothing is rendered.
+
+        The camera stands distance_mm from the centre of target_name or look_at_mm, measured
+        level, at height_mm above the floor, and each shot aims at the target. count shots
+        (at most 1000) are spread evenly over span_deg from start_deg. At 0 degrees the camera
+        is on the -Y side looking along +Y, and angles grow counterclockwise seen from above. A
+        full circle of 360 does not repeat its first view; a smaller span is an arc with both
+        ends included.
+
+        frame_offset_pct, profile and lens or the optics, f_number, focus_mm and split are
+        copied into every shot. Check or change the list as you like, join it with others, such
+        as an orbit at another height or with another lens, then pass it to render_shots.
+        """
+        if (target_name is None) == (look_at_mm is None):
+            raise ValueError("go around exactly one of target_name and look_at_mm")
+        centre: Sequence[float]
+        if look_at_mm is not None:
+            centre, aim = look_at_mm, {"look_at_mm": look_at_mm}
+        else:
+            code = build_call(CAMERA, "target_centre", target_name=target_name)
+            centre, aim = client.execute(code).result["centre_mm"], {"target_name": target_name}
+        shared = {
+            "frame_offset_pct": frame_offset_pct,
+            "profile": profile,
+            "lens": lens,
+            "focal_length_mm": focal_length_mm,
+            "sensor_width_mm": sensor_width_mm,
+            "resolution_px": resolution_px,
+            "f_number": f_number,
+            "focus_mm": focus_mm,
+            "split": split,
+        }
+        circle = Circle(centre, distance_mm, height_mm, count, start_deg, span_deg)
+        given = {key: value for key, value in shared.items() if value is not None}
+        made = orbit(camera_name, circle, aim, given)
+        return {"shots": [shot.model_dump(mode="json", exclude_none=True) for shot in made]}
