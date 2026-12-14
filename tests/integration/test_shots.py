@@ -156,12 +156,16 @@ def test_an_edited_camera_keeps_the_change_and_reports_its_framing(
     assert not failed, edit
     assert edit["location_mm"] == pytest.approx([2000, -3000, 1500])
     assert edit["frame_offset_pct"] == pytest.approx([20, 10], abs=0.01)
-    assert "target_fully_in_frame" in edit
+    assert edit["target_fully_in_frame"] is True
     _, cameras = call(server, "list_cameras")
     kept = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
     assert kept["location_mm"] == pytest.approx([2000, -3000, 1500])
     assert kept["focal_length_mm"] == pytest.approx(12)
     assert kept["target"]["name"] == table["name"]
+
+    failed, cropped = call(server, "edit_camera", name=camera["name"], focal_length_mm=50)
+    assert not failed, cropped
+    assert cropped["target_fully_in_frame"] is False
 
 
 def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_back(
