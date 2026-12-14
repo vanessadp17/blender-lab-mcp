@@ -10,7 +10,16 @@
         4284
       ],
       "f_number": 1.6,
-      "source": "EXIF of https://www.flickr.com/photos/201451009@N02/55675434202/meta; 24 MP default per Apple"
+      "source": "EXIF of https://www.flickr.com/photos/201451009@N02/55675434202/meta; 24 MP default per Apple",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Brunnen_Schmiedengasse_1.jpg"
+        }
+      }
     },
     "ultrawide": {
       "focal_length_mm": 2.22,

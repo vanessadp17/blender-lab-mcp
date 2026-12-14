@@ -10,7 +10,16 @@
         4284
       ],
       "f_number": 1.6,
-      "source": "EXIF of https://www.flickr.com/photos/201956093@N08/55407094564/meta; 24 MP default per Apple"
+      "source": "EXIF of https://www.flickr.com/photos/201956093@N08/55407094564/meta; 24 MP default per Apple",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Huawen_school.jpg"
+        }
+      }
     },
     "ultrawide": {
       "focal_length_mm": 2.22,

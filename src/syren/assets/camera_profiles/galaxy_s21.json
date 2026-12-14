@@ -30,7 +30,16 @@
         3024
       ],
       "f_number": 2.0,
-      "source": "EXIF of https://commons.wikimedia.org/wiki/File:AN-M65_bomb_casing_in_Exhibition_Centre_Station,_Hong_Kong.jpg"
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:AN-M65_bomb_casing_in_Exhibition_Centre_Station,_Hong_Kong.jpg",
+      "modes": {
+        "64mp": {
+          "resolution_px": [
+            9248,
+            6936
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Lakeland_Electric_Building_07.jpg"
+        }
+      }
     }
   }
 }
