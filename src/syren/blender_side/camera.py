@@ -1,3 +1,4 @@
+import json
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -12,6 +13,7 @@ POSE_KEYS = (
     "focus_distance_mm",
     "profile",
     "lens",
+    "frame",
     "target_mm",
     "frame_offset_pct",
     "target_name",
@@ -32,6 +34,7 @@ def create_camera(
     profile: str | None = None,
     lens: str | None = None,
     parent_name: str | None = None,
+    frame: dict[str, Any] | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
@@ -59,7 +62,7 @@ def create_camera(
     properties = _custom_properties(
         (width_px, height_px),
         (f_number, focus, unit),
-        (profile, lens),
+        (profile, lens, _stored_frame(frame, sensor_width_mm)),
         (target, frame_offset_pct, target_name),
     )
     for key, value in properties.items():
@@ -87,6 +90,7 @@ def pose_camera(
     profile: str | None = None,
     lens: str | None = None,
     parent_name: str | None = None,
+    frame: dict[str, Any] | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     if rotation_deg is not None and (target_name, look_at_mm, frame_offset_pct) != (None,) * 3:
@@ -113,15 +117,20 @@ def pose_camera(
     if focus_mm is None and target is None:
         focus_mm = obj.get("focus_distance_mm")
     focus = _focus_distance(f_number, focus_mm, unit, location, target)
-    new_optics = (focal_length_mm, sensor_width_mm, resolution_px) != (None, None, None)
-    labels = (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
+    # another focal length leaves the sensor and its crop as they are
+    new_frame = (sensor_width_mm, resolution_px) != (None, None)
+    new_optics = new_frame or focal_length_mm is not None
+    names: tuple[str | None, str | None] = (
+        (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
+    )
+    stored = _stored_frame(frame, optics[1]) if new_frame else obj.get("frame")
 
     _set_optics(obj.data, optics, (f_number, focus))
     if parent_name is not None:
         _adopt(obj, parent)
     _set_world_pose(obj, location, rotation)
     properties = _custom_properties(
-        resolution, (f_number, focus, unit), labels, (target, offset, kept_name)
+        resolution, (f_number, focus, unit), (*names, stored), (target, offset, kept_name)
     )
     _replace_properties(obj, properties)
     bpy.context.view_layer.update()
@@ -167,13 +176,40 @@ def check_cameras(
                 _pose_parent(obj, parent_name)
         except ValueError as exc:
             problems.append(str(exc))
-    return {"problems": list(dict.fromkeys(problems))}
+    found = {name: bpy.data.objects.get(name) for name in cameras}
+    return {
+        "problems": list(dict.fromkeys(problems)),
+        "cameras": {
+            name: {"frame": _frame(obj), "profile": obj.get("profile"), "lens": obj.get("lens")}
+            for name, obj in found.items()
+            if obj is not None and obj.type == "CAMERA"
+        },
+    }
 
 
 def target_centre(target_name: str, **_options: object) -> dict[str, Any]:
     unit = 1000 * bpy.context.scene.unit_settings.scale_length
     _corners, centre = _resolve_target(target_name, None, unit)
     return {"centre_mm": _scaled(centre, unit)}
+
+
+def _stored_frame(frame: dict[str, Any] | None, view_width_mm: float) -> str | None:
+    return None if frame is None else json.dumps({**frame, "view_width_mm": view_width_mm})
+
+
+def _frame(obj: Any) -> dict[str, Any]:
+    width = obj.data.sensor_width
+    stored = json.loads(obj.get("frame", "{}"))
+    # a sensor changed by hand no longer is a crop of the stored frame
+    if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
+        return stored
+    return {"sensor_width_mm": width, "resolution_px": list(_size(obj)), "crop": None}
+
+
+def _size(obj: Any) -> tuple[int, int]:
+    render = bpy.context.scene.render
+    size = obj.get("resolution_px") or (render.resolution_x, render.resolution_y)
+    return int(size[0]), int(size[1])
 
 
 def _find_camera(name: str) -> Any:
@@ -288,11 +324,7 @@ def _pose_optics(
     data = obj.data
     focal = data.lens if focal_length_mm is None else focal_length_mm
     sensor_w = data.sensor_width if sensor_width_mm is None else sensor_width_mm
-    render = bpy.context.scene.render
-    size: Any = (
-        resolution_px or obj.get("resolution_px") or (render.resolution_x, render.resolution_y)
-    )
-    resolution = (int(size[0]), int(size[1]))
+    resolution = resolution_px or _size(obj)
     return (focal, sensor_w, sensor_w * resolution[1] / resolution[0]), resolution
 
 
@@ -365,6 +397,7 @@ def _report(
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
         "resolution_px": [int(value) for value in obj["resolution_px"]],
+        "frame": _frame(obj),
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
         "target_mm": _scaled(target, unit),
         "frame_offset_pct": list(offset) if offset is not None else None,
@@ -382,7 +415,7 @@ def _scaled(point: Point | None, unit: float) -> list[float] | None:
 def _custom_properties(
     resolution: tuple[int, int],
     focus_info: tuple[float | None, float | None, float],
-    labels: tuple[str | None, str | None],
+    labels: tuple[str | None, str | None, str | None],
     aim: tuple[Point | None, tuple[float, float], str | None],
 ) -> dict[str, Any]:
     f_number, focus, unit = focus_info
@@ -392,7 +425,7 @@ def _custom_properties(
         properties |= {"f_number": f_number, "focus_distance_mm": focus * unit}
     properties |= {
         key: value
-        for key, value in zip(("profile", "lens"), labels, strict=True)
+        for key, value in zip(("profile", "lens", "frame"), labels, strict=True)
         if value is not None
     }
     if target is not None:
