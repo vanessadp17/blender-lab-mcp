@@ -243,6 +243,20 @@ def test_without_claude_code_the_command_is_printed(
     ]
 
 
+def test_a_printed_command_with_a_path_can_be_pasted(
+    computer: Computer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    python = r"C:\Users\A Person\tools\python.exe"
+    serve = [python, "-m", "syren", "mcp", "serve"]
+    monkeypatch.setattr(setup, "serve_command", lambda: serve)
+    lines = run().stdout.splitlines()
+    assert f'          claude mcp add --scope user syren -- "{python}" -m syren mcp serve' in lines
+    assert (
+        r'          command "C:\\Users\\A Person\\tools\\python.exe", '
+        'arguments ["-m", "syren", "mcp", "serve"]'
+    ) in lines
+
+
 def test_without_a_flag_or_terminal_no_bookmark_is_added(computer: Computer) -> None:
     result = run()
     assert result.exit_code == 0
