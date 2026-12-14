@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -526,3 +527,43 @@ def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_p
     assert isinstance(near, tuple)
     assert far[2] > 2 * far[0]
     assert near[0] > 2 * near[2]
+
+
+def test_a_zoom_narrows_and_enlarges_the_view_and_keeps_the_target_in_its_place(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    small: dict[str, Any] = {"resolution_px": [70, 50]}
+    write_phone(tmp_path, {"tele": {**PHONE_LENS, **small, "zoom_from": 5}}, max_zoom=25)
+    server = create_server(Settings(), blender_client)
+
+    def optics(zoom: float) -> dict[str, Any]:
+        return {"profile": "phone_one", "zoom": zoom}
+
+    failed, five = call(
+        server,
+        "create_camera",
+        name="phone",
+        optics=optics(5),
+        location_mm=[0, -2500, 800],
+        aim={"look_at_mm": [0, 0, 400], "frame_offset_pct": [70, 50]},
+    )
+    assert not failed, five
+    failed, seven = call(server, "edit_camera", name=five["name"], optics=optics(7))
+    assert not failed, seven
+    assert seven["sensor_width_mm"] == pytest.approx(five["sensor_width_mm"] / 1.4)
+    assert seven["focal_length_mm"] == pytest.approx(five["focal_length_mm"])
+    assert seven["frame_offset_pct"] == pytest.approx([70, 50], abs=0.01)
+    failed, render = call(server, "render_camera", samples=4)
+    assert not failed, render
+    camera = json.loads(Path(render["metadata_path"]).read_text())["camera"]
+    picked = {key: camera[key] for key in ("profile", "lens", "mode", "zoom", "digital_zoom")}
+    assert picked == {
+        "profile": "phone_one",
+        "lens": "tele",
+        "mode": None,
+        "zoom": 7,
+        "digital_zoom": pytest.approx(1.4),
+    }
+    assert (camera["resolution_px"], camera["rendered_px"]) == ([70, 50], [50, 36])
+    with Image.open(render["image_path"]) as image:
+        assert image.size == (70, 50)

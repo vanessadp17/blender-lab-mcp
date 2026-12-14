@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, NamedTuple, Self, cast
 
 from PIL import Image, UnidentifiedImageError
 from pydantic import (
@@ -36,9 +36,22 @@ Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 ModeName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,39}$")]
 
 
+class ZoomStep(NamedTuple):
+    zoom_from: float
+    lens: str
+    mode: str | None = None
+
+    def __str__(self) -> str:
+        return f"{self.lens!r} {self.mode}" if self.mode else f"{self.lens!r}"
+
+    def names(self) -> dict[str, str]:
+        return {"lens": self.lens} | ({"mode": self.mode} if self.mode else {})
+
+
 class Mode(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    zoom_from: Positive | None = None
     resolution_px: tuple[PositiveInt, PositiveInt] | None = None
     equivalent_focal_mm: Positive | None = None
     sensor_width_mm: Positive | None = None
@@ -64,6 +77,7 @@ class LensPoint(BaseModel):
 class Lens(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    zoom_from: Positive | None = None
     focal_length_mm: Positive | None = None
     range: list[LensPoint] | None = Field(default=None, min_length=2)
     equivalent_focal_mm: Positive | None = None
@@ -108,6 +122,13 @@ class Lens(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _a_range_has_no_phone_zoom(self) -> Self:
+        starts = [self.zoom_from, *(mode.zoom_from for mode in self.modes.values())]
+        if self.range is not None and any(starts):
+            raise ValueError("a lens with a range zooms by focal length, so leave out zoom_from")
+        return self
+
+    @model_validator(mode="after")
     def _one_sensor_size(self) -> Self:
         if (self.equivalent_focal_mm is None) == (self.sensor_width_mm is None):
             raise ValueError("give one of equivalent_focal_mm and sensor_width_mm")
@@ -125,9 +146,16 @@ class Lens(BaseModel):
                 )
         return self
 
-    def with_modes(self, modes: dict[str, Mode]) -> "Lens":
+    def with_mode(self, name: str, mode: Mode) -> "Lens":
+        start = mode.zoom_from or (self.modes[name].zoom_from if name in self.modes else None)
+        modes = {**self.modes, name: mode.model_copy(update={"zoom_from": start})}
         # a copied model would skip the checks on its modes
         return Lens.model_validate({**dict(self), "modes": modes})
+
+    def in_place_of(self, old: "Lens") -> "Lens":
+        start = self.zoom_from or (old.zoom_from if self.range is None else None)
+        kept = {"modes": old.modes, "zoom_from": start}
+        return Lens.model_validate({**dict(self), **kept})
 
     def in_mode(self, mode: Mode) -> "Lens":
         size = mode.model_dump(include={"equivalent_focal_mm", "sensor_width_mm"})
@@ -187,7 +215,33 @@ class Profile(BaseModel):
 
     name: str = Field(min_length=1)
     maker: str = Field(min_length=1)
+    max_zoom: Positive | None = None
     lenses: dict[str, Lens] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _zoom_fits_together(self) -> Self:
+        steps = self.zoom_steps()
+        for one, other in pairwise(steps):
+            if one.zoom_from == other.zoom_from:
+                raise ValueError(
+                    f"{one} and {other} both start at {one.zoom_from:g}x, "
+                    "give each its own zoom_from"
+                )
+        if steps and self.max_zoom is None:
+            raise ValueError("zoom_from needs the highest zoom of the phone, give max_zoom")
+        if steps and cast("float", self.max_zoom) < steps[-1].zoom_from:
+            raise ValueError(
+                f"max_zoom is {self.max_zoom:g}x, but {steps[-1]} starts at "
+                f"{steps[-1].zoom_from:g}x"
+            )
+        return self
+
+    def zoom_steps(self) -> list[ZoomStep]:
+        steps: list[ZoomStep] = []
+        for name, lens in self.lenses.items():
+            starts = {None: lens.zoom_from} | {key: m.zoom_from for key, m in lens.modes.items()}
+            steps += [ZoomStep(start, name, mode) for mode, start in starts.items() if start]
+        return sorted(steps, key=lambda step: step.zoom_from)
 
 
 def find_files(builtin_dir: Path, custom_dir: Path) -> dict[str, tuple[Path, bool]]:
@@ -228,6 +282,21 @@ def load_lens(profiles_dir: Path, slug: str, name: str, mode: str | None = None)
     return lens.in_mode(lens.modes[mode])
 
 
+def zoom_step(profiles_dir: Path, slug: str, zoom: float) -> ZoomStep:
+    profile = load_profile(profiles_dir, slug)
+    steps = profile.zoom_steps()
+    if not steps:
+        raise ValueError(
+            f"profile {slug!r} has no zoom values; pick a lens: {', '.join(profile.lenses)}"
+        )
+    if not steps[0].zoom_from <= zoom <= cast("float", profile.max_zoom):
+        raise ValueError(
+            f"profile {slug!r} zooms from {steps[0].zoom_from:g}x to {profile.max_zoom:g}x, "
+            f"not {zoom:g}x"
+        )
+    return [step for step in steps if step.zoom_from <= zoom][-1]
+
+
 def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
     listed: list[dict[str, Any]] = []
     broken: list[dict[str, Any]] = []
@@ -252,9 +321,15 @@ def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
                     }
                     for name, lens in profile.lenses.items()
                 ],
+                "zoom": _zoom(profile),
             }
         )
     return {"profiles": listed, "broken": broken}
+
+
+def _zoom(profile: Profile) -> dict[str, Any] | None:
+    steps = [{"zoom_from": step.zoom_from, **step.names()} for step in profile.zoom_steps()]
+    return {"max_zoom": profile.max_zoom, "steps": steps} if steps else None
 
 
 @dataclass(frozen=True)
@@ -400,6 +475,7 @@ def save_profile(
     lens_name: str,
     lens: Lens,
     name: str | None = None,
+    max_zoom: float | None = None,
 ) -> Path:
     path = _custom_path(profiles_dir, slug)
     if not PLAIN_NAME.fullmatch(lens_name):
@@ -409,10 +485,11 @@ def save_profile(
     _refuse_built_in(path)
     old = _read(path) if path.exists() else None
     if old and lens_name in old.lenses:
-        lens = lens.with_modes(old.lenses[lens_name].modes)
+        lens = lens.in_place_of(old.lenses[lens_name])
     profile = Profile(
         name=name or (old.name if old else slug),
         maker=old.maker if old else "custom",
+        max_zoom=max_zoom or (old.max_zoom if old else None),
         lenses={**(old.lenses if old else {}), lens_name: lens},
     )
     return _write(path, profile)
@@ -421,11 +498,11 @@ def save_profile(
 def save_mode(profiles_dir: Path, slug: str, lens_name: str, name: str, mode: Mode) -> Path:
     path = _custom_path(profiles_dir, slug)
     _refuse_built_in(path)
-    lens = load_lens(profiles_dir, slug, lens_name)
-    lens = lens.with_modes({**lens.modes, name: mode})
+    lens = load_lens(profiles_dir, slug, lens_name).with_mode(name, mode)
     profile = load_profile(profiles_dir, slug)
     lenses = {**profile.lenses, lens_name: lens}
-    return _write(path, profile.model_copy(update={"lenses": lenses}))
+    # a copied model would skip the checks on its zoom
+    return _write(path, Profile.model_validate({**dict(profile), "lenses": lenses}))
 
 
 def copy_profile(profiles_dir: Path, slug: str, new_slug: str) -> Path:

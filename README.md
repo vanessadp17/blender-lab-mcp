@@ -117,6 +117,17 @@ A zoom lens of a camera has a `range` in place of `focal_length_mm` and `f_numbe
 "sensor_width_mm": 36
 ```
 
+To zoom like the phone, give each lens or mode the zoom at which the phone changes to it, as `zoom_from`, and give the profile its highest zoom, as `max_zoom`. Between two of them the image is zoomed digitally: with a `tele` from 5, a zoom of 7 is that lens and 1.4x digital. The built-in phones have no zoom values yet. With made-up values:
+
+```json
+"max_zoom": 25,
+"lenses": {
+  "ultrawide": {"zoom_from": 0.5, "...": "..."},
+  "main": {"zoom_from": 1, "...": "...", "modes": {"2x": {"zoom_from": 2, "...": "..."}}},
+  "tele": {"zoom_from": 5, "...": "..."}
+}
+```
+
 ## Cameras
 
 Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camera`, `render_shots` or `orbit_shots`, and each of them takes `optics` and `aim` in one of these forms:
@@ -125,6 +136,7 @@ Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camer
 |---|---|
 | `{"profile": "iphone_15_pro", "lens": "tele"}` | a lens of a device profile, `main` when `lens` is left out |
 | `{"profile": "my_phone", "lens": "main", "mode": "48mp"}` | a mode of that lens, the default photo when `mode` is left out |
+| `{"profile": "my_phone", "zoom": 7}` | the lens and mode the phone uses at that zoom, and the rest digital |
 | `{"profile": "iphone_15_pro", "resolution_px": [1008, 756]}` | the same view as a small preview |
 | `{"profile": "my_camera", "focal_length_mm": 50}` | a lens with a range, zoomed to 50 mm, and its wide end when `focal_length_mm` is left out |
 | `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes, which zooms a lens with a range |

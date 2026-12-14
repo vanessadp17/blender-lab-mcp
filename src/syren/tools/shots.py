@@ -55,7 +55,8 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         a camera that keeps its target is aimed at it again after a move. {"rotation_deg": [90, 0,
         45]} instead sets its XYZ Euler angles in degrees, where x is 90 for a level view and z is
         the heading, and drops its target. optics is a profile lens such as {"profile":
-        "iphone_15_pro", "lens": "tele"}, which replaces all its optics, or own values such as
+        "iphone_15_pro", "lens": "tele"} or a zoom such as {"profile": "my_phone", "zoom": 7},
+        which replaces all its optics, or own values such as
         {"focal_length_mm": 50}, which change only what they name. portrait turns it upright as in
         create_camera, and false turns it back. crop cuts the frame as in create_camera, always from
         the full frame, and "none" brings that back. A camera stays upright and keeps its crop when

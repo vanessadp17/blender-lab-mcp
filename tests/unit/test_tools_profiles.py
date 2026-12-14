@@ -19,6 +19,7 @@ def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> No
             "maker": "Acme",
             "custom": False,
             "lenses": [{"name": "main", "modes": []}],
+            "zoom": None,
         }
     ]
     assert data["broken"] == []

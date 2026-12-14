@@ -48,6 +48,8 @@ def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
         "profile": obj.get("profile"),
         "lens": obj.get("lens"),
         "mode": obj.get("mode"),
+        "zoom": obj.get("zoom"),
+        "digital_zoom": obj.get("digital_zoom"),
         "f_number": obj.get("f_number"),
         "focus_distance_mm": obj.get("focus_distance_mm"),
         "target": _target(obj),

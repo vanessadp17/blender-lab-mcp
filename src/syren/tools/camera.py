@@ -61,6 +61,8 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         optics is a lens of a device profile (see list_profiles), such as
         {"profile": "iphone_15_pro", "lens": "tele"}, where lens is main when left out. A lens that
         lists modes takes one too, such as "mode": "48mp", and without it makes the default photo.
+        For a phone that lists a zoom, {"profile": "my_phone", "zoom": 7} picks the lens and mode
+        as the phone does and zooms the rest digitally; the result names what it picked.
         Or give own values such as {"focal_length_mm": 50}. Own values are a full frame camera
         unless they give another sensor_width_mm or resolution_px (width, height). A profile takes
         them too: "resolution_px": [1008, 756] makes a small preview in the shape of the full image,

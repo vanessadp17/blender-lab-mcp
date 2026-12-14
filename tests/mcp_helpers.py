@@ -63,8 +63,26 @@ ZOOM_LENS: dict[str, object] = {
 }
 
 
-def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
+ZOOMING: dict[str, object] = {
+    "tele": {
+        **PHONE_LENS,
+        "focal_length_mm": 15,
+        "sensor_width_mm": 4.8,
+        "f_number": 2.8,
+        "zoom_from": 5,
+    },
+    "main": {
+        **PHONE_LENS,
+        "zoom_from": 1,
+        "modes": {
+            "2x": {"sensor_width_mm": 3.395, "source": "https://example.test/2x", "zoom_from": 2}
+        },
+    },
+}
+
+
+def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None, **more: object) -> None:
     folder = tmp_path / "builtin_profiles"
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}}
+    data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}, **more}
     (folder / "phone_one.json").write_text(json.dumps(data))
