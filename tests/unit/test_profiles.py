@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -7,10 +8,13 @@ import pytest
 
 from syren.profiles import (
     Lens,
+    Mode,
     Profile,
+    copy_profile,
     list_profiles,
     load_lens,
     load_profile,
+    save_mode,
     save_profile,
 )
 
@@ -319,9 +323,91 @@ def test_saving_an_existing_lens_replaces_it(tmp_path: Path) -> None:
     assert load_profile(tmp_path, "mine").lenses["main"].f_number == 2.2
 
 
+def test_replacing_a_lens_keeps_its_modes(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes({"48mp": HIGH})})
+    save_profile(tmp_path, "mine", "main", Lens.model_validate({**LENS, "f_number": 2.2}))
+    lens = load_profile(tmp_path, "mine").lenses["main"]
+    assert lens.f_number == 2.2
+    assert lens.modes == {"48mp": Mode.model_validate(HIGH)}
+
+
+def test_a_saved_mode_is_loaded_back_and_the_rest_is_kept(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": LENS, "tele": LENS})
+    path = save_mode(tmp_path, "mine", "main", "48mp", Mode.model_validate(HIGH))
+    half = Mode(equivalent_focal_mm=52, source="x")
+    save_mode(tmp_path, "mine", "main", "2x", half)
+    profile = load_profile(tmp_path, "mine")
+    assert (profile.name, profile.maker) == ("Mine", "Acme")
+    assert profile.lenses["main"].modes == {"48mp": Mode.model_validate(HIGH), "2x": half}
+    written = json.loads(path.read_text())["lenses"]
+    assert written == {
+        "main": with_modes({"48mp": HIGH, "2x": {"equivalent_focal_mm": 52, "source": "x"}}),
+        "tele": LENS,
+    }
+
+
+def test_saving_an_existing_mode_replaces_it(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes({"48mp": HIGH})})
+    other = Mode(resolution_px=(8000, 6000), source="x")
+    save_mode(tmp_path, "mine", "main", "48mp", other)
+    assert load_profile(tmp_path, "mine").lenses["main"].modes == {"48mp": other}
+
+
+@pytest.mark.parametrize(
+    ("slug", "lens", "mode", "fault"),
+    [
+        ("mine", "tele", "48mp", "has no lens 'tele'; it has main"),
+        ("mine", "main", "12mp", "'12mp' is 8064 x 6048, which is 48.8 megapixels"),
+        ("mine", "main", "48 MP", "String should match pattern"),
+        ("ghost", "main", "48mp", "unknown profile 'ghost'"),
+        ("phone_one", "main", "48mp", "built in profile; copy it with copy_profile"),
+    ],
+)
+def test_a_mode_that_cannot_be_saved_changes_nothing(
+    tmp_path: Path, builtin_dir: Path, slug: str, lens: str, mode: str, fault: str
+) -> None:
+    write_profile(builtin_dir, "phone_one")
+    write_profile(tmp_path / "custom", "mine")
+    before = (tmp_path / "custom" / "mine.json").read_bytes()
+    with pytest.raises(ValueError, match=re.escape(fault)):
+        save_mode(tmp_path, slug, lens, mode, Mode.model_validate(HIGH))
+    assert (tmp_path / "custom" / "mine.json").read_bytes() == before
+    assert [path.name for path in (tmp_path / "custom").iterdir()] == ["mine.json"]
+
+
+def test_a_copy_holds_everything_and_can_be_extended(tmp_path: Path, builtin_dir: Path) -> None:
+    write_profile(builtin_dir, "phone_one", {"main": with_modes({"48mp": HIGH}), "tele": LENS})
+    path = copy_profile(tmp_path, "phone_one", "mine")
+    assert path == tmp_path / "custom" / "mine.json"
+    assert load_profile(tmp_path, "mine") == load_profile(tmp_path, "phone_one")
+    save_mode(tmp_path, "mine", "tele", "48mp", Mode.model_validate(HIGH))
+    assert load_profile(tmp_path, "mine").lenses["tele"].modes
+    assert not load_profile(tmp_path, "phone_one").lenses["tele"].modes
+
+
+@pytest.mark.parametrize(
+    ("slug", "new", "fault"),
+    [
+        ("phone_one", "mine", "'mine' already exists"),
+        ("mine", "phone_one", "'phone_one' already exists"),
+        ("mine", "mine", "'mine' already exists"),
+        ("ghost", "other", "unknown profile 'ghost'"),
+        ("mine", "../x", "lowercase letters"),
+    ],
+)
+def test_a_copy_never_replaces_a_profile(
+    tmp_path: Path, builtin_dir: Path, slug: str, new: str, fault: str
+) -> None:
+    write_profile(builtin_dir, "phone_one")
+    write_profile(tmp_path / "custom", "mine")
+    with pytest.raises(ValueError, match=fault):
+        copy_profile(tmp_path, slug, new)
+    assert [path.name for path in (tmp_path / "custom").iterdir()] == ["mine.json"]
+
+
 def test_a_custom_profile_cannot_take_a_built_in_name(tmp_path: Path, builtin_dir: Path) -> None:
     write_profile(builtin_dir, "phone_one")
-    with pytest.raises(ValueError, match="built in"):
+    with pytest.raises(ValueError, match="built in profile; copy it with copy_profile"):
         save_profile(tmp_path, "phone_one", "main", Lens.model_validate(LENS))
     assert not (tmp_path / "custom").exists()
 

@@ -101,7 +101,14 @@ Projects are kept apart from renders, each in its own folder with a small manife
 
     uv run syren config set projects_dir D:/Scenes
 
-Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
+Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them. The AI makes one from a photo or from values you give it, and copies a built-in phone when you want to change it. A lens can have modes for its other kinds of photo, each with what differs from the default one and where that comes from. With made-up values:
+
+```json
+"modes": {
+  "48mp": {"resolution_px": [8064, 6048], "source": "my own photo"},
+  "2x": {"equivalent_focal_mm": 48, "source": "the spec sheet"}
+}
+```
 
 ## Cameras
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from tests.mcp_helpers import call, call_text, server_for, write_phone
+from tests.mcp_helpers import HIGH, call, call_text, server_for, write_phone
 
 
 def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> None:
@@ -111,6 +111,64 @@ def test_save_profile_takes_the_sensor_size_in_one_way(
     assert failed
     assert "give one of equivalent_focal_mm and sensor_width_mm" in text
     assert not (tmp_path / "assets" / "camera_profiles" / "custom").exists()
+
+
+def test_a_built_in_phone_is_copied_and_gets_a_mode(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    server = server_for(1, tmp_path)
+    failed, copied = call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    assert not failed, copied
+    saved = tmp_path / "assets" / "camera_profiles" / "custom" / "mine.json"
+    assert copied == {"profile": "mine", "copied_from": "phone_one", "path": str(saved)}
+    failed, data = call(
+        server, "save_mode", profile="mine", lens="main", mode="48mp", resolution_px=[8064, 6048]
+    )
+    assert not failed, data
+    assert data["mode"] == "48mp"
+    assert data["values"] == {"resolution_px": [8064, 6048], "source": "typed by hand"}
+    assert data["sensor"]["sensor_width_mm"] == pytest.approx(6.79)
+    assert data["path"] == str(saved)
+    _, listed = call(server, "list_profiles")
+    mine = next(entry for entry in listed["profiles"] if entry["slug"] == "mine")
+    assert mine["lenses"] == [{"name": "main", "modes": ["48mp"]}]
+
+
+def test_save_mode_takes_part_of_the_sensor_and_a_source(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    given = {"profile": "mine", "lens": "main", "mode": "2x"}
+    failed, data = call(server, "save_mode", **given, sensor_width_mm=3.395, source="maker")
+    assert not failed, data
+    assert data["values"] == {"sensor_width_mm": 3.395, "source": "maker"}
+    assert data["sensor"]["equivalent_focal_mm"] == pytest.approx(52, abs=0.05)
+    for sizes, fault in (
+        ({}, "give resolution_px or the size of the sensor"),
+        ({"sensor_width_mm": 3, "equivalent_focal_mm": 52}, "not both"),
+    ):
+        failed, text = call_text(server, "save_mode", **given, **sizes)
+        assert failed
+        assert fault in text
+
+
+def test_saving_a_lens_reports_the_modes_it_kept(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    size = HIGH["resolution_px"]
+    call(server, "save_mode", profile="mine", lens="main", mode="48mp", resolution_px=size)
+    failed, data = call(
+        server,
+        "save_profile",
+        profile="mine",
+        lens="main",
+        focal_length_mm=5.1,
+        sensor_width_mm=6.8,
+        resolution_px=[4032, 3024],
+        f_number=1.8,
+    )
+    assert not failed, data
+    assert data["values"]["modes"].keys() == {"48mp"}
 
 
 def test_instructions_mention_profiles(tmp_path: Path) -> None:
