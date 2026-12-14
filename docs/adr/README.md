@@ -98,3 +98,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0092](0092-lenses-with-a-zoom-range.md) | Lenses with a zoom range | Accepted | No | none |
 | [0093](0093-renders-enlarged-to-the-output-size.md) | Renders enlarged to the output size | Accepted | No | none |
 | [0094](0094-phone-zoom-by-steps.md) | Phone zoom by steps | Accepted | No | none |
+| [0095](0095-video-modes-measured-from-a-photo.md) | Video modes measured from a photo | Accepted | No | none |
