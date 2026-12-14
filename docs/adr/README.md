@@ -91,7 +91,7 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0085](0085-camera-poses-in-world-space.md) | Camera poses in world space | Accepted | Yes | [f9e33e7](https://github.com/vanessadp17/syren/commit/f9e33e7d53d2a7b65d47a0813f0fc49ce859a867) |
 | [0086](0086-edit-camera-tool.md) | A tool that edits a camera and keeps the change | Accepted | Yes | [2c11a5a](https://github.com/vanessadp17/syren/commit/2c11a5ace4e7a0c695cb1ec94316414e14e0c8ff) |
 | [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | Yes | [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc) |
-| [0088](0088-a-crop-before-the-aim.md) | A crop before the aim | Accepted | No | none |
+| [0088](0088-a-crop-before-the-aim.md) | A crop before the aim | Accepted | Yes | [dddf469](https://github.com/vanessadp17/syren/commit/dddf4697f894680d162957ad832f1f728ae20140), [b33a766](https://github.com/vanessadp17/syren/commit/b33a7660f18eb5c267e2c327caae5f98a2707ea8), [a0a2a4b](https://github.com/vanessadp17/syren/commit/a0a2a4bfa938979f01996dbe813ae1280fb8febd), [8fd950f](https://github.com/vanessadp17/syren/commit/8fd950fdedf53898d8455fa7ce02a32b8a2c4d2b) |
 | [0089](0089-one-argument-for-optics-and-one-for-the-aim.md) | One argument for optics and one for the aim | Accepted | No | none |
 | [0090](0090-cameras-held-upright.md) | Cameras held upright | Accepted | No | none |
 | [0091](0091-modes-in-device-profiles.md) | Modes in device profiles | Accepted | No | none |
