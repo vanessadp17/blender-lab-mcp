@@ -25,7 +25,7 @@ EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
-DIGITAL_ZOOM = 41988
+_DIGITAL_ZOOM_TAG = 41988
 PHOTO_SHAPES = (4 / 3, 3 / 2)
 # iPhones write 1.0003 to 1.002 on photos without zoom
 NO_ZOOM = 1.01
@@ -363,7 +363,7 @@ def _read_photo(path: Path) -> _Photo:
             raise ValueError(f"{path.name} has no {name} in its EXIF")
         values.append(float(tags[tag]))
     focal, equivalent, f_number = values
-    zoom = float(tags.get(DIGITAL_ZOOM, 1))
+    zoom = float(tags.get(_DIGITAL_ZOOM_TAG, 1))
     zoom = zoom if zoom > NO_ZOOM else 1
     return _Photo(focal, equivalent, f_number, zoom, (width_px, height_px))
 
