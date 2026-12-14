@@ -130,6 +130,8 @@ Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camer
 
 The last two need an existing camera, so `create_camera` and `orbit_shots` do not take them. A camera with another focal length or sensor width than its profile lens is no longer called by that name in the json.
 
+`portrait=true` holds the phone upright, so 4032 x 3024 becomes 3024 x 4032. `crop` then cuts the image to a shape such as `{"aspect_ratio": [16, 9]}`, or to a size in pixels.
+
 ## Datasets
 
 Give objects a label, then ask the AI to render into a dataset by name. Each image is added to `<out_dir>/<project>/<dataset>/`:
@@ -234,7 +236,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `image`, `mask`, `object_mask` | paths of the files to copy |
 | `labels` | labels visible in this image with their ids, `{"chair": 1}` |
 | `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id`, and `box_px` and `full_box_px` if asked for |
-| `camera`, `target` | pose, lens, resolution and intrinsics, the full frame and its crop, and what the camera was aimed at |
+| `camera`, `target` | pose, lens, resolution and intrinsics, the full frame, whether it is upright, and its crop, and what the camera was aimed at |
 | `all_labels` | every label in the dataset so far with its id |
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |

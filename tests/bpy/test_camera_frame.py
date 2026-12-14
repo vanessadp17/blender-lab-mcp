@@ -16,8 +16,8 @@ from syren.blender_side.camera import (
 from syren.blender_side.inspect import list_cameras
 from syren.optics import Camera, Crop, Frame, reframe
 
-FULL = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": None}
-SQUARE = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": {"aspect_ratio": 1}}
+FULL = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "portrait": False, "crop": None}
+SQUARE = {**FULL, "crop": {"aspect_ratio": 1}}
 
 
 @pytest.fixture(autouse=True)
@@ -87,8 +87,7 @@ def test_a_sensor_changed_by_hand_is_the_full_frame() -> None:
     square_phone()
     data: Any = bpy.data.objects["phone"].data
     data.sensor_width = 5
-    changed = {"sensor_width_mm": 5, "resolution_px": [48, 48], "crop": None}
-    assert frame() == near(changed)
+    assert frame() == near({**FULL, "sensor_width_mm": 5, "resolution_px": [48, 48]})
 
 
 def test_checking_cameras_reads_the_profile_and_lens_of_each() -> None:
@@ -106,16 +105,33 @@ def test_a_camera_made_by_hand_takes_the_size_of_the_scene() -> None:
     )
     bpy.context.scene.render.resolution_x = 320
     bpy.context.scene.render.resolution_y = 200
-    assert frame() == {"sensor_width_mm": 36, "resolution_px": [320, 200], "crop": None}
+    assert frame() == {**FULL, "sensor_width_mm": 36, "resolution_px": [320, 200]}
 
 
-@pytest.mark.parametrize("crop", [{"aspect_ratio": [16, 9]}, {"size_px": [20, 40]}])
+def test_portrait_swaps_the_fields_of_view_and_turning_back_restores_them() -> None:
+    first = full_phone(frame_offset_pct=(20, 30))
+    whole = Camera(focal_length_mm=6.9, frame=Frame(sensor_width_mm=9.6, resolution_px=(64, 48)))
+    fields, turned = reframe({"portrait": True}, whole)
+    info = pose_camera("phone", **fields)
+    assert info["fov_deg"] == pytest.approx(first["fov_deg"][::-1])
+    assert info["resolution_px"] == [48, 64]
+    assert info["frame"] == near({**FULL, "portrait": True})
+    fields, _ = reframe({"portrait": False}, turned)
+    back = pose_camera("phone", **fields)
+    for key in ("fov_deg", "frame_offset_pct", "sensor_height_mm"):
+        assert back[key] == pytest.approx(first[key], abs=1e-4)
+    assert back["frame"] == near(FULL)
+
+
+@pytest.mark.parametrize("portrait", [False, True])
+@pytest.mark.parametrize("crop", [{"aspect_ratio": [16, 9]}, {"size_px": [20, 40]}, "none"])
 @pytest.mark.parametrize("later", [False, True])
 def test_a_target_lands_at_its_offset_in_the_cropped_image(
-    crop: dict[str, Any], later: bool
+    crop: Any, later: bool, portrait: bool
 ) -> None:
     whole = Camera(focal_length_mm=6.9, frame=Frame(sensor_width_mm=9.6, resolution_px=(64, 48)))
-    fields, _ = reframe({"crop": TypeAdapter(Crop).validate_python(crop)}, whole)
+    given = {"crop": TypeAdapter(Crop).validate_python(crop), "portrait": portrait}
+    fields, _ = reframe(given, whole)
     if later:
         full_phone(frame_offset_pct=(70, 50))
         info = pose_camera("phone", **fields)

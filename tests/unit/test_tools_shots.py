@@ -64,7 +64,7 @@ class Shop:
         if special is not None:
             return ok(special)(request)
         if function == "check_cameras":
-            frame = {"sensor_width_mm": 9.6, "resolution_px": [400, 300], "crop": None}
+            frame = {"sensor_width_mm": 9.6, "resolution_px": [400, 300]}
             names = {"profile": "pixel", "lens": "main"}
             known = {"focal_length_mm": 6.9, "frame": frame, **names}
             cameras = dict.fromkeys(asked["cameras"], known)
@@ -625,6 +625,40 @@ def test_a_crop_that_does_not_fit_in_a_later_shot_renders_nothing(tmp_path: Path
     assert failed
     assert "shot 2 of 2 (camera 'phone'): the crop 300 x 200 is larger" in text
     assert shop.functions() == ["check_cameras"]
+
+
+def test_each_shot_stays_upright_until_one_turns_it_back(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "portrait": True},
+                {"camera_name": "phone", "crop": {"aspect_ratio": 1}},
+                {"camera_name": "phone", "crop": "none", "portrait": False},
+            ],
+        )
+    assert not failed, data
+    poses = [asked for function, asked in shop.calls if function == "pose_camera"]
+    assert [pose["resolution_px"] for pose in poses] == [(300, 400), (300, 300), (400, 300)]
+    assert all("portrait" not in pose for pose in poses)
+
+
+def test_an_orbit_copies_portrait_into_every_shot(tmp_path: Path) -> None:
+    with FakeBlender(Shop()) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "orbit_shots",
+            camera_name="phone",
+            distance_mm=2000,
+            height_mm=900,
+            count=3,
+            aim={"look_at_mm": [0, 0, 0]},
+            portrait=True,
+        )
+    assert not failed, data
+    assert [shot["portrait"] for shot in data["shots"]] == [True] * 3
 
 
 def test_an_orbit_copies_the_crop_into_every_shot(tmp_path: Path) -> None:

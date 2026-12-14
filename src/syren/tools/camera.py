@@ -17,8 +17,9 @@ the image as a percent of the half frame from its centre: (0, 0) is centred, (70
 centre and above it, and 100 is an edge. It returns whether the whole object is inside the frame.
 edit_camera changes an existing camera and keeps the change: where it stands, what it looks at, its
 lens or its focus. It gives only what changes and reports the new framing.
-Both take crop to cut the image to a shape such as {"aspect_ratio": [16, 9]} or to a size in pixels.
-The crop comes before the aim, so frame_offset_pct is a percent of the cropped image."""
+Both take portrait=true for a phone held upright, and crop to cut the image to a shape such as
+{"aspect_ratio": [16, 9]} or to a size in pixels. The turn comes first, then the crop and then the
+aim, so frame_offset_pct is a percent of the final image."""
 
 
 def _verify_camera(
@@ -43,6 +44,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         optics: NewOptics,
         aim: NewAim,
         location_mm: tuple[float, float, float] = (0, 0, 0),
+        portrait: bool = False,
         crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
@@ -65,14 +67,17 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         and another focal length or sensor width is no longer that lens, so the camera loses its
         name. A mode has its own sensor width, so the two do not go together.
 
-        crop cuts the frame before the camera is aimed, so frame_offset_pct is a percent of the
-        cropped image. It is centred, and it cuts and never stretches: {"aspect_ratio": [16, 9]}
-        for a shape, or one number such as 2.39, {"size_px": [2000, 1500]} for an exact size,
-        "none" for the full frame. f_number sets the depth of field, focused on the target or at
-        focus_mm. parent_name mounts the camera on that object, such as a rig; location_mm stays a
-        world position, so the camera does not move, and it follows the parent afterwards.
+        portrait holds the camera upright: 4032 x 3024 becomes 3024 x 4032 and sees more above and
+        below. Give resolution_px as for the wide image. A frame that is already taller than wide
+        stays as it is. crop then cuts the frame before the camera is aimed, so frame_offset_pct is
+        a percent of the cropped image. It is centred, and it cuts and never stretches:
+        {"aspect_ratio": [16, 9]} for a shape, or one number such as 2.39, {"size_px": [2000, 1500]}
+        for an exact size, "none" for the full frame. f_number sets the depth of field, focused on
+        the target or at focus_mm. parent_name mounts the camera on that object, such as a rig;
+        location_mm stays a world position, so the camera does not move, and it follows the parent
+        afterwards.
         """
-        extras = {"crop": crop, "f_number": f_number, "focus_mm": focus_mm}
+        extras = {"portrait": portrait, "crop": crop, "f_number": f_number, "focus_mm": focus_mm}
         given = with_profile(profiles_dir, optics)
         given |= {key: value for key, value in extras.items() if value is not None}
         frame = Frame(
@@ -101,6 +106,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         location_mm: Point | None = None,
         aim: Aim | None = None,
         optics: Optics | None = None,
+        portrait: bool | None = None,
         crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
@@ -113,8 +119,9 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         the target it has in the image, and {"rotation_deg": [90, 0, 45]} instead sets its XYZ
         Euler angles in degrees, where x is 90 for a level view and z is the heading, and drops its
         target. optics with a profile replaces all its optics, and own values change only what they
-        name, such as {"focal_length_mm": 50}. crop cuts the frame as in create_camera, always from
-        the full frame, and "none" brings that back. A camera keeps its crop when its optics
+        name, such as {"focal_length_mm": 50}. portrait turns it upright as in create_camera, and
+        false turns it back. crop cuts the frame as in create_camera, always from the full frame,
+        and "none" brings that back. A camera stays upright and keeps its crop when its optics
         change. f_number and focus_mm set the depth of field, focused on the target unless focus_mm
         is given. parent_name mounts it on that object, or takes it off its parent when empty; the
         camera keeps its place in the world, and location_mm and rotation_deg are world values. The
@@ -125,6 +132,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
             location_mm=location_mm,
             aim=aim,
             optics=optics,
+            portrait=portrait,
             crop=crop,
             f_number=f_number,
             focus_mm=focus_mm,

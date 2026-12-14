@@ -259,6 +259,7 @@ def test_a_camera_without_a_profile_sends_no_aperture(tmp_path: Path) -> None:
 FRAME: dict[str, object] = {
     "sensor_width_mm": 9.6,
     "resolution_px": [4000, 3000],
+    "portrait": False,
     "crop": None,
 }
 
@@ -421,6 +422,32 @@ def test_edit_camera_sends_a_parent_or_an_empty_one_to_remove_it(
         )
     assert not failed, data
     assert f"'parent_name': {parent_name!r}" in fake.requests[0]["code"]
+
+
+def test_create_camera_turns_the_phone_upright(tmp_path: Path) -> None:
+    tall = {**camera_info(), "sensor_width_mm": 7.2, "resolution_px": [3000, 4000]}
+    with FakeBlender(ok(tall)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "create_camera", **CAMERA, portrait=True
+        )
+    assert not failed, data
+    _, asked = called(fake.requests[0])
+    assert asked["sensor_width_mm"] == pytest.approx(7.2)
+    assert asked["resolution_px"] == (3000, 4000)
+    assert asked["frame"] == {**FRAME, "portrait": True}
+    assert "portrait" not in asked
+
+
+def test_edit_camera_turns_a_camera_back(tmp_path: Path) -> None:
+    info = edited(sensor_width_mm=9.6, resolution_px=[4000, 3000])
+    with FakeBlender(edits(info, {**FRAME, "portrait": True})) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "edit_camera", name="phone", portrait=False
+        )
+    assert not failed, data
+    _, asked = called(fake.requests[1])
+    assert asked["resolution_px"] == (4000, 3000)
+    assert "frame" not in asked
 
 
 def test_create_camera_crops_before_it_aims(tmp_path: Path) -> None:

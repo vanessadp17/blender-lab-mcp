@@ -666,6 +666,7 @@ def test_the_json_holds_the_full_frame_and_the_crop(tmp_path: Path) -> None:
     assert whole["frame"] == {
         "sensor_width_mm": pytest.approx(9.6),
         "resolution_px": [64, 48],
+        "portrait": False,
         "crop": None,
     }
     pose_camera("cam", **SQUARE)
