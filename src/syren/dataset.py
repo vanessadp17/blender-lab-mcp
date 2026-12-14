@@ -16,6 +16,7 @@ from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
+from syren.formats import FormatSpec
 from syren.layouts import DATA_SUFFIXES
 from syren.projects import check_name
 from syren.regions import visible_boxes
@@ -23,6 +24,7 @@ from syren.regions import visible_boxes
 MAX_LABELS = 255
 LOCK_WAIT_S = 60
 VISIBLE = ("objects", "box")
+EXACT_FILES = ("object_mask", "depth", "normals")
 SAMPLE_CAMERA: dict[str, Any] = {
     "name": "phone",
     "profile": None,
@@ -466,6 +468,37 @@ def _visible_objects(path: Path, plain: PlainRender) -> list[dict[str, Any]] | N
     if plain.objects and all("box_px" in entry for entry in plain.objects):
         return [entry for entry in plain.objects if entry["box_px"] is not None]
     return None
+
+
+def enlarge(metadata: Path, size: tuple[int, int], spec: FormatSpec, quality: int) -> Path:
+    render = json.loads(metadata.read_bytes())
+    rendered = metadata.with_name(render["image"])
+    image = rendered.with_suffix(spec.extension)
+    _resize(rendered, image, size, Image.Resampling.BICUBIC, quality)
+    if image != rendered:
+        rendered.unlink()
+    for path in (metadata.with_name(render[k]) for k in EXACT_FILES if render.get(k)):
+        # a blend of two ids or two distances is a wrong value
+        _resize(path, path, size, Image.Resampling.NEAREST)
+    camera = render["camera"]
+    across, down = (new / old for new, old in zip(size, camera["resolution_px"], strict=True))
+    sides = {"fx": across, "fy": down, "cx": across, "cy": down}
+    camera["resolution_px"] = list(size)
+    camera["intrinsics_px"] = {k: v * sides[k] for k, v in camera["intrinsics_px"].items()}
+    for entry in render["objects"]:
+        if entry.get("full_box_px"):
+            scaled = zip(entry["full_box_px"], (across, down) * 2, strict=True)
+            entry["full_box_px"] = [round(value * scale, 2) for value, scale in scaled]
+    _write_json(metadata, render | {"image": image.name, "format": spec.blender_format})
+    return image
+
+
+def _resize(
+    source: Path, target: Path, size: tuple[int, int], how: Image.Resampling, quality: int = 100
+) -> None:
+    with Image.open(source) as image:
+        resized = image.resize(size, how)
+    resized.save(target, quality=quality)
 
 
 def add_label_mask(metadata: Path) -> Path | None:

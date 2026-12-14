@@ -15,6 +15,7 @@ from syren.dataset import (
     add_render,
     add_visible_boxes,
     check_split,
+    enlarge,
     remove_object_mask,
     renders_for,
 )
@@ -100,6 +101,16 @@ def render_image(
     for key in ("image_path", "object_mask_path", "depth_path", "normals_path"):
         if info.get(key) is not None:
             _check_written(Path(info[key]))
+    larger = info.pop("enlarge", None)
+    if larger is not None:
+        width, height = larger["size_px"]
+        quality = options.quality or larger["quality"]
+        image = enlarge(Path(info["metadata_path"]), (width, height), spec, quality)
+        info |= {
+            "image_path": str(image),
+            "format": spec.blender_format,
+            "resolution_px": [width, height],
+        }
     if info.get("object_mask_path") is not None:
         _use_object_mask(info, options.needs)
     return info
