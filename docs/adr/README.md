@@ -92,11 +92,11 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0086](0086-edit-camera-tool.md) | A tool that edits a camera and keeps the change | Accepted | Yes | [2c11a5a](https://github.com/vanessadp17/syren/commit/2c11a5ace4e7a0c695cb1ec94316414e14e0c8ff) |
 | [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | Yes | [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc) |
 | [0088](0088-a-crop-before-the-aim.md) | A crop before the aim | Accepted | Yes | [dddf469](https://github.com/vanessadp17/syren/commit/dddf4697f894680d162957ad832f1f728ae20140), [b33a766](https://github.com/vanessadp17/syren/commit/b33a7660f18eb5c267e2c327caae5f98a2707ea8), [a0a2a4b](https://github.com/vanessadp17/syren/commit/a0a2a4bfa938979f01996dbe813ae1280fb8febd), [8fd950f](https://github.com/vanessadp17/syren/commit/8fd950fdedf53898d8455fa7ce02a32b8a2c4d2b) |
-| [0089](0089-one-argument-for-optics-and-one-for-the-aim.md) | One argument for optics and one for the aim | Accepted | No | none |
+| [0089](0089-one-argument-for-optics-and-one-for-the-aim.md) | One argument for optics and one for the aim | Accepted | Yes | [508b52e](https://github.com/vanessadp17/syren/commit/508b52e5a02bab216b01524c77c141435a4944b3), [00312e8](https://github.com/vanessadp17/syren/commit/00312e8e034662b07a2df0a5b49c0b2bab36b235) |
 | [0090](0090-cameras-held-upright.md) | Cameras held upright | Accepted | No | none |
 | [0091](0091-modes-in-device-profiles.md) | Modes in device profiles | Accepted | No | none |
 | [0092](0092-lenses-with-a-zoom-range.md) | Lenses with a zoom range | Accepted | No | none |
 | [0093](0093-renders-enlarged-to-the-output-size.md) | Renders enlarged to the output size | Accepted | No | none |
 | [0094](0094-phone-zoom-by-steps.md) | Phone zoom by steps | Accepted | No | none |
 | [0095](0095-video-modes-measured-from-a-photo.md) | Video modes measured from a photo | Accepted | No | none |
-| [0096](0096-unknown-arguments-are-refused.md) | Unknown arguments are refused | Accepted | No | none |
+| [0096](0096-unknown-arguments-are-refused.md) | Unknown arguments are refused | Accepted | Yes | [30263f6](https://github.com/vanessadp17/syren/commit/30263f6f0c099d074739a147b2dcf74bbe44954b), [7279507](https://github.com/vanessadp17/syren/commit/7279507a5482d7e3a0dda0240ca15337183d8457) |
