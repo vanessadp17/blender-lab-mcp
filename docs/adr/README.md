@@ -87,3 +87,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0081](0081-an-installed-server-through-python-on-windows.md) | An installed server through python on Windows | Accepted | Yes | [eba0c67](https://github.com/vanessadp17/syren/commit/eba0c67606966401d8bf87a8242f111a890a1f5f) |
 | [0082](0082-package-structure-and-public-modules.md) | Package structure and public modules | Accepted | No | none |
 | [0083](0083-orbit-shots.md) | Orbit shots | Accepted | Yes | [43f41cf](https://github.com/vanessadp17/syren/commit/43f41cfeb64ae46212e96f5b84ddb515650fade7), [1ed4f1e](https://github.com/vanessadp17/syren/commit/1ed4f1e3565a320273cb2a2634c38e51f0bc5e93) |
+| [0084](0084-render-numbers-reserved-by-their-json.md) | Render numbers reserved by their json | Accepted | No | none |

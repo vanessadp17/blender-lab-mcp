@@ -21,4 +21,4 @@ Tests that need a GPU or an OpenGL context carry the gpu marker and are skipped 
 
 ## Consequences
 
-Adding a format is a small change, and a combined metadata index can be built from the folder when the dataset step needs one. A remote Blender host is not supported for renders. Each render is a few files, and the GPU paths are only exercised on a developer machine.
+How a number is taken is replaced by 0084. Adding a format is a small change, and a combined metadata index can be built from the folder when the dataset step needs one. A remote Blender host is not supported for renders. Each render is a few files, and the GPU paths are only exercised on a developer machine.
