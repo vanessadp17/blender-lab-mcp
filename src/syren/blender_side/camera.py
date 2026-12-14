@@ -131,6 +131,21 @@ def restore_camera(name: str, state: dict[str, Any], **_options: object) -> dict
     return {"name": obj.name}
 
 
+def check_cameras(cameras: list[str], targets: list[str], **_options: object) -> dict[str, Any]:
+    problems: list[str] = []
+    for name in cameras:
+        try:
+            _find_camera(name)
+        except ValueError as exc:
+            problems.append(str(exc))
+    problems += [
+        f"target object {name!r} does not exist"
+        for name in targets
+        if bpy.data.objects.get(name) is None
+    ]
+    return {"problems": problems}
+
+
 def _find_camera(name: str) -> Any:
     obj = bpy.data.objects.get(name)
     if obj is None:
