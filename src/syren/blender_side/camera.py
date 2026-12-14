@@ -104,7 +104,7 @@ def pose_camera(
     previous = _camera_state(obj)
     optics, resolution = _pose_optics(obj, focal_length_mm, sensor_width_mm, resolution_px)
     world_location, world_rotation = _world_pose(obj)
-    location = world_location if location_mm is None else _metres(location_mm, unit)
+    location = world_location if location_mm is None else _to_blender_units(location_mm, unit)
     corners, target, kept_name, offset = (
         _pose_aim(obj, (target_name, look_at_mm), frame_offset_pct, unit)
         if rotation_deg is None
@@ -252,7 +252,7 @@ def _replace_properties(obj: Any, properties: dict[str, Any]) -> None:
         obj[key] = value
 
 
-def _metres(point_mm: Sequence[float], unit: float) -> Point:
+def _to_blender_units(point_mm: Sequence[float], unit: float) -> Point:
     return (point_mm[0] / unit, point_mm[1] / unit, point_mm[2] / unit)
 
 
