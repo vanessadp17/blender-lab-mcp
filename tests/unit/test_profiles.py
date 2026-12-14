@@ -223,6 +223,13 @@ def test_saving_a_second_lens_keeps_the_first(tmp_path: Path) -> None:
     assert set(load_profile(tmp_path, "mine").lenses) == {"main", "tele"}
 
 
+def test_saving_a_lens_keeps_the_name_and_maker_of_the_profile(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine")
+    save_profile(tmp_path, "mine", "tele", Lens.model_validate(LENS))
+    profile = load_profile(tmp_path, "mine")
+    assert (profile.name, profile.maker) == ("Mine", "Acme")
+
+
 def test_saving_an_existing_lens_replaces_it(tmp_path: Path) -> None:
     save_profile(tmp_path, "mine", "main", Lens.model_validate(LENS))
     save_profile(tmp_path, "mine", "main", Lens.model_validate({**LENS, "f_number": 2.2}))
