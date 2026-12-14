@@ -4,6 +4,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from syren import profiles
+from syren.profiles import Positive
 from syren.tools import Mm, Px
 
 INSTRUCTIONS = """\
@@ -74,6 +75,8 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         sensor_width_mm: Mm | None = None,
         equivalent_focal_mm: Mm | None = None,
         name: str | None = None,
+        zoom_from: Positive | None = None,
+        max_zoom: Positive | None = None,
     ) -> dict[str, Any]:
         """Save a custom profile lens from typed values, in millimetres.
 
@@ -87,8 +90,12 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         points with the same f-number mean that it is the same between them. It needs
         sensor_width_mm, and the equivalent in the result is that of the wide end.
 
-        A lens that is already there is replaced and keeps its modes. A built in profile cannot be
-        changed; copy it with copy_profile first.
+        zoom_from is the zoom at which a phone changes to this lens, such as 0.5, 1 or 5, and
+        max_zoom the highest zoom of the phone, which it needs as soon as one lens has a zoom_from.
+        Never guess them. A lens with a range takes no zoom_from.
+
+        A lens that is already there is replaced and keeps its modes, and its zoom_from unless you
+        give another. A built in profile cannot be changed; copy it with copy_profile first.
         """
         values = profiles.Lens(
             focal_length_mm=focal_length_mm,
@@ -97,9 +104,12 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
             range=range,
             resolution_px=resolution_px,
             f_number=f_number,
+            zoom_from=zoom_from,
             source="typed by hand",
         )
-        saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
+        saved = profiles.save_profile(
+            profiles_dir, profile, lens, values, name=name, max_zoom=max_zoom
+        )
         return _saved(profiles_dir, saved, lens)
 
     @server.tool()
@@ -111,6 +121,7 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         sensor_width_mm: Mm | None = None,
         equivalent_focal_mm: Mm | None = None,
         source: str = "typed by hand",
+        zoom_from: Positive | None = None,
     ) -> dict[str, Any]:
         """Save a photo mode of a lens in a custom profile, such as 48mp or 2x.
 
@@ -118,13 +129,17 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         the photo has other pixels, and the part of the sensor it uses when that is not all of it,
         as sensor_width_mm or as the 35mm equivalent focal length, equivalent_focal_mm. The rest
         comes from the lens. A name that ends in mp must match the number of pixels. Never guess a
-        value: source says where it comes from, such as a web page or a photo. A mode of that name
-        is replaced. A built in profile cannot be changed; copy it with copy_profile first.
+        value: source says where it comes from, such as a web page or a photo. zoom_from is the
+        zoom at which the phone changes to this mode, such as 2 for a 2x made from the middle of
+        the sensor; the profile needs a max_zoom first, from save_profile. A mode of that name is
+        replaced and keeps its zoom_from unless you give another. A built in profile cannot be
+        changed; copy it with copy_profile first.
         """
         values = profiles.Mode(
             resolution_px=resolution_px,
             sensor_width_mm=sensor_width_mm,
             equivalent_focal_mm=equivalent_focal_mm,
+            zoom_from=zoom_from,
             source=source,
         )
         saved = profiles.save_mode(profiles_dir, profile, lens, mode, values)

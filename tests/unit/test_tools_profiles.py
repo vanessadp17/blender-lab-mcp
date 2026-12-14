@@ -240,6 +240,42 @@ def test_save_mode_takes_part_of_the_sensor_and_a_source(tmp_path: Path) -> None
         assert fault in text
 
 
+def test_a_copied_phone_gets_zoom_values_and_uses_them(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    server = server_for(1, tmp_path)
+    call(server, "copy_profile", profile="phone_one", new_profile="mine")
+    half = {"profile": "mine", "lens": "main", "mode": "2x", "equivalent_focal_mm": 52}
+    failed, text = call_text(server, "save_mode", **half, zoom_from=2)
+    assert failed
+    assert "give max_zoom" in text
+    failed, data = call(
+        server,
+        "save_profile",
+        profile="mine",
+        lens="main",
+        focal_length_mm=5.1,
+        equivalent_focal_mm=26,
+        resolution_px=[4032, 3024],
+        f_number=1.6,
+        zoom_from=1,
+        max_zoom=10,
+    )
+    assert not failed, data
+    assert data["values"]["zoom_from"] == 1
+    failed, data = call(server, "save_mode", **half, zoom_from=2)
+    assert not failed, data
+    assert data["values"]["zoom_from"] == 2
+    _, listed = call(server, "list_profiles")
+    mine = next(entry for entry in listed["profiles"] if entry["slug"] == "mine")
+    assert mine["zoom"] == {
+        "max_zoom": 10,
+        "steps": [
+            {"zoom_from": 1, "lens": "main"},
+            {"zoom_from": 2, "lens": "main", "mode": "2x"},
+        ],
+    }
+
+
 def test_saving_a_lens_reports_the_modes_it_kept(tmp_path: Path) -> None:
     write_phone(tmp_path)
     server = server_for(1, tmp_path)

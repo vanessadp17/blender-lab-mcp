@@ -31,7 +31,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `list_layouts`, `preview_layout`, `save_layout` | the dataset layouts with their fields, a trial on made-up images, and a layout of your own |
 | `list_profiles` | built-in and custom device profiles with their lenses, modes and zoom |
 | `profile_from_photo` | custom lens, or a photo mode of one, from a jpeg's EXIF |
-| `save_profile`, `save_mode` | custom lens, or a photo mode of one, from typed values |
+| `save_profile`, `save_mode` | custom lens, or a photo mode of one, from typed values, with the zoom it starts at |
 | `copy_profile` | a profile of your own from any other, to extend a built-in phone |
 
 **Server instructions:** one prompt text sent to the AI client describing units, tools and profiles.
