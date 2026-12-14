@@ -1,9 +1,11 @@
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from syren.optics import Camera, Crop, Frame, cropped, needs_frame, reframe
+from syren.optics import Camera, Crop, Frame, cropped, needs_frame, reframe, with_profile
+from tests.mcp_helpers import write_phone
 
 WIDE = {"aspect_ratio": (16, 9)}
 
@@ -14,7 +16,7 @@ def crop_of(value: Any) -> Any:
 
 def camera(crop: Any = None, size: tuple[int, int] = (4032, 3024)) -> Camera:
     frame = Frame(sensor_width_mm=8, resolution_px=size, crop=crop)
-    return Camera(frame=frame, profile="pixel", lens="main")
+    return Camera(focal_length_mm=6.9, frame=frame, profile="pixel", lens="main")
 
 
 @pytest.mark.parametrize(
@@ -112,11 +114,11 @@ def test_a_shape_is_fitted_to_another_resolution() -> None:
     fields, _ = reframe({"resolution_px": (400, 300)}, camera(WIDE))
     assert fields["resolution_px"] == (400, 225)
     assert fields["sensor_width_mm"] == 8
-    assert "profile" not in fields
 
 
 def test_a_size_that_no_longer_fits_another_lens_is_an_error() -> None:
-    lens = {"lens": "ultrawide", "sensor_width_mm": 5, "resolution_px": (400, 300)}
+    names = {"profile": "pixel", "lens": "ultrawide"}
+    lens = {**names, "sensor_width_mm": 5, "resolution_px": (400, 300)}
     with pytest.raises(ValueError, match="1000 x 1000 is larger than the 'ultrawide' image"):
         reframe(lens, camera({"size_px": (1000, 1000)}))
 
@@ -127,17 +129,86 @@ def test_fields_that_leave_the_frame_alone_are_sent_as_they_are() -> None:
     assert after == camera(WIDE)
 
 
-def test_another_focal_length_drops_the_names_and_keeps_the_crop() -> None:
-    fields, after = reframe({"focal_length_mm": 12}, camera(WIDE))
-    assert fields == {"focal_length_mm": 12}
-    assert (after.profile, after.lens, after.frame) == (None, None, camera(WIDE).frame)
+@pytest.mark.parametrize("given", [{"focal_length_mm": 12}, {"sensor_width_mm": 9}])
+def test_another_focal_length_or_sensor_drops_the_names_and_keeps_the_crop(
+    given: dict[str, Any],
+) -> None:
+    fields, after = reframe(given, camera(WIDE))
+    assert fields.keys().isdisjoint({"profile", "lens"})
+    assert fields["resolution_px"] == (4032, 2268)
+    assert (after.profile, after.lens, after.frame.crop) == (None, None, crop_of(WIDE))
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"focal_length_mm": 6.9000001},
+        {"sensor_width_mm": 8},
+        {"resolution_px": (400, 300)},
+        {"resolution_px": (333, 250)},
+        {"resolution_px": (8064, 6048)},
+    ],
+)
+def test_the_same_optics_at_any_resolution_are_still_that_lens(given: dict[str, Any]) -> None:
+    fields, after = reframe(given, camera())
+    assert (fields["profile"], fields["lens"]) == ("pixel", "main")
+    assert (after.profile, after.lens) == ("pixel", "main")
+
+
+def test_a_rough_preview_can_go_back_to_the_full_resolution() -> None:
+    _, preview = reframe({"resolution_px": (10, 7)}, camera())
+    fields, _ = reframe({"resolution_px": (4032, 3024)}, preview)
+    assert fields["profile"] == "pixel"
+
+
+@pytest.mark.parametrize("size", [(1920, 1080), (3024, 4032)])
+def test_another_shape_through_a_profile_lens_points_to_crop(size: tuple[int, int]) -> None:
+    with pytest.raises(ValueError, match="not the shape of the 'main' image, 4032 x 3024") as info:
+        reframe({"resolution_px": size}, camera())
+    assert f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}' in str(info.value)
+
+
+def test_a_camera_without_a_profile_may_take_any_shape() -> None:
+    own = camera().model_copy(update={"profile": None, "lens": None})
+    fields, _ = reframe({"resolution_px": (100, 100)}, own)
+    assert fields["resolution_px"] == (100, 100)
+    fields, _ = reframe({"resolution_px": (100, 100), "focal_length_mm": 12}, camera())
+    assert fields["resolution_px"] == (100, 100)
+
+
+@pytest.mark.parametrize(
+    ("own", "named"),
+    [
+        ({}, True),
+        ({"resolution_px": (64, 48)}, True),
+        ({"focal_length_mm": 5.1}, True),
+        ({"focal_length_mm": 7.0}, False),
+        ({"sensor_width_mm": 9.0}, False),
+    ],
+)
+def test_a_profile_lens_with_other_optics_is_not_named(
+    tmp_path: Path, own: dict[str, Any], named: bool
+) -> None:
+    write_phone(tmp_path)
+    fields = with_profile(tmp_path, {"profile": "phone_one", **own})
+    assert fields.items() >= own.items()
+    assert fields["f_number"] == 1.6
+    assert fields.get("profile") == ("phone_one" if named else None)
+    assert fields.get("lens") == ("main" if named else None)
+
+
+def test_a_profile_lens_in_another_shape_is_refused(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    given = {"profile": "phone_one", "resolution_px": (1920, 1080)}
+    with pytest.raises(ValueError, match="1920 x 1080 is not the shape of the 'main' image"):
+        with_profile(tmp_path, given)
 
 
 @pytest.mark.parametrize(
     ("given", "needed"),
-    [({"crop": "none"}, True), ({"sensor_width_mm": 5}, True), ({"focal_length_mm": 5}, False)],
+    [({"crop": "none"}, True), ({"focal_length_mm": 5}, True), ({"f_number": 2}, False)],
 )
-def test_only_the_sensor_and_the_crop_need_the_full_frame(
+def test_only_optics_and_the_crop_need_the_camera_as_it_is(
     given: dict[str, Any], needed: bool
 ) -> None:
     assert needs_frame(given) is needed

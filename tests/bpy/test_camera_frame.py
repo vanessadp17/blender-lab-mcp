@@ -96,6 +96,7 @@ def test_checking_cameras_reads_the_profile_and_lens_of_each() -> None:
     found = check_cameras(cameras=["phone", "ghost"], targets=[])["cameras"]
     assert found.keys() == {"phone"}
     assert (found["phone"]["profile"], found["phone"]["lens"]) == ("pixel", "tele")
+    assert found["phone"]["focal_length_mm"] == pytest.approx(6.9)
 
 
 def test_a_camera_made_by_hand_takes_the_size_of_the_scene() -> None:
@@ -112,7 +113,7 @@ def test_a_camera_made_by_hand_takes_the_size_of_the_scene() -> None:
 def test_a_target_lands_at_its_offset_in_the_cropped_image(
     crop: dict[str, Any], later: bool
 ) -> None:
-    whole = Camera(frame=Frame(sensor_width_mm=9.6, resolution_px=(64, 48)))
+    whole = Camera(focal_length_mm=6.9, frame=Frame(sensor_width_mm=9.6, resolution_px=(64, 48)))
     fields, _ = reframe({"crop": TypeAdapter(Crop).validate_python(crop)}, whole)
     if later:
         full_phone(frame_offset_pct=(70, 50))

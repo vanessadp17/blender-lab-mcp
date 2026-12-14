@@ -30,7 +30,7 @@ def _resolve_optics(profiles_dir: Path, given: dict[str, Any]) -> dict[str, Any]
     if not optics.keys() >= REQUIRED:
         raise ValueError("give a profile, or focal_length_mm, sensor_width_mm and resolution_px")
     frame = Frame(sensor_width_mm=optics["sensor_width_mm"], resolution_px=optics["resolution_px"])
-    return reframe(optics, Camera(frame=frame))[0]
+    return reframe(optics, Camera(focal_length_mm=optics["focal_length_mm"], frame=frame))[0]
 
 
 def _verify_camera(

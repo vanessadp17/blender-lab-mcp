@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -8,8 +9,8 @@ from syren import profiles
 from syren.profiles import Positive
 from syren.tools import Px
 
-SENSOR = {"sensor_width_mm", "resolution_px"}
-OPTICS = SENSOR | {"focal_length_mm"}
+OPTICS = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
+NAMES = {"profile", "lens"}
 
 
 class AspectCrop(BaseModel):
@@ -44,6 +45,7 @@ class Frame(BaseModel):
 class Camera(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    focal_length_mm: float
     frame: Frame
     profile: str | None = None
     lens: str | None = None
@@ -52,34 +54,58 @@ class Camera(BaseModel):
 def with_profile(profiles_dir: Path, given: Mapping[str, Any]) -> dict[str, Any]:
     if "profile" not in given:
         return dict(given)
-    lens = given.get("lens", "main")
-    chosen = profiles.load_lens(profiles_dir, given["profile"], lens)
-    return chosen.model_dump(include=OPTICS | {"f_number"}) | dict(given) | {"lens": lens}
+    name = given.get("lens", "main")
+    lens = profiles.load_lens(profiles_dir, given["profile"], name)
+    fields = lens.model_dump(include=OPTICS | {"f_number"}) | dict(given) | {"lens": name}
+    if _is_still(lens.model_dump(), name, given):
+        return fields
+    return {key: value for key, value in fields.items() if key not in NAMES}
 
 
 def needs_frame(given: Mapping[str, Any]) -> bool:
-    return not given.keys().isdisjoint(SENSOR | {"crop"})
+    return not given.keys().isdisjoint(OPTICS | {"crop"})
 
 
 def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], Camera]:
     fields = dict(given)
-    if not fields.keys().isdisjoint(OPTICS):
-        # other optics without a profile are no longer that lens
-        names = {"profile": fields.get("profile"), "lens": fields.get("lens")}
-        camera = camera.model_copy(update=names)
     if not needs_frame(fields):
         return fields, camera
+    names = {key: fields[key] for key in NAMES if key in fields}
+    real = {"focal_length_mm": camera.focal_length_mm, **camera.frame.model_dump()}
+    if not names and camera.lens is not None and _is_still(real, camera.lens, fields):
+        names = camera.model_dump(include=NAMES)
     crop = fields.pop("crop", camera.frame.crop)
     frame = Frame(
         sensor_width_mm=fields.get("sensor_width_mm", camera.frame.sensor_width_mm),
         resolution_px=fields.get("resolution_px", camera.frame.resolution_px),
         crop=None if crop == "none" else crop,
     )
+    focal = fields.get("focal_length_mm", camera.focal_length_mm)
+    camera = Camera(focal_length_mm=focal, frame=frame, **names)
     fields["sensor_width_mm"], fields["resolution_px"] = cropped(frame, camera.lens)
-    fields |= camera.model_dump(include={"profile", "lens"}, exclude_none=True)
     if frame.crop is not None:
         fields["frame"] = frame.model_dump(mode="json")
-    return fields, camera.model_copy(update={"frame": frame})
+    return fields | names, camera
+
+
+def _is_still(real: Mapping[str, Any], name: str, given: Mapping[str, Any]) -> bool:
+    for key in ("focal_length_mm", "sensor_width_mm"):
+        if not math.isclose(given.get(key, real[key]), real[key], rel_tol=1e-4):
+            return False
+    full = real["resolution_px"]
+    size = given.get("resolution_px", full)
+    (width, height), (full_width, full_height) = sorted((size, full))
+    off = min(
+        abs(height - width * full_height / full_width),
+        abs(width - height * full_width / full_height),
+    )
+    if off > 1:
+        raise ValueError(
+            f"resolution_px {size[0]} x {size[1]} is not the shape of the {name!r} image, "
+            f"{full[0]} x {full[1]}; keep that shape and cut the image with "
+            f'crop={{"aspect_ratio": [{size[0]}, {size[1]}]}}'
+        )
+    return True
 
 
 def cropped(frame: Frame, lens: str | None = None) -> tuple[float, tuple[int, int]]:

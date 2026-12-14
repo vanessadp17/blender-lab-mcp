@@ -180,7 +180,12 @@ def check_cameras(
     return {
         "problems": list(dict.fromkeys(problems)),
         "cameras": {
-            name: {"frame": _frame(obj), "profile": obj.get("profile"), "lens": obj.get("lens")}
+            name: {
+                "focal_length_mm": obj.data.lens,
+                "frame": _frame(obj),
+                "profile": obj.get("profile"),
+                "lens": obj.get("lens"),
+            }
             for name, obj in found.items()
             if obj is not None and obj.type == "CAMERA"
         },
