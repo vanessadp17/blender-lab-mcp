@@ -84,6 +84,10 @@ class Lens(BaseModel):
                 )
         return self
 
+    def with_modes(self, modes: dict[str, Mode]) -> "Lens":
+        # a copied model would skip the checks on its modes
+        return Lens.model_validate({**dict(self), "modes": modes})
+
     def in_mode(self, mode: Mode) -> "Lens":
         size = mode.model_dump(include={"equivalent_focal_mm", "sensor_width_mm"})
         if not any(size.values()):
@@ -214,21 +218,54 @@ def save_profile(
     lens: Lens,
     name: str | None = None,
 ) -> Path:
-    if not PLAIN_NAME.fullmatch(slug):
-        raise ValueError(f"slug {slug!r} must be lowercase letters, digits and underscores")
+    path = _custom_path(profiles_dir, slug)
     if not PLAIN_NAME.fullmatch(lens_name):
         raise ValueError(
             f"lens name {lens_name!r} must be lowercase letters, digits and underscores"
         )
-    path = profiles_dir / CUSTOM_DIR / f"{slug}.json"
-    if (BUILTIN_DIR / f"{slug}.json").exists() and not path.exists():
-        raise ValueError(f"{slug!r} is a built in profile, pick another name")
+    _refuse_built_in(path)
     old = _read(path) if path.exists() else None
+    if old and lens_name in old.lenses:
+        lens = lens.with_modes(old.lenses[lens_name].modes)
     profile = Profile(
         name=name or (old.name if old else slug),
         maker=old.maker if old else "custom",
         lenses={**(old.lenses if old else {}), lens_name: lens},
     )
+    return _write(path, profile)
+
+
+def save_mode(profiles_dir: Path, slug: str, lens_name: str, name: str, mode: Mode) -> Path:
+    path = _custom_path(profiles_dir, slug)
+    _refuse_built_in(path)
+    lens = load_lens(profiles_dir, slug, lens_name)
+    lens = lens.with_modes({**lens.modes, name: mode})
+    profile = load_profile(profiles_dir, slug)
+    lenses = {**profile.lenses, lens_name: lens}
+    return _write(path, profile.model_copy(update={"lenses": lenses}))
+
+
+def copy_profile(profiles_dir: Path, slug: str, new_slug: str) -> Path:
+    path = _custom_path(profiles_dir, new_slug)
+    if new_slug in find_files(BUILTIN_DIR, path.parent):
+        raise ValueError(f"the profile {new_slug!r} already exists, pick another name")
+    return _write(path, load_profile(profiles_dir, slug))
+
+
+def _custom_path(profiles_dir: Path, slug: str) -> Path:
+    if not PLAIN_NAME.fullmatch(slug):
+        raise ValueError(f"slug {slug!r} must be lowercase letters, digits and underscores")
+    return profiles_dir / CUSTOM_DIR / f"{slug}.json"
+
+
+def _refuse_built_in(path: Path) -> None:
+    if (BUILTIN_DIR / path.name).exists() and not path.exists():
+        raise ValueError(
+            f"{path.stem!r} is a built in profile; copy it with copy_profile and change the copy"
+        )
+
+
+def _write(path: Path, profile: Profile) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(profile.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
     return path

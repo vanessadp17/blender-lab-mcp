@@ -12,7 +12,8 @@ create_camera(optics={"profile": "iphone_15_pro", "lens": "tele"}, ...) takes th
 sensor, resolution and aperture from it; f_number sets another aperture. A lens can have modes,
 such as 48mp, and "mode": "48mp" beside the lens uses one. The aperture sets the depth of field,
 focused on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
-phone, and save_profile stores one from typed values."""
+phone, and save_profile stores one from typed values. save_mode adds a mode to a lens of your own
+profile. A built in profile cannot be changed, so copy_profile makes one of your own from it."""
 
 
 def register(server: FastMCP, profiles_dir: Path) -> None:
@@ -40,7 +41,7 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         """
         values = profiles.lens_from_exif(Path(path), source)
         saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
-        return _saved(profile, lens, values, saved)
+        return _saved(profiles_dir, saved, lens)
 
     @server.tool()
     def save_profile(
@@ -57,7 +58,8 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
 
         resolution_px is (width, height). Give the size of the sensor as sensor_width_mm or as the
         35mm equivalent focal length, equivalent_focal_mm, and not both. The result has both, to
-        compare with the spec sheet. A built in profile name cannot be reused.
+        compare with the spec sheet. A lens that is already there is replaced and keeps its modes.
+        A built in profile cannot be changed; copy it with copy_profile first.
         """
         values = profiles.Lens(
             focal_length_mm=focal_length_mm,
@@ -68,14 +70,56 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
             source="typed by hand",
         )
         saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
-        return _saved(profile, lens, values, saved)
+        return _saved(profiles_dir, saved, lens)
+
+    @server.tool()
+    def save_mode(
+        profile: str,
+        lens: str,
+        mode: str,
+        resolution_px: tuple[Px, Px] | None = None,
+        sensor_width_mm: Mm | None = None,
+        equivalent_focal_mm: Mm | None = None,
+        source: str = "typed by hand",
+    ) -> dict[str, Any]:
+        """Save a photo mode of a lens in a custom profile, such as 48mp or 2x.
+
+        Give what differs from the default photo of the lens: resolution_px (width, height) when
+        the photo has other pixels, and the part of the sensor it uses when that is not all of it,
+        as sensor_width_mm or as the 35mm equivalent focal length, equivalent_focal_mm. The rest
+        comes from the lens. A name that ends in mp must match the number of pixels. Never guess a
+        value: source says where it comes from, such as a web page or a photo. A mode of that name
+        is replaced. A built in profile cannot be changed; copy it with copy_profile first.
+        """
+        values = profiles.Mode(
+            resolution_px=resolution_px,
+            sensor_width_mm=sensor_width_mm,
+            equivalent_focal_mm=equivalent_focal_mm,
+            source=source,
+        )
+        saved = profiles.save_mode(profiles_dir, profile, lens, mode, values)
+        return _saved(profiles_dir, saved, lens, mode)
+
+    @server.tool()
+    def copy_profile(profile: str, new_profile: str) -> dict[str, Any]:
+        """Copy a device profile to a new name among your own, with all its lenses and modes.
+
+        Use it to add to or change a built in phone. The copy does not change when the built in one
+        is corrected in a later version. A name that is taken is an error.
+        """
+        path = profiles.copy_profile(profiles_dir, profile, new_profile)
+        return {"profile": new_profile, "copied_from": profile, "path": str(path)}
 
 
-def _saved(profile: str, lens: str, values: profiles.Lens, path: Path) -> dict[str, Any]:
+def _saved(profiles_dir: Path, path: Path, lens: str, mode: str | None = None) -> dict[str, Any]:
+    saved = profiles.load_lens(profiles_dir, path.stem, lens)
+    values = saved if mode is None else saved.modes[mode]
+    shown = saved if mode is None else profiles.load_lens(profiles_dir, path.stem, lens, mode)
     return {
-        "profile": profile,
+        "profile": path.stem,
         "lens_name": lens,
-        "values": values.model_dump(exclude_none=True),
-        "sensor": values.sensor_sizes(),
+        **({} if mode is None else {"mode": mode}),
+        "values": values.model_dump(exclude_defaults=True),
+        "sensor": shown.sensor_sizes(),
         "path": str(path),
     }
