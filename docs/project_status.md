@@ -29,7 +29,7 @@ Goal: an AI builds true-scale scenes in Blender and renders them through virtual
 | `create_camera` | `optics` from a profile or typed values, `aim` at an object or point with `frame_offset_pct`, `crop`, `f_number`, `focus_mm` |
 | `render_camera` | png or jpeg, cycles, eevee or workbench, cpu or gpu, writes image and json, and label and object masks of labelled objects; `masks=False` leaves the masks out; `depth`, `normals` and `boxes` on request; with `dataset` it saves through the dataset layout, and `layout` and `split` choose them |
 | `list_layouts`, `preview_layout`, `save_layout` | the dataset layouts with their fields, a trial on made-up images, and a layout of your own |
-| `list_profiles` | built-in and custom device profiles with their lenses |
+| `list_profiles` | built-in and custom device profiles with their lenses and modes |
 | `profile_from_photo` | custom lens from a jpeg's EXIF |
 | `save_profile` | custom lens from typed values |
 

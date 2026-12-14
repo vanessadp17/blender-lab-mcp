@@ -7,12 +7,12 @@ import bpy
 
 Point = tuple[float, float, float]
 PERCENT = 100
+NAMES = ("profile", "lens", "mode")
 POSE_KEYS = (
     "resolution_px",
     "f_number",
     "focus_distance_mm",
-    "profile",
-    "lens",
+    *NAMES,
     "frame",
     "target_mm",
     "frame_offset_pct",
@@ -33,6 +33,7 @@ def create_camera(
     focus_mm: float | None = None,
     profile: str | None = None,
     lens: str | None = None,
+    mode: str | None = None,
     parent_name: str | None = None,
     frame: dict[str, Any] | None = None,
     **_options: object,
@@ -62,7 +63,7 @@ def create_camera(
     properties = _custom_properties(
         (width_px, height_px),
         (f_number, focus, unit),
-        (profile, lens, _stored_frame(frame, sensor_width_mm)),
+        (profile, lens, mode, _stored_frame(frame, sensor_width_mm)),
         (target, frame_offset_pct, target_name),
     )
     for key, value in properties.items():
@@ -89,6 +90,7 @@ def pose_camera(
     focus_mm: float | None = None,
     profile: str | None = None,
     lens: str | None = None,
+    mode: str | None = None,
     parent_name: str | None = None,
     frame: dict[str, Any] | None = None,
     **_options: object,
@@ -120,9 +122,7 @@ def pose_camera(
     # another focal length leaves the sensor and its crop as they are
     new_frame = (sensor_width_mm, resolution_px) != (None, None)
     new_optics = new_frame or focal_length_mm is not None
-    names: tuple[str | None, str | None] = (
-        (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
-    )
+    names = (profile, lens, mode) if new_optics else tuple(obj.get(key) for key in NAMES)
     stored = _stored_frame(frame, optics[1]) if new_frame else obj.get("frame")
 
     _set_optics(obj.data, optics, (f_number, focus))
@@ -183,8 +183,7 @@ def check_cameras(
             name: {
                 "focal_length_mm": obj.data.lens,
                 "frame": _frame(obj),
-                "profile": obj.get("profile"),
-                "lens": obj.get("lens"),
+                **{key: obj.get(key) for key in NAMES},
             }
             for name, obj in found.items()
             if obj is not None and obj.type == "CAMERA"
@@ -420,7 +419,7 @@ def _scaled(point: Point | None, unit: float) -> list[float] | None:
 def _custom_properties(
     resolution: tuple[int, int],
     focus_info: tuple[float | None, float | None, float],
-    labels: tuple[str | None, str | None, str | None],
+    labels: tuple[str | None, ...],
     aim: tuple[Point | None, tuple[float, float], str | None],
 ) -> dict[str, Any]:
     f_number, focus, unit = focus_info
@@ -430,7 +429,7 @@ def _custom_properties(
         properties |= {"f_number": f_number, "focus_distance_mm": focus * unit}
     properties |= {
         key: value
-        for key, value in zip(("profile", "lens", "frame"), labels, strict=True)
+        for key, value in zip((*NAMES, "frame"), labels, strict=True)
         if value is not None
     }
     if target is not None:

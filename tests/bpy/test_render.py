@@ -305,10 +305,12 @@ def test_the_metadata_records_the_profile_lens_and_aperture(tmp_path: Path) -> N
         f_number=1.6,
         profile="iphone_13",
         lens="main",
+        mode="48mp",
     )
     meta = json.loads(Path(render(tmp_path, camera_name="phone")["metadata_path"]).read_text())
     camera = meta["camera"]
     assert (camera["profile"], camera["lens"]) == ("iphone_13", "main")
+    assert camera["mode"] == "48mp"
     assert camera["f_number"] == pytest.approx(1.6)
     assert camera["focus_distance_mm"] == pytest.approx(4000, rel=0.02)
 
@@ -317,6 +319,7 @@ def test_a_camera_without_a_profile_or_aperture_records_nulls(tmp_path: Path) ->
     camera = json.loads(Path(render(tmp_path)["metadata_path"]).read_text())["camera"]
     assert camera["profile"] is None
     assert camera["lens"] is None
+    assert camera["mode"] is None
     assert camera["f_number"] is None
     assert camera["focus_distance_mm"] is None
 

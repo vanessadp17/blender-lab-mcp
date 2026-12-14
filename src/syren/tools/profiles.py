@@ -9,15 +9,16 @@ from syren.tools import Mm, Px
 INSTRUCTIONS = """\
 Device profiles give a camera the real lens of a phone. list_profiles shows them, and
 create_camera(optics={"profile": "iphone_15_pro", "lens": "tele"}, ...) takes the focal length,
-sensor, resolution and aperture from it; f_number sets another aperture. The aperture sets the
-depth of field, focused on the target. profile_from_photo builds your own profile from the EXIF of
-a jpeg from your phone, and save_profile stores one from typed values."""
+sensor, resolution and aperture from it; f_number sets another aperture. A lens can have modes,
+such as 48mp, and "mode": "48mp" beside the lens uses one. The aperture sets the depth of field,
+focused on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
+phone, and save_profile stores one from typed values."""
 
 
 def register(server: FastMCP, profiles_dir: Path) -> None:
     @server.tool()
     def list_profiles() -> dict[str, Any]:
-        """List the device profiles, built in and custom, with the lenses each one has.
+        """List the device profiles, built in and custom, with the lenses and modes of each.
 
         A file that cannot be read is under broken, with what is wrong in it.
         """

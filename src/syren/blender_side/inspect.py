@@ -47,6 +47,7 @@ def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
         "profile": obj.get("profile"),
         "lens": obj.get("lens"),
+        "mode": obj.get("mode"),
         "f_number": obj.get("f_number"),
         "focus_distance_mm": obj.get("focus_distance_mm"),
         "target": _target(obj),

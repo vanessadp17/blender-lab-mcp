@@ -44,6 +44,18 @@ PHONE_LENS: dict[str, object] = {
 }
 
 
+HIGH: dict[str, object] = {"resolution_px": [8064, 6048], "source": "https://example.test/48mp"}
+WITH_MODES: dict[str, object] = {
+    "main": {
+        **PHONE_LENS,
+        "modes": {
+            "48mp": HIGH,
+            "2x": {"sensor_width_mm": 3.395, "source": "https://example.test/2x"},
+        },
+    }
+}
+
+
 def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
     folder = tmp_path / "builtin_profiles"
     folder.mkdir(parents=True, exist_ok=True)

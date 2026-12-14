@@ -9,6 +9,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PositiveInt,
+    StringConstraints,
     ValidationError,
     model_validator,
 )
@@ -17,12 +18,32 @@ FULL_FRAME_DIAGONAL_MM = 43.267
 BUILTIN_DIR = Path(__file__).parent / "assets" / "camera_profiles"
 CUSTOM_DIR = "custom"
 PLAIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+MEGAPIXELS = re.compile(r"(\d+)mp$")
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+ModeName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,39}$")]
+
+
+class Mode(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    resolution_px: tuple[PositiveInt, PositiveInt] | None = None
+    equivalent_focal_mm: Positive | None = None
+    sensor_width_mm: Positive | None = None
+    source: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _changes_the_lens_in_one_way(self) -> Self:
+        sizes = [self.equivalent_focal_mm, self.sensor_width_mm]
+        if None not in sizes:
+            raise ValueError("give one of equivalent_focal_mm and sensor_width_mm, not both")
+        if sizes == [None, None] and self.resolution_px is None:
+            raise ValueError("give resolution_px or the size of the sensor, the rest is the lens")
+        return self
 
 
 class Lens(BaseModel):
@@ -34,6 +55,7 @@ class Lens(BaseModel):
     resolution_px: tuple[PositiveInt, PositiveInt]
     f_number: Positive
     source: str = Field(min_length=1)
+    modes: dict[ModeName, Mode] = {}
 
     @model_validator(mode="before")
     @classmethod
@@ -49,6 +71,30 @@ class Lens(BaseModel):
         if (self.equivalent_focal_mm is None) == (self.sensor_width_mm is None):
             raise ValueError("give one of equivalent_focal_mm and sensor_width_mm")
         return self
+
+    @model_validator(mode="after")
+    def _modes_have_the_pixels_they_are_named_for(self) -> Self:
+        for name, mode in self.modes.items():
+            named = MEGAPIXELS.search(name)
+            width, height = mode.resolution_px or self.resolution_px
+            real = width * height / 1e6
+            if named and not math.isclose(real, int(named[1]), rel_tol=0.05):
+                raise ValueError(
+                    f"the mode {name!r} is {width} x {height}, which is {real:.1f} megapixels"
+                )
+        return self
+
+    def in_mode(self, mode: Mode) -> "Lens":
+        size = mode.model_dump(include={"equivalent_focal_mm", "sensor_width_mm"})
+        if not any(size.values()):
+            size["sensor_width_mm"] = self.sensor_sizes()["sensor_width_mm"]
+        return Lens(
+            focal_length_mm=self.focal_length_mm,
+            resolution_px=mode.resolution_px or self.resolution_px,
+            f_number=self.f_number,
+            source=mode.source,
+            **size,
+        )
 
     def sensor_sizes(self) -> dict[str, float]:
         width_px, height_px = self.resolution_px
@@ -92,11 +138,17 @@ def load_profile(profiles_dir: Path, slug: str) -> Profile:
     return _read(files[slug][0])
 
 
-def load_lens(profiles_dir: Path, slug: str, name: str) -> Lens:
+def load_lens(profiles_dir: Path, slug: str, name: str, mode: str | None = None) -> Lens:
     lenses = load_profile(profiles_dir, slug).lenses
     if name not in lenses:
         raise ValueError(f"profile {slug!r} has no lens {name!r}; it has {', '.join(lenses)}")
-    return lenses[name]
+    lens = lenses[name]
+    if mode is None:
+        return lens
+    if mode not in lens.modes:
+        known = ", ".join(lens.modes) or "none"
+        raise ValueError(f"the lens {name!r} of {slug!r} has no mode {mode!r}; it has {known}")
+    return lens.in_mode(lens.modes[mode])
 
 
 def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
@@ -115,7 +167,10 @@ def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
                 "name": profile.name,
                 "maker": profile.maker,
                 "custom": custom,
-                "lenses": list(profile.lenses),
+                "lenses": [
+                    {"name": name, "modes": list(lens.modes)}
+                    for name, lens in profile.lenses.items()
+                ],
             }
         )
     return {"profiles": listed, "broken": broken}
@@ -175,5 +230,5 @@ def save_profile(
         lenses={**(old.lenses if old else {}), lens_name: lens},
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(profile.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
+    path.write_text(profile.model_dump_json(indent=2, exclude_defaults=True), encoding="utf-8")
     return path

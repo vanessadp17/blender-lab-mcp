@@ -3,7 +3,14 @@ from pathlib import Path
 import pytest
 
 from syren import __version__
-from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_phone
+from tests.mcp_helpers import (
+    PHONE_LENS,
+    WITH_MODES,
+    call,
+    call_text,
+    server_for,
+    write_phone,
+)
 from tests.unit.fake_blender import FakeBlender, Responder, called, ok
 
 
@@ -86,8 +93,8 @@ def test_create_camera_fails_when_the_target_lands_elsewhere(tmp_path: Path) -> 
         ({"aim": {**TABLE, "frame_offset_pct": [0]}}, "frame_offset_pct"),
         ({"aim": {**TABLE, "offset": [0, 0]}}, "offset"),
         ({"optics": {}}, "optics takes a profile"),
-        ({"optics": {"lens": "tele"}}, "lens needs its profile"),
-        ({"optics": {"lens": "tele", **OWN}}, "lens needs its profile"),
+        ({"optics": {"lens": "tele"}}, "lens or mode needs its profile"),
+        ({"optics": {"lens": "tele", **OWN}}, "lens or mode needs its profile"),
         ({"optics": "iphone_15_pro"}, "optics takes a profile"),
         ({"optics": {"sensor_width_mm": 9.6}}, "focal_length_mm"),
         ({"optics": {"focal_length_mm": 0}}, "greater than 0"),
@@ -199,9 +206,28 @@ def test_a_named_lens_of_a_profile_is_used(tmp_path: Path) -> None:
     assert "'lens': 'tele'" in fake.requests[0]["code"]
 
 
+def test_a_mode_of_a_lens_is_used(tmp_path: Path) -> None:
+    write_phone(tmp_path, WITH_MODES)
+    high = {**phone_readback(), "resolution_px": [8064, 6048]}
+    with FakeBlender(ok(high)) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "create_camera",
+            **{**PROFILE_CAMERA, "optics": {"profile": "phone_one", "mode": "48mp"}},
+        )
+    assert not failed, data
+    _, asked = called(fake.requests[0])
+    assert (asked["lens"], asked["mode"], asked["resolution_px"]) == ("main", "48mp", (8064, 6048))
+
+
 @pytest.mark.parametrize(
     ("optics", "message"),
     [
+        ({"profile": "phone_one", "mode": "48mp"}, "has no mode '48mp'; it has none"),
+        (
+            {"profile": "phone_one", "mode": "48mp", "sensor_width_mm": 3},
+            "a mode has its own sensor, so leave out sensor_width_mm",
+        ),
         ({"profile": "ghost"}, "unknown profile 'ghost'"),
         ({"profile": "phone_one", "lens": "ghost"}, "has no lens 'ghost'; it has main"),
         ({"profile": "phone_one", "resolution_px": [1920, 1080]}, 'crop={"aspect_ratio": [1920'),
@@ -329,7 +355,8 @@ def test_edit_camera_fails_when_blender_reports_other_optics_or_framing(
         ({"aim": {**TABLE, "look_at_mm": [0, 0, 0]}}, "aim takes one of"),
         ({"optics": {}}, "optics takes a profile"),
         ({"optics": {"focal_length_mm": None}}, "optics takes a profile"),
-        ({"optics": {"lens": "main"}}, "lens needs its profile"),
+        ({"optics": {"lens": "main"}}, "lens or mode needs its profile"),
+        ({"optics": {"mode": "48mp"}}, "lens or mode needs its profile"),
     ],
 )
 def test_edit_camera_rejects_bad_arguments_before_calling_blender(

@@ -27,6 +27,7 @@ SAMPLE_CAMERA: dict[str, Any] = {
     "name": "phone",
     "profile": None,
     "lens": None,
+    "mode": None,
     "f_number": None,
     "focus_distance_mm": None,
     "matrix_world": [[1, 0, 0, 0], [0, 0, -1, -3000], [0, 1, 0, 1000], [0, 0, 0, 1]],

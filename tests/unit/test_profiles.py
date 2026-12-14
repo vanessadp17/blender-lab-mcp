@@ -22,6 +22,7 @@ LENS: dict[str, Any] = {
     "source": "https://example.test/exif",
 }
 TYPED = {**LENS, "equivalent_focal_mm": None, "sensor_width_mm": 6.79}
+HIGH: dict[str, Any] = {"resolution_px": [8064, 6048], "source": "https://example.test/48mp"}
 OLD = {**LENS, "sensor_width_mm": 6.79, "sensor_width_from": "exif"}
 
 
@@ -110,6 +111,84 @@ def test_a_profile_needs_at_least_one_lens() -> None:
         Profile.model_validate({"name": "Empty", "maker": "Acme", "lenses": {}})
 
 
+def with_modes(modes: dict[str, Any], lens: dict[str, Any] = LENS) -> dict[str, Any]:
+    return {**lens, "modes": modes}
+
+
+def test_a_mode_takes_the_rest_from_its_lens(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes({"48mp": HIGH})})
+    plain = load_lens(tmp_path, "mine", "main")
+    mode = load_lens(tmp_path, "mine", "main", "48mp")
+    assert mode.resolution_px == (8064, 6048)
+    assert mode.source == HIGH["source"]
+    assert (mode.focal_length_mm, mode.f_number) == (5.1, 1.6)
+    assert mode.sensor_sizes() == pytest.approx(plain.sensor_sizes())
+
+
+@pytest.mark.parametrize("size", [{"equivalent_focal_mm": 52}, {"sensor_width_mm": 3.394}])
+@pytest.mark.parametrize("lens", [LENS, TYPED])
+def test_a_mode_may_use_part_of_the_sensor(
+    tmp_path: Path, lens: dict[str, Any], size: dict[str, float]
+) -> None:
+    modes = {"2x": {**size, "source": "x"}}
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes(modes, lens)})
+    mode = load_lens(tmp_path, "mine", "main", "2x")
+    assert mode.resolution_px == (4032, 3024)
+    assert mode.sensor_sizes()["equivalent_focal_mm"] == pytest.approx(52, abs=0.05)
+    assert mode.sensor_sizes()["sensor_width_mm"] == pytest.approx(3.394, abs=0.005)
+
+
+def test_a_mode_in_another_shape_keeps_the_width_of_the_sensor(tmp_path: Path) -> None:
+    modes = {"wide": {"resolution_px": [4032, 2268], "source": "x"}}
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes(modes)})
+    width = load_lens(tmp_path, "mine", "main", "wide").sensor_sizes()["sensor_width_mm"]
+    assert width == pytest.approx(6.79, abs=0.005)
+
+
+@pytest.mark.parametrize(
+    ("name", "mode", "fault"),
+    [
+        ("48mp", {"source": "x"}, "give resolution_px or the size of the sensor"),
+        (
+            "2x",
+            {"sensor_width_mm": 3, "equivalent_focal_mm": 52, "source": "x"},
+            "give one of equivalent_focal_mm and sensor_width_mm, not both",
+        ),
+        ("48mp", {"resolution_px": [8064, 6048]}, "source: Field required"),
+        ("48mp", {**HIGH, "f_number": 2}, "f_number: Extra inputs are not permitted"),
+        ("48 MP", HIGH, "String should match pattern"),
+        ("48mp", {**HIGH, "resolution_px": [8064, 4536]}, "8064 x 4536, which is 36.6 megapixels"),
+        ("raw_48mp", {**HIGH, "resolution_px": [806, 604]}, "'raw_48mp' is 806 x 604"),
+        ("48mp", {"sensor_width_mm": 3, "source": "x"}, "'48mp' is 4032 x 3024"),
+    ],
+)
+def test_a_mode_that_makes_no_sense_names_its_fault(
+    tmp_path: Path, name: str, mode: dict[str, Any], fault: str
+) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": with_modes({name: mode})})
+    with pytest.raises(ValueError, match=r"mine\.json is not a valid profile; lenses\.main") as err:
+        load_profile(tmp_path, "mine")
+    assert fault in str(err.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "size"),
+    [("48mp", [8064, 6048]), ("50mp", [8160, 6120]), ("200mp", [16320, 12240]), ("raw_mp", [4, 3])],
+)
+def test_a_megapixel_name_may_be_a_little_off(name: str, size: list[int]) -> None:
+    modes = {name: {"resolution_px": size, "source": "x"}}
+    assert list(Lens.model_validate(with_modes(modes)).modes) == [name]
+
+
+def test_an_unknown_mode_names_the_ones_that_exist(tmp_path: Path, builtin_dir: Path) -> None:
+    both = {"48mp": HIGH, "2x": {"equivalent_focal_mm": 52, "source": "x"}}
+    write_profile(builtin_dir, "phone_one", {"main": with_modes(both), "tele": LENS})
+    with pytest.raises(ValueError, match="'main' of 'phone_one' has no mode '50mp'; it has 48mp, "):
+        load_lens(tmp_path, "phone_one", "main", "50mp")
+    with pytest.raises(ValueError, match="'tele' of 'phone_one' has no mode '48mp'; it has none"):
+        load_lens(tmp_path, "phone_one", "tele", "48mp")
+
+
 def test_a_profile_is_loaded_by_its_file_name(tmp_path: Path, builtin_dir: Path) -> None:
     write_profile(builtin_dir, "phone_one", {"main": LENS, "wide": {**LENS, "f_number": 2.4}})
     profile = load_profile(tmp_path, "phone_one")
@@ -163,11 +242,15 @@ def test_a_custom_profile_is_found_beside_the_built_in_ones(tmp_path: Path) -> N
 
 def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path, builtin_dir: Path) -> None:
     write_profile(builtin_dir, "phone_one")
-    write_profile(tmp_path / "custom", "mine", {"main": LENS, "tele": LENS})
+    lenses = {"main": with_modes({"48mp": HIGH}), "tele": LENS}
+    write_profile(tmp_path / "custom", "mine", lenses)
     listed = {entry["slug"]: entry for entry in list_profiles(tmp_path)["profiles"]}
     assert listed["phone_one"]["custom"] is False
     assert listed["mine"]["custom"] is True
-    assert listed["mine"]["lenses"] == ["main", "tele"]
+    assert listed["mine"]["lenses"] == [
+        {"name": "main", "modes": ["48mp"]},
+        {"name": "tele", "modes": []},
+    ]
 
 
 def test_a_missing_profiles_folder_lists_nothing(tmp_path: Path) -> None:
