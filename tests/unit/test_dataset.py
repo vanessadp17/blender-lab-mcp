@@ -94,6 +94,21 @@ def test_the_index_is_rebuilt_and_skips_a_render_without_its_image(shop: Path) -
     assert [r["image"] for r in json.loads(path.read_text())["renders"]] == ["0002.png"]
 
 
+def test_the_index_skips_a_render_that_is_still_running(shop: Path) -> None:
+    add_plain(shop, 1)
+    (shop / "0002.json").write_bytes(b"")
+    path, skipped = build_index(shop)
+    assert skipped == ["0002.json"]
+    assert [r["image"] for r in json.loads(path.read_text())["renders"]] == ["0001.png"]
+
+
+def test_export_skips_a_render_that_is_still_running(shop: Path) -> None:
+    add_masked(shop, 1)
+    (shop / "0002.json").write_bytes(b"")
+    _, count, skipped = export(shop, "chairs", default_layout)
+    assert (count, skipped) == (1, ["0002.json"])
+
+
 def test_the_index_keeps_fields_it_does_not_know(shop: Path) -> None:
     add_plain(shop, 1, engine="CYCLES", weather={"sun": "low"})
     render = json.loads(build_index(shop)[0].read_text())["renders"][0]
