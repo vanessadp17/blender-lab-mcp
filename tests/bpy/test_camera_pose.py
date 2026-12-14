@@ -291,7 +291,7 @@ def test_check_cameras_lists_every_problem() -> None:
 
 def test_check_cameras_finds_nothing_wrong_in_a_good_list() -> None:
     aimed_phone()
-    assert check_cameras(cameras=["phone"], targets=[]) == {"problems": []}
+    assert check_cameras(cameras=["phone"], targets=[])["problems"] == []
 
 
 def test_target_centre_is_the_middle_of_the_bounding_box_in_millimetres() -> None:
