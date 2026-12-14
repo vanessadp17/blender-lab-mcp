@@ -3,6 +3,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -18,17 +19,22 @@ def free_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def blender_client() -> Iterator[BlenderClient]:
+def blender_binary() -> Path:
+    # session scope reads the user's blender_bin before config_file hides it from each test
     try:
-        binary = find_blender(Settings().blender_bin)
+        return find_blender(Settings().blender_bin)
     except ValueError:
         if os.environ.get("SYREN_REQUIRE_BLENDER") == "1":
             pytest.fail("blender is required but was not found")
         pytest.skip("blender not found")
+
+
+@pytest.fixture(scope="session")
+def blender_client(blender_binary: Path) -> Iterator[BlenderClient]:
     port = free_port()
     process = subprocess.Popen(
         [
-            binary,
+            blender_binary,
             "--background",
             "--online-mode",
             "--command",
