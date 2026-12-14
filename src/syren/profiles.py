@@ -158,7 +158,6 @@ def save_profile(
     lens_name: str,
     lens: Lens,
     name: str | None = None,
-    maker: str = "custom",
 ) -> Path:
     if not PLAIN_NAME.fullmatch(slug):
         raise ValueError(f"slug {slug!r} must be lowercase letters, digits and underscores")
@@ -169,13 +168,12 @@ def save_profile(
     path = profiles_dir / CUSTOM_DIR / f"{slug}.json"
     if (BUILTIN_DIR / f"{slug}.json").exists() and not path.exists():
         raise ValueError(f"{slug!r} is a built in profile, pick another name")
-    lenses: dict[str, Lens] = {}
-    if path.exists():
-        existing = _read(path)
-        lenses = dict(existing.lenses)
-        name = name or existing.name
-    lenses[lens_name] = lens
-    profile = Profile(name=name or slug, maker=maker, lenses=lenses)
+    old = _read(path) if path.exists() else None
+    profile = Profile(
+        name=name or (old.name if old else slug),
+        maker=old.maker if old else "custom",
+        lenses={**(old.lenses if old else {}), lens_name: lens},
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(profile.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
     return path
