@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -94,9 +95,9 @@ def setup_computer(
         steps.todo(
             "Connect your AI client",
             "Claude Code:",
-            f"  claude {' '.join(setup.register_arguments(serve))}",
+            f"  claude {subprocess.list2cmdline(setup.register_arguments(serve))}",
             "Other clients:",
-            f'  command "{serve[0]}", arguments {json.dumps(serve[1:])}',
+            f"  command {json.dumps(serve[0])}, arguments {json.dumps(serve[1:])}",
         )
         left.append("connect your AI client")
     steps.finish(_summary(left))

@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from syren.bridge.snippets import build_call
 
+WINDOWS = sys.platform == "win32"
 ADD_ON_DIR = Path(__file__).parent / "vendor" / "blender-lab-mcp"
 ADD_ON_VERSION = "1.0.3"
 ADD_ON_REPO = "user_default"
@@ -190,9 +191,18 @@ def serve_command() -> list[str]:
     own_scripts = Path(sys.executable).parent
     folders = os.environ.get("PATH", "").split(os.pathsep)
     others = os.pathsep.join(folder for folder in folders if Path(folder) != own_scripts)
-    if shutil.which("syren", path=others) is None and shutil.which("uvx", path=others):
+    found = shutil.which("syren", path=others)
+    if found is None and shutil.which("uvx", path=others):
         return ["uvx", "syren", "mcp", "serve"]
+    if WINDOWS and (found is None or _is_this_program(found)):
+        # Windows locks a running syren.exe, and then pip breaks syren when it upgrades it
+        return [sys.executable, "-m", "syren", "mcp", "serve"]
     return ["syren", "mcp", "serve"]
+
+
+def _is_this_program(launcher: str) -> bool:
+    # a launcher takes .exe off its own name in sys.argv
+    return Path(launcher).with_suffix("") == Path(sys.argv[0]).with_suffix("")
 
 
 def register_arguments(serve: list[str]) -> list[str]:
@@ -202,7 +212,7 @@ def register_arguments(serve: list[str]) -> list[str]:
 def register_claude_code(claude: Path, serve: list[str]) -> None:
     done = _run(claude, *register_arguments(serve))
     if "already exists" in _text(done):
-        if not _starts_removed_command(claude):
+        if not _should_replace(claude, serve):
             return
         _run(claude, "mcp", "remove", "--scope", "user", "syren")
         done = _run(claude, *register_arguments(serve))
@@ -210,15 +220,25 @@ def register_claude_code(claude: Path, serve: list[str]) -> None:
         raise ValueError(_text(done).strip())
 
 
-def _starts_removed_command(claude: Path) -> bool:
+def _should_replace(claude: Path, serve: list[str]) -> bool:
     held = _text(_run(claude, "mcp", "get", "syren"))
-    old = re.search(r"^\s*Args: (syren )?serve\s*$", held, re.MULTILINE) is not None
-    if old and "Environment:" in held:
-        raise ValueError(
-            "Its registration has settings of your own and still starts syren serve. "
-            "Change that to syren mcp serve"
-        )
-    return old
+    command, args = _field(held, "Command"), _field(held, "Args")
+    has_settings = "Environment:" in held
+    python_is_gone = args == "-m syren mcp serve" and not Path(command).is_file()
+    if args in {"serve", "syren serve"} or python_is_gone:
+        if has_settings:
+            raise ValueError(
+                "Its registration has settings of your own and starts a command that is gone. "
+                f"Change that to {subprocess.list2cmdline(serve)}"
+            )
+        return True
+    locks_launcher = serve[1] == "-m" and (command, args) == ("syren", "mcp serve")
+    return locks_launcher and not has_settings
+
+
+def _field(held: str, name: str) -> str:
+    match = re.search(rf"^\s*{name}: (.*?)\s*$", held, re.MULTILINE)
+    return match[1] if match else ""
 
 
 def _text(done: subprocess.CompletedProcess[str]) -> str:

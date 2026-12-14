@@ -245,8 +245,15 @@ def script_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     for folder in (own, shared):
         folder.mkdir()
     monkeypatch.setattr(setup.sys, "executable", str(own / "python"))
+    monkeypatch.setattr(setup, "WINDOWS", False)
     monkeypatch.setenv("PATH", f"{own}{os.pathsep}{shared}")
     return own, shared
+
+
+@pytest.fixture
+def windows(script_dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    monkeypatch.setattr(setup, "WINDOWS", True)
+    return script_dirs
 
 
 def program(folder: Path, name: str) -> None:
@@ -272,6 +279,36 @@ def test_a_temporary_syren_is_registered_through_uvx(script_dirs: tuple[Path, Pa
 def test_without_uvx_the_name_is_all_there_is(script_dirs: tuple[Path, Path]) -> None:
     program(script_dirs[0], "syren")
     assert setup.serve_command() == ["syren", "mcp", "serve"]
+
+
+def test_windows_starts_the_installed_syren_through_python(
+    windows: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own, shared = windows
+    program(shared, "syren")
+    monkeypatch.setattr(setup.sys, "argv", [str(shared / "syren"), "setup"])
+    assert setup.serve_command() == [str(own / "python"), "-m", "syren", "mcp", "serve"]
+
+
+def test_windows_starts_a_syren_that_is_not_on_the_path_through_python(
+    windows: tuple[Path, Path],
+) -> None:
+    program(windows[0], "syren")
+    assert setup.serve_command() == [str(windows[0] / "python"), "-m", "syren", "mcp", "serve"]
+
+
+def test_windows_keeps_the_name_of_a_syren_installed_elsewhere(
+    windows: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own, shared = windows
+    program(shared, "syren")
+    monkeypatch.setattr(setup.sys, "argv", [str(own / "syren"), "setup"])
+    assert setup.serve_command() == ["syren", "mcp", "serve"]
+
+
+def test_windows_registers_a_temporary_syren_through_uvx(windows: tuple[Path, Path]) -> None:
+    program(windows[1], "uvx")
+    assert setup.serve_command() == ["uvx", "syren", "mcp", "serve"]
 
 
 SERVE = ["syren", "mcp", "serve"]
@@ -329,6 +366,46 @@ def test_an_old_registration_with_settings_is_left_to_the_user(
     held = "syren:\n  Args: serve\n  Environment:\n    SYREN_OUT_DIR=D:/x\n"
     with pytest.raises(ValueError, match="syren mcp serve"):
         registered(monkeypatch, held)
+
+
+THROUGH_PYTHON = ["C:/tools/python.exe", "-m", "syren", "mcp", "serve"]
+
+
+def replaced(monkeypatch: pytest.MonkeyPatch, held: str, serve: list[str]) -> bool:
+    calls: list[list[str]] = []
+
+    def claude(command: list[str], **_kwargs: object) -> CompletedProcess[str]:
+        calls.append(command)
+        if command[2] == "add" and REMOVE not in calls:
+            return CompletedProcess(command, 1, "", "already exists in user config")
+        return CompletedProcess(command, 0, held, "")
+
+    monkeypatch.setattr(setup.subprocess, "run", claude)
+    setup.register_claude_code(Path("claude"), serve)
+    return calls[-1][-len(serve) :] == serve and REMOVE in calls
+
+
+LAUNCHER = "syren:\n  Command: syren\n  Args: mcp serve\n"
+
+
+def test_a_registration_that_locks_the_launcher_is_replaced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert replaced(monkeypatch, LAUNCHER, THROUGH_PYTHON)
+    assert not replaced(monkeypatch, LAUNCHER, SERVE)
+    with_settings = LAUNCHER + "  Environment:\n    SYREN_OUT_DIR=D:/x\n"
+    assert not replaced(monkeypatch, with_settings, THROUGH_PYTHON)
+
+
+def test_a_registration_of_a_python_that_is_gone_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    python = tmp_path / "with space" / "python.exe"
+    held = f"syren:\n  Command: {python}\n  Args: -m syren mcp serve\n"
+    assert replaced(monkeypatch, held, THROUGH_PYTHON)
+    python.parent.mkdir()
+    python.touch()
+    assert not replaced(monkeypatch, held, THROUGH_PYTHON)
 
 
 def test_a_failed_registration_shows_why(monkeypatch: pytest.MonkeyPatch) -> None:
