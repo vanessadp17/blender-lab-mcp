@@ -235,3 +235,38 @@ def test_a_target_object_that_moved_is_followed() -> None:
     bpy.context.view_layer.update()
     info = pose_camera("phone", location_mm=(0, -2000, 1500))
     assert info["target_mm"] == pytest.approx((1000, 0, 200))
+
+
+def test_a_rotation_turns_the_camera_and_drops_its_target() -> None:
+    aimed_phone()
+    info = pose_camera("phone", rotation_deg=(90, 0, 45))
+    angles = [math.degrees(value) for value in camera("phone").rotation_euler]
+    assert angles == pytest.approx([90, 0, 45])
+    assert info["target_mm"] is None
+    assert not {"target_mm", "frame_offset_pct", "target_name"} & properties("phone").keys()
+
+
+def test_a_rotated_camera_keeps_its_rotation_when_it_moves() -> None:
+    aimed_phone()
+    pose_camera("phone", rotation_deg=(80, 0, 10))
+    pose_camera("phone", location_mm=(0, 0, 2000))
+    angles = [math.degrees(value) for value in camera("phone").rotation_euler]
+    assert angles == pytest.approx([80, 0, 10])
+
+
+def test_a_rotation_keeps_the_focus_distance() -> None:
+    aimed_phone(f_number=2.0)
+    focus = camera("phone")["focus_distance_mm"]
+    info = pose_camera("phone", rotation_deg=(90, 0, 0))
+    assert info["focus_distance_mm"] == pytest.approx(focus)
+
+
+@pytest.mark.parametrize(
+    "aim",
+    [{"target_name": "box"}, {"look_at_mm": (0, 0, 0)}, {"frame_offset_pct": (10, 0)}],
+)
+def test_a_rotation_with_another_aim_is_an_error(aim: dict[str, Any]) -> None:
+    aimed_phone()
+    create_box("box", (100, 100, 100), (0, 0, 0))
+    with pytest.raises(ValueError, match="rotation_deg"):
+        pose_camera("phone", rotation_deg=(90, 0, 0), **aim)

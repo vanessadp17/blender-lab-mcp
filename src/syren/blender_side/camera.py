@@ -75,6 +75,7 @@ def pose_camera(
     target_name: str | None = None,
     look_at_mm: Point | None = None,
     frame_offset_pct: tuple[float, float] | None = None,
+    rotation_deg: Point | None = None,
     focal_length_mm: float | None = None,
     sensor_width_mm: float | None = None,
     resolution_px: tuple[int, int] | None = None,
@@ -84,16 +85,22 @@ def pose_camera(
     lens: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
+    if rotation_deg is not None and (target_name, look_at_mm, frame_offset_pct) != (None,) * 3:
+        raise ValueError("aim with rotation_deg or with a target and frame_offset_pct, not both")
     obj = _find_camera(name)
     unit = 1000 * bpy.context.scene.unit_settings.scale_length
     previous = _camera_state(obj)
     optics, resolution = _pose_optics(obj, focal_length_mm, sensor_width_mm, resolution_px)
     location = tuple(obj.location) if location_mm is None else _metres(location_mm, unit)
-    corners, target, kept_name, offset = _pose_aim(
-        obj, (target_name, look_at_mm), frame_offset_pct, unit
+    corners, target, kept_name, offset = (
+        _pose_aim(obj, (target_name, look_at_mm), frame_offset_pct, unit)
+        if rotation_deg is None
+        else ([], None, None, (0.0, 0.0))
     )
     rotation = (
-        tuple(obj.rotation_euler) if target is None else _aim(location, target, *optics, offset)
+        _pose_rotation(obj, rotation_deg)
+        if target is None
+        else _aim(location, target, *optics, offset)
     )
     f_number = obj.get("f_number") if f_number is None else f_number
     if focus_mm is None and target is None:
@@ -159,6 +166,16 @@ def _replace_properties(obj: Any, properties: dict[str, Any]) -> None:
 
 def _metres(point_mm: Sequence[float], unit: float) -> Point:
     return (point_mm[0] / unit, point_mm[1] / unit, point_mm[2] / unit)
+
+
+def _pose_rotation(obj: Any, rotation_deg: Point | None) -> Point:
+    if rotation_deg is None:
+        return tuple(obj.rotation_euler)
+    return (
+        math.radians(rotation_deg[0]),
+        math.radians(rotation_deg[1]),
+        math.radians(rotation_deg[2]),
+    )
 
 
 def _pose_optics(
