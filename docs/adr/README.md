@@ -93,3 +93,4 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0087](0087-cameras-with-a-parent.md) | Cameras with a parent | Accepted | Yes | [b44a74a](https://github.com/vanessadp17/syren/commit/b44a74a9aa1ce5ef4ad73d926a4fd60132efdcdc) |
 | [0088](0088-a-crop-before-the-aim.md) | A crop before the aim | Accepted | No | none |
 | [0089](0089-one-argument-for-optics-and-one-for-the-aim.md) | One argument for optics and one for the aim | Accepted | No | none |
+| [0090](0090-cameras-held-upright.md) | Cameras held upright | Accepted | No | none |
