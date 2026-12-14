@@ -107,6 +107,7 @@ class Camera(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     focal_length_mm: float
+    f_number: float | None = None
     frame: Frame
     profile: str | None = None
     lens: str | None = None
@@ -118,18 +119,45 @@ class Camera(BaseModel):
 
 
 def with_profile(
-    profiles_dir: Path, optics: OwnOptics | ProfileOptics | FullFrameOptics
+    profiles_dir: Path,
+    optics: OwnOptics | ProfileOptics | FullFrameOptics,
+    f_number: float | None = None,
 ) -> dict[str, Any]:
     own = optics.model_dump(include=OPTICS, exclude_none=True)
     if not isinstance(optics, ProfileOptics):
         return own
     lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens, optics.mode)
-    real = lens.model_dump(include=OPTICS) | lens.sensor_sizes()
-    fields = {key: real[key] for key in OPTICS} | {"f_number": lens.f_number} | own
+    focal = lens.focal_at(optics.focal_length_mm)
+    real: dict[str, Any] = {
+        "focal_length_mm": focal,
+        "sensor_width_mm": lens.sensor_sizes()["sensor_width_mm"],
+        "resolution_px": lens.resolution_px,
+    }
+    fields = real | {"f_number": f_number or lens.widest_at(focal)} | own
     names = optics.model_dump(include=NAMES, exclude_none=True)
     if _is_still(real, names, own):
         whole = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
         fields |= names | {"detail_width_px": whole.detail_width_px(fields["sensor_width_mm"])}
+    return fields
+
+
+def keep_zoom_lens(profiles_dir: Path, given: dict[str, Any], camera: Camera) -> dict[str, Any]:
+    if "focal_length_mm" not in given or "lens" in given:
+        return given
+    if camera.profile is None or camera.lens is None:
+        return given
+    try:
+        lens = profiles.load_lens(profiles_dir, camera.profile, camera.lens, camera.mode)
+    except ValueError:
+        # without its profile the camera only loses the name of the lens
+        return given
+    real = {**camera.frame.model_dump(), "focal_length_mm": given["focal_length_mm"]}
+    if lens.range is None or not _is_still(real, camera.names, given):
+        return given
+    focal = lens.focal_at(given["focal_length_mm"])
+    fields = given | camera.names | {"detail_width_px": camera.frame.detail_width_px}
+    if "f_number" not in given:
+        fields["f_number"] = max(lens.widest_at(focal), camera.f_number or 0)
     return fields
 
 
@@ -139,6 +167,7 @@ def needs_frame(given: Mapping[str, Any]) -> bool:
 
 def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], Camera]:
     fields = dict(given)
+    camera = camera.model_copy(update={"f_number": fields.get("f_number", camera.f_number)})
     if not needs_frame(fields):
         return fields, camera
     names = {key: fields[key] for key in NAMES if key in fields}
@@ -155,7 +184,7 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
         detail_width_px=detail,
     )
     focal = fields.get("focal_length_mm", camera.focal_length_mm)
-    camera = Camera(focal_length_mm=focal, frame=frame, **names)
+    camera = Camera(focal_length_mm=focal, f_number=camera.f_number, frame=frame, **names)
     fields["sensor_width_mm"], fields["resolution_px"] = cropped(_upright(frame), camera.names)
     if frame.portrait or frame.crop is not None or detail is not None:
         fields["frame"] = frame.model_dump(mode="json")

@@ -110,6 +110,13 @@ Device profiles you make yourself are saved in `assets/camera_profiles/custom/` 
 }
 ```
 
+A zoom lens of a camera has a `range` in place of `focal_length_mm` and `f_number`, with the widest f-number at each focal length, and needs `sensor_width_mm`:
+
+```json
+"range": [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}],
+"sensor_width_mm": 36
+```
+
 ## Cameras
 
 Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camera`, `render_shots` or `orbit_shots`, and each of them takes `optics` and `aim` in one of these forms:
@@ -119,7 +126,8 @@ Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camer
 | `{"profile": "iphone_15_pro", "lens": "tele"}` | a lens of a device profile, `main` when `lens` is left out |
 | `{"profile": "my_phone", "lens": "main", "mode": "48mp"}` | a mode of that lens, the default photo when `mode` is left out |
 | `{"profile": "iphone_15_pro", "resolution_px": [1008, 756]}` | the same view as a small preview |
-| `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes |
+| `{"profile": "my_camera", "focal_length_mm": 50}` | a lens with a range, zoomed to 50 mm, and its wide end when `focal_length_mm` is left out |
+| `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes, which zooms a lens with a range |
 
 | `aim` | Meaning |
 |---|---|
@@ -128,7 +136,9 @@ Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camer
 | `{"frame_offset_pct": [20, 10]}` | the target it already has, at another place in the image |
 | `{"rotation_deg": [90, 0, 45]}` | no target, only angles |
 
-The last two need an existing camera, so `create_camera` and `orbit_shots` do not take them. A camera with another focal length or sensor width than its profile lens is no longer called by that name in the json.
+The last two need an existing camera, so `create_camera` and `orbit_shots` do not take them. A camera with another focal length or sensor width than its profile lens can have is no longer called by that name in the json.
+
+A zoom lens may let in less light at its long end. Between two points of its range with different f-numbers, give `f_number` too.
 
 `portrait=true` holds the phone upright, so 4032 x 3024 becomes 3024 x 4032. `crop` then cuts the image to a shape such as `{"aspect_ratio": [16, 9]}`, or to a size in pixels.
 

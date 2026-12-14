@@ -10,11 +10,12 @@ from syren.optics import (
     Frame,
     ProfileOptics,
     cropped,
+    keep_zoom_lens,
     needs_frame,
     reframe,
     with_profile,
 )
-from tests.mcp_helpers import WITH_MODES, write_phone
+from tests.mcp_helpers import WITH_MODES, ZOOM_LENS, write_phone
 
 WIDE = {"aspect_ratio": (16, 9)}
 
@@ -305,6 +306,116 @@ def test_a_mode_is_named_beside_its_lens(tmp_path: Path, own: dict[str, Any], na
 def test_a_lens_without_a_mode_names_none(tmp_path: Path) -> None:
     write_phone(tmp_path, WITH_MODES)
     assert "mode" not in with_profile(tmp_path, ProfileOptics(profile="phone_one"))
+
+
+def zoom_camera(tmp_path: Path, **changes: Any) -> Camera:
+    write_phone(tmp_path, {"main": ZOOM_LENS})
+    frame = Frame(sensor_width_mm=36, resolution_px=(6000, 4000))
+    names = {"profile": "phone_one", "lens": "main"}
+    camera = Camera(focal_length_mm=24, f_number=2.8, frame=frame, **names)
+    return camera.model_copy(update=changes)
+
+
+def zoom_to(tmp_path: Path, focal: float | None, f_number: float | None = None) -> dict[str, Any]:
+    write_phone(tmp_path, {"main": ZOOM_LENS})
+    optics = ProfileOptics(profile="phone_one", focal_length_mm=focal)
+    return with_profile(tmp_path, optics, f_number)
+
+
+@pytest.mark.parametrize(
+    ("focal", "f_number", "expected"),
+    [(None, None, (24, 2.8)), (70, None, (70, 4)), (50, 5.6, (50, 5.6)), (None, 8, (24, 8))],
+)
+def test_a_zoom_lens_keeps_its_name_at_every_focal_length(
+    tmp_path: Path, focal: float | None, f_number: float | None, expected: tuple[float, float]
+) -> None:
+    fields = zoom_to(tmp_path, focal, f_number)
+    assert (fields["focal_length_mm"], fields["f_number"]) == expected
+    assert (fields["profile"], fields["lens"]) == ("phone_one", "main")
+
+
+def test_a_zoom_lens_refuses_what_it_cannot_do_or_does_not_know(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="zooms from 24 to 70 mm, not to 100 mm"):
+        zoom_to(tmp_path, 100, 8)
+    with pytest.raises(ValueError, match="how wide it opens at 50 mm is not known; give f_number"):
+        zoom_to(tmp_path, 50)
+
+
+@pytest.mark.parametrize(
+    ("now", "given", "f_number"),
+    [
+        (2.8, {"focal_length_mm": 70}, 4),
+        (8, {"focal_length_mm": 70}, 8),
+        (None, {"focal_length_mm": 70}, 4),
+        (2.8, {"focal_length_mm": 50, "f_number": 5.6}, 5.6),
+        (2.8, {"focal_length_mm": 70, "resolution_px": (600, 400)}, 4),
+    ],
+)
+def test_an_edit_zooms_the_lens_the_camera_has(
+    tmp_path: Path, now: float | None, given: dict[str, Any], f_number: float
+) -> None:
+    camera = zoom_camera(tmp_path, f_number=now)
+    fields, after = reframe(keep_zoom_lens(tmp_path, given, camera), camera)
+    assert fields["f_number"] == f_number
+    assert (fields["profile"], fields["lens"]) == ("phone_one", "main")
+    assert (after.profile, after.focal_length_mm) == ("phone_one", given["focal_length_mm"])
+    assert after.f_number == f_number
+
+
+def test_a_zoomed_mode_keeps_the_detail_of_its_part_of_the_sensor(tmp_path: Path) -> None:
+    modes = {"dx": {"sensor_width_mm": 24, "source": "https://example.test/dx"}}
+    write_phone(tmp_path, {"main": {**ZOOM_LENS, "modes": modes}})
+    asked = with_profile(tmp_path, ProfileOptics(profile="phone_one", mode="dx"))
+    whole = Frame(sensor_width_mm=24, resolution_px=(6000, 4000))
+    _, camera = reframe(asked, Camera(focal_length_mm=24, frame=whole))
+    given = {"focal_length_mm": 70}
+    fields, after = reframe(keep_zoom_lens(tmp_path, given, camera), camera)
+    assert (after.mode, after.frame.detail_width_px) == ("dx", 4000)
+    assert fields["frame"]["detail_width_px"] == 4000
+
+
+def test_an_edit_cannot_zoom_past_the_lens_or_guess_its_aperture(tmp_path: Path) -> None:
+    camera = zoom_camera(tmp_path)
+    with pytest.raises(ValueError, match="zooms from 24 to 70 mm, not to 100 mm"):
+        keep_zoom_lens(tmp_path, {"focal_length_mm": 100}, camera)
+    with pytest.raises(ValueError, match="give f_number"):
+        keep_zoom_lens(tmp_path, {"focal_length_mm": 50}, camera)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"location_mm": (0, 0, 0)},
+        {"f_number": 8},
+        {"focal_length_mm": 100, "sensor_width_mm": 23.5},
+        {"focal_length_mm": 100, "profile": "other", "lens": "tele"},
+    ],
+)
+def test_an_edit_that_does_not_zoom_the_lens_is_left_alone(
+    tmp_path: Path, given: dict[str, Any]
+) -> None:
+    assert keep_zoom_lens(tmp_path, given, zoom_camera(tmp_path)) == given
+
+
+@pytest.mark.parametrize("change", [{"profile": None, "lens": None}, {"profile": "deleted"}])
+def test_a_camera_without_a_known_lens_takes_any_focal_length(
+    tmp_path: Path, change: dict[str, Any]
+) -> None:
+    given = {"focal_length_mm": 100}
+    assert keep_zoom_lens(tmp_path, given, zoom_camera(tmp_path, **change)) == given
+
+
+def test_another_focal_length_through_a_fixed_lens_is_left_to_the_frame(tmp_path: Path) -> None:
+    camera = zoom_camera(tmp_path)
+    write_phone(tmp_path)
+    assert keep_zoom_lens(tmp_path, {"focal_length_mm": 9}, camera) == {"focal_length_mm": 9}
+
+
+def test_the_aperture_of_a_camera_follows_its_edits(tmp_path: Path) -> None:
+    _, after = reframe({"f_number": 8}, zoom_camera(tmp_path))
+    assert after.f_number == 8
+    _, after = reframe({"focal_length_mm": 50}, after)
+    assert after.f_number == 8
 
 
 def test_a_mode_gives_the_sensor_width_itself() -> None:

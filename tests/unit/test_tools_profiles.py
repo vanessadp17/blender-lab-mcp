@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from tests.mcp_helpers import HIGH, call, call_text, server_for, write_phone
+from tests.mcp_helpers import HIGH, ZOOM_LENS, call, call_text, server_for, write_phone
 
 
 def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> None:
@@ -145,6 +145,23 @@ def test_save_profile_stores_typed_values(tmp_path: Path, size: dict[str, float]
     assert data["sensor"]["equivalent_focal_mm"] == pytest.approx(26, abs=0.02)
     failed, listed = call(server_for(1, tmp_path), "list_profiles")
     assert [entry["slug"] for entry in listed["profiles"]] == ["typed"]
+
+
+def test_save_profile_stores_a_lens_with_a_range(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    given = {"profile": "camera", "lens": "main", "resolution_px": [6000, 4000]}
+    points = ZOOM_LENS["range"]
+    failed, data = call(server, "save_profile", **given, range=points, sensor_width_mm=36)
+    assert not failed, data
+    assert data["values"]["range"] == points
+    assert data["sensor"]["equivalent_focal_mm"] == pytest.approx(24, abs=0.01)
+    _, listed = call(server, "list_profiles")
+    assert listed["profiles"][0]["lenses"] == [{"name": "main", "range": points, "modes": []}]
+    failed, text = call_text(
+        server, "save_profile", **given, range=points, sensor_width_mm=36, f_number=2.8
+    )
+    assert failed
+    assert "leave out f_number" in text
 
 
 @pytest.mark.parametrize(

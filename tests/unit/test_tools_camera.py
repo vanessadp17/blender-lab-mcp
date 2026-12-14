@@ -6,6 +6,7 @@ from syren import __version__
 from tests.mcp_helpers import (
     PHONE_LENS,
     WITH_MODES,
+    ZOOM_LENS,
     call,
     call_text,
     server_for,
@@ -204,6 +205,42 @@ def test_a_named_lens_of_a_profile_is_used(tmp_path: Path) -> None:
     assert not failed
     assert "'f_number': 2.8" in fake.requests[0]["code"]
     assert "'lens': 'tele'" in fake.requests[0]["code"]
+
+
+def full_frame(focal: float) -> dict[str, object]:
+    size = {"sensor_width_mm": 36, "resolution_px": [6000, 4000]}
+    return {**phone_readback(focal), **size}
+
+
+def test_create_camera_zooms_a_lens_with_a_range(tmp_path: Path) -> None:
+    write_phone(tmp_path, {"main": ZOOM_LENS})
+    given = {**PROFILE_CAMERA, "optics": {"profile": "phone_one", "focal_length_mm": 50}}
+    with FakeBlender(ok(full_frame(50))) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, text = call_text(server, "create_camera", **given)
+        assert failed
+        assert "how wide it opens at 50 mm is not known; give f_number" in text
+        assert fake.requests == []
+        failed, _ = call(server, "create_camera", **given, f_number=4)
+    assert not failed
+    _, asked = called(fake.requests[0])
+    assert (asked["focal_length_mm"], asked["f_number"], asked["lens"]) == (50, 4, "main")
+
+
+def test_edit_camera_zooms_the_lens_the_camera_has(tmp_path: Path) -> None:
+    write_phone(tmp_path, {"main": ZOOM_LENS})
+    whole = {**FRAME, "sensor_width_mm": 36, "resolution_px": [6000, 4000]}
+    with FakeBlender(edits(edited(**full_frame(70)), whole)) as fake:
+        server = server_for(fake.port, tmp_path)
+        failed, data = call(server, "edit_camera", name="phone", optics={"focal_length_mm": 70})
+        assert not failed, data
+        _, asked = called(fake.requests[-1])
+        assert (asked["f_number"], asked["lens"]) == (4, "main")
+        failed, text = call_text(
+            server, "edit_camera", name="phone", optics={"focal_length_mm": 100}
+        )
+    assert failed
+    assert "zooms from 24 to 70 mm, not to 100 mm" in text
 
 
 def test_a_mode_of_a_lens_is_used(tmp_path: Path) -> None:

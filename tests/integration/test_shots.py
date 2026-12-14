@@ -7,7 +7,7 @@ from PIL import Image
 from syren.bridge.client import BlenderClient
 from syren.config import Settings
 from syren.mcp_server import create_server
-from tests.mcp_helpers import call, write_phone
+from tests.mcp_helpers import ZOOM_LENS, call, call_text, write_phone
 
 
 def test_three_shots_of_one_camera_each_write_their_own_image_and_json(
@@ -185,6 +185,46 @@ def test_a_camera_keeps_its_lens_name_until_it_has_other_optics(
         kept = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
         names.append(kept["profile"])
     assert names == ["phone_one", "phone_one", None, "phone_one"]
+
+
+def test_a_zoom_lens_is_zoomed_by_an_edit_and_by_shots(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    write_phone(tmp_path, {"main": {**ZOOM_LENS, "resolution_px": [60, 40]}})
+    server = create_server(Settings(out_dir=tmp_path), blender_client)
+    _, box = call(server, "create_object", name="zoom_box", size_mm=[500, 500, 500])
+    _, camera = call(
+        server,
+        "create_camera",
+        name="zoom_camera",
+        optics={"profile": "phone_one"},
+        location_mm=[0, -5000, 250],
+        aim={"target_name": box["name"]},
+    )
+    assert (camera["focal_length_mm"], camera["f_number"]) == pytest.approx((24, 2.8))
+    failed, edit = call(server, "edit_camera", name=camera["name"], optics={"focal_length_mm": 70})
+    assert not failed, edit
+    assert (edit["focal_length_mm"], edit["f_number"]) == pytest.approx((70, 4))
+    failed, text = call_text(
+        server, "edit_camera", name=camera["name"], optics={"focal_length_mm": 100}
+    )
+    assert failed
+    assert "zooms from 24 to 70 mm" in text
+    failed, shots = call(
+        server,
+        "render_shots",
+        shots=[
+            {"camera_name": camera["name"], "optics": {"focal_length_mm": 50}, "f_number": 5.6},
+            {"camera_name": camera["name"], "optics": {"focal_length_mm": 24}},
+        ],
+        samples=1,
+    )
+    assert not failed, shots
+    written = [json.loads(Path(s["render"]["metadata_path"]).read_text()) for s in shots["shots"]]
+    seen = [info["camera"] for info in written]
+    assert [view["focal_length_mm"] for view in seen] == pytest.approx([50, 24])
+    assert [view["f_number"] for view in seen] == pytest.approx([5.6, 5.6])
+    assert {(view["profile"], view["lens"]) for view in seen} == {("phone_one", "main")}
 
 
 def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_back(
