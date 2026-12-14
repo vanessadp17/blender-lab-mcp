@@ -102,14 +102,14 @@ def test_two_renders_that_start_at_once_get_different_numbers(
     folder.mkdir()
     # both renders list the folder before either has written a file
     monkeypatch.setattr(Path, "iterdir", lambda _self: iter([]))
-    first = render_module._next_image(str(tmp_path), ".png")
-    second = render_module._next_image(str(tmp_path), ".png")
+    first = render_module._reserve_next_image(str(tmp_path), ".png")
+    second = render_module._reserve_next_image(str(tmp_path), ".png")
     assert (first[2], second[2]) == (1, 2)
     assert sorted(p.name for p in folder.glob("*.json")) == ["0001.json", "0002.json"]
 
 
 def test_a_number_is_reserved_by_an_empty_json_before_rendering(tmp_path: Path) -> None:
-    _, image, number = render_module._next_image(str(tmp_path), ".png")
+    _, image, number = render_module._reserve_next_image(str(tmp_path), ".png")
     reservation = image.with_suffix(".json")
     assert (number, image.name) == (1, "0001.png")
     assert reservation.read_bytes() == b""
