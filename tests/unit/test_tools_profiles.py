@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -23,11 +24,19 @@ def test_list_profiles_reports_built_in_and_custom_devices(tmp_path: Path) -> No
     assert data["broken"] == []
 
 
-def exif_photo(path: Path) -> Path:
+def exif_photo(
+    path: Path, size: tuple[int, int] = (4032, 3024), focal: float = 5.1, equivalent: int = 26
+) -> Path:
     exif = Image.Exif()
-    exif[0x8769] = {37386: 5.1, 41989: 26, 33437: 1.6}
-    Image.new("RGB", (4032, 3024)).save(path, exif=exif)
+    exif[0x8769] = {37386: focal, 41989: equivalent, 33437: 1.6}
+    Image.new("RGB", size).save(path, exif=exif)
     return path
+
+
+def saved_photo(tmp_path: Path, photo: dict[str, Any], **given: Any) -> tuple[bool, str]:
+    path = exif_photo(tmp_path / "photo.jpg", **photo)
+    server = server_for(1, tmp_path)
+    return call_text(server, "profile_from_photo", path=str(path), profile="mine", **given)
 
 
 def test_profile_from_photo_saves_a_custom_profile(tmp_path: Path) -> None:
@@ -46,6 +55,68 @@ def test_profile_from_photo_saves_a_custom_profile(tmp_path: Path) -> None:
     assert "sensor_width_mm" not in data["values"]
     assert data["sensor"]["sensor_width_mm"] == pytest.approx(6.79, abs=0.005)
     assert json.loads(saved.read_text())["lenses"]["main"]["f_number"] == 1.6
+
+
+def test_a_photo_is_saved_as_a_mode_of_its_lens(tmp_path: Path) -> None:
+    assert not saved_photo(tmp_path, {})[0]
+    server = server_for(1, tmp_path)
+    high = exif_photo(tmp_path / "high.jpg", (8064, 6048))
+    failed, data = call(
+        server, "profile_from_photo", path=str(high), profile="mine", mode="48mp", source="my own"
+    )
+    assert not failed, data
+    assert (data["lens_name"], data["mode"]) == ("main", "48mp")
+    assert data["values"] == {"resolution_px": [8064, 6048], "source": "my own"}
+    assert data["sensor"]["equivalent_focal_mm"] == pytest.approx(26)
+
+
+@pytest.mark.parametrize(
+    ("photo", "given", "fault"),
+    [
+        ({}, {"mode": "48mp"}, "unknown profile 'mine'"),
+        ({}, {"mode": "48mp", "name": "Mine"}, "leave out name"),
+    ],
+)
+def test_a_mode_needs_a_saved_lens(
+    tmp_path: Path, photo: dict[str, Any], given: dict[str, str], fault: str
+) -> None:
+    failed, text = saved_photo(tmp_path, photo, **given)
+    assert failed
+    assert fault in text
+
+
+@pytest.mark.parametrize("lens", ["main", "tele"])
+def test_a_photo_that_looks_like_a_zoomed_saved_lens_is_refused(tmp_path: Path, lens: str) -> None:
+    assert not saved_photo(tmp_path, {})[0]
+    failed, text = saved_photo(tmp_path, {"equivalent": 52}, lens=lens)
+    assert failed
+    assert "same 5.1 mm as the saved lens 'main', but a 35mm equivalent of 52 and not 26" in text
+    assert "correct it with save_profile" in text
+
+
+def test_the_same_lens_or_another_one_can_be_saved_from_a_photo(tmp_path: Path) -> None:
+    assert not saved_photo(tmp_path, {})[0]
+    assert not saved_photo(tmp_path, {})[0]
+    failed, text = saved_photo(tmp_path, {"focal": 2.2, "equivalent": 13}, lens="ultrawide")
+    assert not failed, text
+
+
+@pytest.mark.parametrize(
+    ("size", "warned"),
+    [
+        ((4032, 3024), False),
+        ((3072, 4080), False),
+        ((6000, 4000), False),
+        ((4032, 2268), True),
+        ((3024, 3024), True),
+    ],
+)
+def test_a_photo_in_an_unusual_shape_is_saved_with_a_warning(
+    tmp_path: Path, size: tuple[int, int], warned: bool
+) -> None:
+    failed, text = saved_photo(tmp_path, {"size": size})
+    assert not failed, text
+    assert ("is not 4:3 or 3:2, so it is probably cropped" in text) is warned
 
 
 def test_profile_from_photo_rejects_a_file_without_exif(tmp_path: Path) -> None:
