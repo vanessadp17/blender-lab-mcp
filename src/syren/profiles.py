@@ -26,6 +26,8 @@ FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
 DIGITAL_ZOOM = 41988
 PHOTO_SHAPES = (4 / 3, 3 / 2)
+# iPhones write 1.0003 to 1.002 on photos without zoom
+NO_ZOOM = 1.01
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 ModeName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,39}$")]
@@ -215,6 +217,7 @@ def _read_photo(path: Path) -> _Photo:
         values.append(float(tags[tag]))
     focal, equivalent, f_number = values
     zoom = float(tags.get(DIGITAL_ZOOM, 1))
+    zoom = zoom if zoom > NO_ZOOM else 1
     return _Photo(focal, equivalent, f_number, zoom, (width_px, height_px))
 
 
@@ -282,7 +285,8 @@ def shape_warning(size_px: tuple[int, int]) -> str | None:
 
 
 def _same_focal(focal_mm: float, lens: Lens) -> bool:
-    return math.isclose(focal_mm, lens.focal_length_mm, rel_tol=0.01)
+    # an iOS update changed the 6.86 mm of one lens to 6.765
+    return math.isclose(focal_mm, lens.focal_length_mm, rel_tol=0.02)
 
 
 def _equivalent(lens: Lens) -> float:

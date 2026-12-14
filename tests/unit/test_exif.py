@@ -97,7 +97,7 @@ def test_a_photo_with_digital_zoom_is_not_a_lens(tmp_path: Path) -> None:
         lens_from_exif(zoomed(tmp_path / "p.jpg", 2, 52))
 
 
-@pytest.mark.parametrize("zoom", [0, 1])
+@pytest.mark.parametrize("zoom", [0, 1, 1.002], ids=["none", "one", "what an iPhone writes"])
 def test_a_photo_that_says_it_has_no_zoom_is_a_lens(tmp_path: Path, zoom: float) -> None:
     assert lens_from_exif(zoomed(tmp_path / "p.jpg", zoom)).equivalent_focal_mm == 26
 
@@ -128,6 +128,11 @@ def test_a_photo_through_another_lens_is_not_a_mode_of_this_one(tmp_path: Path) 
     path = photo(tmp_path / "p.jpg", tags={**PLAIN, FOCAL_LENGTH: 2.2})
     with pytest.raises(ValueError, match=r"a 2\.2 mm lens, and the lens 'main' is 5\.1 mm"):
         mode_from_exif(path, "main", LENS)
+
+
+def test_a_phone_may_write_another_focal_length_after_an_update(tmp_path: Path) -> None:
+    path = photo(tmp_path / "p.jpg", tags={**PLAIN, FOCAL_LENGTH: 5.17}, size=(6048, 8064))
+    assert mode_from_exif(path, "main", LENS).resolution_px == (8064, 6048)
 
 
 def test_an_ordinary_photo_is_not_a_mode(tmp_path: Path) -> None:
