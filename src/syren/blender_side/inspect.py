@@ -35,6 +35,7 @@ def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
     resolution = obj.get("resolution_px")
     return {
         "name": obj.name,
+        "parent_name": obj.parent.name if obj.parent else None,
         **_pose(obj, unit),
         "focal_length_mm": data.lens,
         "sensor_width_mm": data.sensor_width,

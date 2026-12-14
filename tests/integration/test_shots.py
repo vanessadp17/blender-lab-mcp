@@ -162,3 +162,49 @@ def test_an_edited_camera_keeps_the_change_and_reports_its_framing(
     assert kept["location_mm"] == pytest.approx([2000, -3000, 1500])
     assert kept["focal_length_mm"] == pytest.approx(12)
     assert kept["target"]["name"] == table["name"]
+
+
+def test_a_camera_mounted_on_a_rig_follows_it_and_a_shot_list_puts_the_mount_back(
+    blender_client: BlenderClient,
+) -> None:
+    server = create_server(Settings(), blender_client)
+    _, rig = call(server, "create_object", name="mount_rig", size_mm=[100, 100, 100])
+    _, table = call(server, "create_object", name="mount_table", size_mm=[1200, 750, 740])
+    failed, camera = call(
+        server,
+        "create_camera",
+        name="mount_phone",
+        focal_length_mm=6.9,
+        sensor_width_mm=9.6,
+        resolution_px=[64, 48],
+        location_mm=[0, -4000, 1000],
+        target_name=table["name"],
+        parent_name=rig["name"],
+    )
+    assert not failed, camera
+    assert camera["parent_name"] == rig["name"]
+    assert camera["location_mm"] == pytest.approx([0, -4000, 1000], abs=1e-2)
+    call(server, "move_object", name=rig["name"], location_mm=[1000, 0, 0])
+    _, cameras = call(server, "list_cameras")
+    moved = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
+    assert moved["location_mm"] == pytest.approx([1000, -4000, 1000], abs=1e-2)
+    assert moved["parent_name"] == rig["name"]
+
+    failed, data = call(
+        server,
+        "render_shots",
+        samples=1,
+        shots=[{"camera_name": camera["name"], "parent_name": "", "location_mm": [0, -3000, 900]}],
+    )
+    assert not failed, data
+    posed = json.loads(Path(data["shots"][0]["render"]["metadata_path"]).read_text())
+    assert posed["camera"]["location_mm"] == pytest.approx([0, -3000, 900], abs=1e-2)
+    _, cameras = call(server, "list_cameras")
+    back = next(c for c in cameras["cameras"] if c["name"] == camera["name"])
+    assert back["parent_name"] == rig["name"]
+    assert back["location_mm"] == pytest.approx([1000, -4000, 1000], abs=1e-2)
+
+    failed, edit = call(server, "edit_camera", name=camera["name"], parent_name="")
+    assert not failed, edit
+    assert edit["parent_name"] is None
+    assert edit["location_mm"] == pytest.approx([1000, -4000, 1000], abs=1e-2)

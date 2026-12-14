@@ -31,9 +31,11 @@ def create_camera(
     focus_mm: float | None = None,
     profile: str | None = None,
     lens: str | None = None,
+    parent_name: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     scene = bpy.context.scene
+    parent = _find_parent(parent_name)
     unit = 1000 * scene.unit_settings.scale_length
     width_px, height_px = resolution_px
     sensor_height_mm = sensor_width_mm * height_px / width_px
@@ -53,6 +55,7 @@ def create_camera(
         (location, rotation),
         (f_number, focus),
     )
+    _adopt(obj, parent)
     properties = _custom_properties(
         (width_px, height_px),
         (f_number, focus, unit),
@@ -83,11 +86,13 @@ def pose_camera(
     focus_mm: float | None = None,
     profile: str | None = None,
     lens: str | None = None,
+    parent_name: str | None = None,
     **_options: object,
 ) -> dict[str, Any]:
     if rotation_deg is not None and (target_name, look_at_mm, frame_offset_pct) != (None,) * 3:
         raise ValueError("aim with rotation_deg or with a target and frame_offset_pct, not both")
     obj = _find_camera(name)
+    parent = _pose_parent(obj, parent_name)
     bpy.context.view_layer.update()
     unit = 1000 * bpy.context.scene.unit_settings.scale_length
     previous = _camera_state(obj)
@@ -112,6 +117,8 @@ def pose_camera(
     labels = (profile, lens) if new_optics else (obj.get("profile"), obj.get("lens"))
 
     _set_optics(obj.data, optics, (f_number, focus))
+    if parent_name is not None:
+        _adopt(obj, parent)
     _set_world_pose(obj, location, rotation)
     properties = _custom_properties(
         resolution, (f_number, focus, unit), labels, (target, offset, kept_name)
@@ -125,6 +132,7 @@ def restore_camera(name: str, state: dict[str, Any], **_options: object) -> dict
     obj = _find_camera(name)
     data = obj.data
     dof: Any = data.dof
+    _adopt(obj, bpy.data.objects.get(state["parent"] or ""))
     _set_world_pose(obj, state["location"], state["rotation"])
     data.lens, data.sensor_width, data.sensor_height = state["optics"]
     dof.use_dof, dof.aperture_fstop, dof.focus_distance = state["dof"]
@@ -133,7 +141,12 @@ def restore_camera(name: str, state: dict[str, Any], **_options: object) -> dict
     return {"name": obj.name}
 
 
-def check_cameras(cameras: list[str], targets: list[str], **_options: object) -> dict[str, Any]:
+def check_cameras(
+    cameras: list[str],
+    targets: list[str],
+    parents: list[list[str]] | None = None,
+    **_options: object,
+) -> dict[str, Any]:
     problems: list[str] = []
     for name in cameras:
         try:
@@ -145,7 +158,16 @@ def check_cameras(cameras: list[str], targets: list[str], **_options: object) ->
         for name in targets
         if bpy.data.objects.get(name) is None
     ]
-    return {"problems": problems}
+    for camera_name, parent_name in parents or []:
+        obj = bpy.data.objects.get(camera_name)
+        try:
+            if obj is None or obj.type != "CAMERA":
+                _find_parent(parent_name)
+            else:
+                _pose_parent(obj, parent_name)
+        except ValueError as exc:
+            problems.append(str(exc))
+    return {"problems": list(dict.fromkeys(problems))}
 
 
 def target_centre(target_name: str, **_options: object) -> dict[str, Any]:
@@ -167,6 +189,7 @@ def _camera_state(obj: Any) -> dict[str, Any]:
     data = obj.data
     dof: Any = data.dof
     return {
+        "parent": obj.parent.name if obj.parent else None,
         "location": list(_world_pose(obj)[0]),
         "rotation": list(_world_pose(obj)[1]),
         "optics": [data.lens, data.sensor_width, data.sensor_height],
@@ -189,6 +212,37 @@ def _replace_properties(obj: Any, properties: dict[str, Any]) -> None:
 
 def _metres(point_mm: Sequence[float], unit: float) -> Point:
     return (point_mm[0] / unit, point_mm[1] / unit, point_mm[2] / unit)
+
+
+def _find_parent(parent_name: str | None) -> Any:
+    if not parent_name:
+        return None
+    parent = bpy.data.objects.get(parent_name)
+    if parent is None:
+        raise ValueError(f"parent object {parent_name!r} does not exist")
+    return parent
+
+
+def _pose_parent(obj: Any, parent_name: str | None) -> Any:
+    parent = _find_parent(parent_name)
+    if parent is None:
+        return None
+    if parent == obj:
+        raise ValueError(f"camera {obj.name!r} cannot be parented to itself")
+    if parent in obj.children_recursive:
+        raise ValueError(f"parent object {parent.name!r} is a child of {obj.name!r}")
+    return parent
+
+
+def _adopt(obj: Any, parent: Any) -> None:
+    if obj.parent is None and parent is None:
+        return
+    bpy.context.view_layer.update()
+    world = obj.matrix_world.copy()
+    obj.parent = parent
+    if parent is not None:
+        obj.matrix_parent_inverse = parent.matrix_world.inverted()
+    obj.matrix_world = world
 
 
 def _world_pose(obj: Any) -> tuple[Point, Point]:
@@ -305,6 +359,7 @@ def _report(
     offset = project(target) if target is not None else None
     return {
         "name": obj.name,
+        "parent_name": obj.parent.name if obj.parent else None,
         "location_mm": [value * unit for value in _world_pose(obj)[0]],
         "focal_length_mm": data.lens,
         "sensor_width_mm": data.sensor_width,

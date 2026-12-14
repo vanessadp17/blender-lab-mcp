@@ -46,6 +46,7 @@ class Shot(BaseModel):
     resolution_px: tuple[Px, Px] | None = None
     f_number: Mm | None = None
     focus_mm: Mm | None = None
+    parent_name: str | None = None
     split: Name | None = None
 
     @model_validator(mode="after")
@@ -214,7 +215,9 @@ def _check_splits(dataset: OpenDataset | None, splits: list[str | None]) -> None
 def _check_names(client: BlenderClient, shots: Sequence[Shot]) -> None:
     cameras = list(dict.fromkeys(shot.camera_name for shot in shots))
     targets = list(dict.fromkeys(shot.target_name for shot in shots if shot.target_name))
-    code = build_call(CAMERA, "check_cameras", cameras=cameras, targets=targets)
+    mounts = ((shot.camera_name, shot.parent_name) for shot in shots if shot.parent_name)
+    parents = [list(pair) for pair in dict.fromkeys(mounts)]
+    code = build_call(CAMERA, "check_cameras", cameras=cameras, targets=targets, parents=parents)
     problems = client.execute(code).result["problems"]
     if problems:
         raise ValueError("\n".join(problems))
