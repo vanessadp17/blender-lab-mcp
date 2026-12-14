@@ -107,6 +107,7 @@ Focus order:
 | COCO, Pascal VOC and YOLO segmentation layouts: [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) | P2 | [#147](https://github.com/vanessadp17/syren/issues/147) | 0057, 0059 | Can start now |
 | Find visible boxes faster | P2 | [#149](https://github.com/vanessadp17/syren/issues/149) | 0059 | Done |
 | Spatial fields in datasets: [#154](https://github.com/vanessadp17/syren/issues/154) | P2 | [#148](https://github.com/vanessadp17/syren/issues/148) | 0057, 0060 | Can start now |
+| Package structure and public modules: [#187](https://github.com/vanessadp17/syren/issues/187), [#188](https://github.com/vanessadp17/syren/issues/188), [#189](https://github.com/vanessadp17/syren/issues/189) | P2 | [#186](https://github.com/vanessadp17/syren/issues/186) | 0082 | Waits for #152 and #153 |
 | Phone image look | P3 | [#84](https://github.com/vanessadp17/syren/issues/84) | 0027 | Needs calibration photos |
 | Live runs, the frame ring and streaming | P3 | [#150](https://github.com/vanessadp17/syren/issues/150) | 0036 to 0038 | 0036 and 0037 need changes first |
 
@@ -121,7 +122,7 @@ These can be worked on at the same time, because each one mostly owns its own mo
 | Batch shots [#63](https://github.com/vanessadp17/syren/issues/63) | new `blender_side/batch.py`, `tools/batch.py` |
 | Real-phone comparison [#70](https://github.com/vanessadp17/syren/issues/70) | new `docs/accuracy.md`, `scripts/compare_photo.py` |
 
-Known overlaps: spatial fields [#154](https://github.com/vanessadp17/syren/issues/154) and outlines [#152](https://github.com/vanessadp17/syren/issues/152) both edit the field table in `layout_writer.py`. Expect a small rebase.
+Known overlaps: spatial fields [#154](https://github.com/vanessadp17/syren/issues/154) and outlines [#152](https://github.com/vanessadp17/syren/issues/152) both edit the field table in `layout_writer.py`. Expect a small rebase. The move of the dataset modules [#187](https://github.com/vanessadp17/syren/issues/187) touches every file that [#152](https://github.com/vanessadp17/syren/issues/152), [#153](https://github.com/vanessadp17/syren/issues/153) and [#154](https://github.com/vanessadp17/syren/issues/154) edit, so it starts when none of them is in progress.
 
 ## Open decisions
 

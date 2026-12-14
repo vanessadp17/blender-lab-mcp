@@ -21,6 +21,8 @@ A new custom profile cannot take the name of a built-in one, as before. When a l
 
 Nothing needs the source checkout any more, so the `root` setting is removed.
 
+Changed by 0082: what we ship moves to `src/syren/builtin/`. The user's folder stays as it is.
+
 ## Consequences
 
 An installed copy has the same profiles as a checkout, and the profiles change only with a new version. Custom profiles survive upgrades and reinstalls. Anyone with files in `assets/profiles/custom` of a checkout has to move them, and a stored `root` setting has to be removed. Large files in `assets/` would now also make the package larger. A user whose profile hides a newer built-in one only sees that in the list of profiles, where it is marked as custom.
