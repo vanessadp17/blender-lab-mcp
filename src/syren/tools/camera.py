@@ -5,8 +5,8 @@ from mcp.server.fastmcp import FastMCP
 
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_change
-from syren.optics import with_profile
-from syren.shots import Name, Point, Shot, apply_pose, shot_pose
+from syren.optics import Camera, Crop, Frame, reframe, with_profile
+from syren.shots import Name, Point, Shot, apply_pose, edit_pose
 from syren.tools import Mm, Pct, Px, check_close
 
 INSTRUCTIONS = """\
@@ -15,7 +15,9 @@ aims it at an object or a point. frame_offset_pct places the target in the image
 the half frame from its centre: (0, 0) is centred, (70, 50) is right of centre and above it, and
 100 is an edge. It returns whether the whole object is inside the frame.
 edit_camera changes an existing camera and keeps the change: where it stands, what it looks at, its
-lens or its focus. It gives only what changes and reports the new framing."""
+lens or its focus. It gives only what changes and reports the new framing.
+Both take crop to cut the image to a shape such as {"aspect_ratio": [16, 9]} or to a size in pixels.
+The crop comes before the aim, so frame_offset_pct is a percent of the cropped image."""
 
 REQUIRED = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
 
@@ -27,7 +29,8 @@ def _resolve_optics(profiles_dir: Path, given: dict[str, Any]) -> dict[str, Any]
     optics = with_profile(profiles_dir, given)
     if not optics.keys() >= REQUIRED:
         raise ValueError("give a profile, or focal_length_mm, sensor_width_mm and resolution_px")
-    return optics
+    frame = Frame(sensor_width_mm=optics["sensor_width_mm"], resolution_px=optics["resolution_px"])
+    return reframe(optics, Camera(frame=frame))[0]
 
 
 def _verify_camera(
@@ -58,6 +61,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         focal_length_mm: Mm | None = None,
         sensor_width_mm: Mm | None = None,
         resolution_px: tuple[Px, Px] | None = None,
+        crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
         parent_name: Name | None = None,
@@ -72,7 +76,11 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
 
         Optics come from a device profile and its lens (see list_profiles), or from
         focal_length_mm, sensor_width_mm and resolution_px (width, height); explicit values
-        override the profile. f_number sets the depth of field, focused on the target or at
+        override the profile. crop cuts the frame
+        before the camera is aimed, so frame_offset_pct is a percent of the cropped image. It is
+        centred, and it cuts and never stretches: {"aspect_ratio": [16, 9]} for a shape, or one
+        number such as 2.39, {"size_px": [2000, 1500]} for an exact size, "none" for the full
+        frame. f_number sets the depth of field, focused on the target or at
         focus_mm. parent_name mounts the camera on that object, such as a rig; location_mm stays
         a world position, so the camera does not move, and it follows the parent afterwards.
         """
@@ -84,6 +92,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
             "focal_length_mm": focal_length_mm,
             "sensor_width_mm": sensor_width_mm,
             "resolution_px": resolution_px,
+            "crop": crop,
             "f_number": f_number,
             "focus_mm": focus_mm,
             "parent_name": parent_name,
@@ -119,6 +128,7 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         focal_length_mm: Mm | None = None,
         sensor_width_mm: Mm | None = None,
         resolution_px: tuple[Px, Px] | None = None,
+        crop: Crop | None = None,
         f_number: Mm | None = None,
         focus_mm: Mm | None = None,
         parent_name: str | None = None,
@@ -129,7 +139,9 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         create_camera, and a camera that keeps its target is aimed at it again after a move.
         rotation_deg instead sets its XYZ Euler angles in degrees, where x is 90 for a level view
         and z is the heading, and drops its target. profile and lens, or focal_length_mm,
-        sensor_width_mm and resolution_px, change its optics. f_number and focus_mm set the depth
+        sensor_width_mm and resolution_px, change its optics. crop cuts the frame as in
+        create_camera, always from the full frame, and "none" brings that back. A camera keeps its
+        crop when its optics change. f_number and focus_mm set the depth
         of field, focused on the target unless focus_mm is given. parent_name mounts it on that
         object, or takes it off its parent when empty; the camera keeps its place in the world,
         and location_mm and rotation_deg are world values. The result reports where the target
@@ -147,11 +159,11 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
             focal_length_mm=focal_length_mm,
             sensor_width_mm=sensor_width_mm,
             resolution_px=resolution_px,
+            crop=crop,
             f_number=f_number,
             focus_mm=focus_mm,
             parent_name=parent_name,
         )
-        pose = shot_pose(profiles_dir, shot)
-        if len(pose) == 1:
+        if shot == Shot(camera_name=name):
             raise ValueError("give something to change")
-        return apply_pose(client, pose, {})
+        return apply_pose(client, edit_pose(client, profiles_dir, shot), {})

@@ -3,6 +3,9 @@ from typing import Any
 
 import bpy
 import pytest
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
+from pydantic import TypeAdapter
 
 from syren.blender_side.camera import (
     check_cameras,
@@ -10,6 +13,7 @@ from syren.blender_side.camera import (
     pose_camera,
     restore_camera,
 )
+from syren.optics import Camera, Crop, Frame, reframe
 
 FULL = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": None}
 SQUARE = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": {"aspect_ratio": 1}}
@@ -100,3 +104,25 @@ def test_a_camera_made_by_hand_takes_the_size_of_the_scene() -> None:
     bpy.context.scene.render.resolution_x = 320
     bpy.context.scene.render.resolution_y = 200
     assert frame() == {"sensor_width_mm": 36, "resolution_px": [320, 200], "crop": None}
+
+
+@pytest.mark.parametrize("crop", [{"aspect_ratio": [16, 9]}, {"size_px": [20, 40]}])
+@pytest.mark.parametrize("later", [False, True])
+def test_a_target_lands_at_its_offset_in_the_cropped_image(
+    crop: dict[str, Any], later: bool
+) -> None:
+    whole = Camera(frame=Frame(sensor_width_mm=9.6, resolution_px=(64, 48)))
+    fields, _ = reframe({"crop": TypeAdapter(Crop).validate_python(crop)}, whole)
+    if later:
+        full_phone(frame_offset_pct=(70, 50))
+        info = pose_camera("phone", **fields)
+    else:
+        info = full_phone(frame_offset_pct=(70, 50), **fields)
+    bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = info[
+        "resolution_px"
+    ]
+    x, y, _ = world_to_camera_view(
+        bpy.context.scene, bpy.data.objects["phone"], Vector((0, 0, 0.5))
+    )
+    assert ((x - 0.5) * 200, (y - 0.5) * 200) == pytest.approx((70, 50), abs=1e-3)
+    assert info["frame_offset_pct"] == pytest.approx((70, 50), abs=1e-3)

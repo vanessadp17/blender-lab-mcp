@@ -10,7 +10,7 @@ from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
 from syren.dataset import check_split, choose_split
-from syren.optics import with_profile
+from syren.optics import Camera, Crop, needs_frame, reframe, with_profile
 from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
 from syren.tools import Mm, Pct, Px, check_close
 
@@ -44,6 +44,7 @@ class Shot(BaseModel):
     focal_length_mm: Mm | None = None
     sensor_width_mm: Mm | None = None
     resolution_px: tuple[Px, Px] | None = None
+    crop: Crop | None = None
     f_number: Mm | None = None
     focus_mm: Mm | None = None
     parent_name: str | None = None
@@ -116,7 +117,7 @@ def render_shot_list(
     poses = [shot_pose(settings.profiles_dir, shot) for shot in shots]
     splits = _splits(shots, split, dataset)
     _check_splits(dataset, splits)
-    _check_names(client, shots)
+    poses = _framed(shots, poses, read_cameras(client, shots))
     start = _project(client)
     saved: dict[str, Any] = {}
     done: list[dict[str, Any]] = []
@@ -177,8 +178,32 @@ def _restore(
 
 
 def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
-    fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split"})
+    fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split", "crop"})
+    if shot.crop is not None:
+        fields["crop"] = shot.crop
     return {"name": shot.camera_name, **with_profile(profiles_dir, fields)}
+
+
+def _framed(
+    shots: Sequence[Shot], poses: list[dict[str, Any]], cameras: dict[str, Camera]
+) -> list[dict[str, Any]]:
+    framed: list[dict[str, Any]] = []
+    for number, (shot, pose) in enumerate(zip(shots, poses, strict=True), 1):
+        name = shot.camera_name
+        try:
+            # a shot starts from the camera as the shot before left it
+            fields, cameras[name] = reframe(pose, cameras[name])
+        except ValueError as exc:
+            raise ValueError(f"shot {number} of {len(shots)} (camera {name!r}): {exc}") from exc
+        framed.append(fields)
+    return framed
+
+
+def edit_pose(client: BlenderClient, profiles_dir: Path, shot: Shot) -> dict[str, Any]:
+    pose = shot_pose(profiles_dir, shot)
+    if needs_frame(pose):
+        pose, _ = reframe(pose, read_cameras(client, [shot])[shot.camera_name])
+    return pose
 
 
 def _splits(
@@ -200,15 +225,16 @@ def _check_splits(dataset: OpenDataset | None, splits: list[str | None]) -> None
         check_split(dataset.rules, split)
 
 
-def _check_names(client: BlenderClient, shots: Sequence[Shot]) -> None:
+def read_cameras(client: BlenderClient, shots: Sequence[Shot]) -> dict[str, Camera]:
     cameras = list(dict.fromkeys(shot.camera_name for shot in shots))
     targets = list(dict.fromkeys(shot.target_name for shot in shots if shot.target_name))
     mounts = ((shot.camera_name, shot.parent_name) for shot in shots if shot.parent_name)
     parents = [list(pair) for pair in dict.fromkeys(mounts)]
     code = build_call(CAMERA, "check_cameras", cameras=cameras, targets=targets, parents=parents)
-    problems = client.execute(code).result["problems"]
-    if problems:
-        raise ValueError("\n".join(problems))
+    checked = client.execute(code).result
+    if checked["problems"]:
+        raise ValueError("\n".join(checked["problems"]))
+    return {name: Camera.model_validate(read) for name, read in checked["cameras"].items()}
 
 
 def apply_pose(client: BlenderClient, pose: dict[str, Any], saved: dict[str, Any]) -> Any:
