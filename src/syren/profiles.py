@@ -20,7 +20,7 @@ FULL_FRAME_DIAGONAL_MM = 43.267
 BUILTIN_DIR = Path(__file__).parent / "assets" / "camera_profiles"
 CUSTOM_DIR = "custom"
 PLAIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-MEGAPIXELS = re.compile(r"(\d+)mp$")
+_MEGAPIXELS_PATTERN = re.compile(r"(\d+)mp$")
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
@@ -137,7 +137,7 @@ class Lens(BaseModel):
     @model_validator(mode="after")
     def _modes_have_the_pixels_they_are_named_for(self) -> Self:
         for name, mode in self.modes.items():
-            named = MEGAPIXELS.search(name)
+            named = _MEGAPIXELS_PATTERN.search(name)
             width, height = mode.resolution_px or self.resolution_px
             real = width * height / 1e6
             if named and not math.isclose(real, int(named[1]), rel_tol=0.05):
