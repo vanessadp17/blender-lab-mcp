@@ -88,5 +88,5 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0082](0082-package-structure-and-public-modules.md) | Package structure and public modules | Accepted | No | none |
 | [0083](0083-orbit-shots.md) | Orbit shots | Accepted | Yes | [43f41cf](https://github.com/vanessadp17/syren/commit/43f41cfeb64ae46212e96f5b84ddb515650fade7), [1ed4f1e](https://github.com/vanessadp17/syren/commit/1ed4f1e3565a320273cb2a2634c38e51f0bc5e93) |
 | [0084](0084-render-numbers-reserved-by-their-json.md) | Render numbers reserved by their json | Accepted | Yes | [b73e674](https://github.com/vanessadp17/syren/commit/b73e6749bf86b37ea2052f4fc6616463fe4951fe), [91e0d7d](https://github.com/vanessadp17/syren/commit/91e0d7d79efbc3d6a55d93ab7736470f0e67c242), [9735ecc](https://github.com/vanessadp17/syren/commit/9735ecc7741cb8abca1605bbd505534caeb17cfe) |
-| [0085](0085-camera-poses-in-world-space.md) | Camera poses in world space | Accepted | No | none |
+| [0085](0085-camera-poses-in-world-space.md) | Camera poses in world space | Accepted | Yes | [f9e33e7](https://github.com/vanessadp17/syren/commit/f9e33e7d53d2a7b65d47a0813f0fc49ce859a867) |
 | [0086](0086-edit-camera-tool.md) | A tool that edits a camera and keeps the change | Accepted | No | none |
