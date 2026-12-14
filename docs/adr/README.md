@@ -96,7 +96,7 @@ Status is Accepted, Partly accepted, Superseded by NNNN, or Deprecated. Implemen
 | [0090](0090-cameras-held-upright.md) | Cameras held upright | Accepted | Yes | [841b5c1](https://github.com/vanessadp17/syren/commit/841b5c1e1b34f9faa37d31713c958785efca7c17) |
 | [0091](0091-modes-in-device-profiles.md) | Modes in device profiles | Accepted | Yes | [d110512](https://github.com/vanessadp17/syren/commit/d11051203f3bfc5959a094bcb7648ab72597b01b), [ea5d8bb](https://github.com/vanessadp17/syren/commit/ea5d8bb9902d0364c76022eef50d4a443796daa1), [9748bae](https://github.com/vanessadp17/syren/commit/9748bae97329245f00cb4ff1e32646375a3c37fe) |
 | [0092](0092-lenses-with-a-zoom-range.md) | Lenses with a zoom range | Accepted | No | none |
-| [0093](0093-renders-enlarged-to-the-output-size.md) | Renders enlarged to the output size | Accepted | No | none |
+| [0093](0093-renders-enlarged-to-the-output-size.md) | Renders enlarged to the output size | Accepted | Yes | [c9dde73](https://github.com/vanessadp17/syren/commit/c9dde7357ed5373a226fe01de98a478d5312e1f0), [654e35e](https://github.com/vanessadp17/syren/commit/654e35ec5e8a41677237c359cf38580fd22f2f07) |
 | [0094](0094-phone-zoom-by-steps.md) | Phone zoom by steps | Accepted | No | none |
 | [0095](0095-video-modes-measured-from-a-photo.md) | Video modes measured from a photo | Accepted | No | none |
 | [0096](0096-unknown-arguments-are-refused.md) | Unknown arguments are refused | Accepted | Yes | [30263f6](https://github.com/vanessadp17/syren/commit/30263f6f0c099d074739a147b2dcf74bbe44954b), [7279507](https://github.com/vanessadp17/syren/commit/7279507a5482d7e3a0dda0240ca15337183d8457) |
