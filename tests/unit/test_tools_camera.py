@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.mcp_helpers import PHONE_LENS, call, server_for, write_phone
+from syren import __version__
+from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, ok
 
 
@@ -185,3 +186,77 @@ def test_a_camera_without_a_profile_sends_no_aperture(tmp_path: Path) -> None:
     code = fake.requests[0]["code"]
     assert "'f_number'" not in code
     assert "'profile'" not in code
+
+
+def edited(**extra: object) -> dict[str, object]:
+    return {**camera_info(offset=[20.0, 10.0]), "previous": {"was": "phone"}, **extra}
+
+
+def test_edit_camera_sends_only_what_changes_and_keeps_the_change(tmp_path: Path) -> None:
+    with FakeBlender(ok(edited(location_mm=[2000, -2000, 1000]))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "edit_camera",
+            name="phone",
+            location_mm=[2000, -2000, 1000],
+        )
+    assert not failed, data
+    assert len(fake.requests) == 1
+    code = fake.requests[0]["code"]
+    assert "def pose_camera" in code
+    assert "'name': 'phone'" in code
+    assert "'location_mm': (2000.0, -2000.0, 1000.0)" in code
+    assert "'focal_length_mm'" not in code
+    assert code.endswith(f"\nmark_scene({__version__!r})\n")
+    assert data["target_fully_in_frame"] is True
+    assert "previous" not in data
+
+
+def test_edit_camera_resolves_a_profile_into_optics(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(ok(edited(**phone_readback()))) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path), "edit_camera", name="phone", profile="phone_one"
+        )
+    assert not failed, data
+    code = fake.requests[0]["code"]
+    assert "'focal_length_mm': 5.1" in code
+    assert "'resolution_px': (4032, 3024)" in code
+    assert "'lens': 'main'" in code
+
+
+def test_edit_camera_fails_when_blender_reports_another_place(tmp_path: Path) -> None:
+    with FakeBlender(ok(edited(location_mm=[0, 0, 0]))) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "edit_camera",
+            name="phone",
+            location_mm=[2000, -2000, 1000],
+        )
+    assert failed
+    assert "location_mm" in text
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"rotation_deg": [80, 0, 10], "target_name": "table"},
+        {"target_name": "table", "look_at_mm": [0, 0, 0]},
+        {"lens": "main"},
+        {"profile": "missing"},
+    ],
+)
+def test_edit_camera_rejects_bad_arguments_before_calling_blender(
+    tmp_path: Path, arguments: dict[str, object]
+) -> None:
+    with FakeBlender(ok(edited())) as fake:
+        failed, _ = call(server_for(fake.port, tmp_path), "edit_camera", name="phone", **arguments)
+    assert failed
+    assert fake.requests == []
+
+
+def test_instructions_mention_edit_camera(tmp_path: Path) -> None:
+    server = server_for(1, tmp_path)
+    assert server.instructions is not None
+    assert "edit_camera" in server.instructions

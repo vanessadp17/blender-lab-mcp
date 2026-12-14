@@ -6,13 +6,16 @@ from mcp.server.fastmcp import FastMCP
 from syren import profiles
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_change
+from syren.shots import Name, Point, Shot, apply_pose, shot_pose
 from syren.tools import Mm, Pct, Px, check_close
 
 INSTRUCTIONS = """\
 create_camera adds a camera with real optics (focal length and sensor width in millimetres) and
 aims it at an object or a point. frame_offset_pct places the target in the image as a percent of
 the half frame from its centre: (0, 0) is centred, (70, 50) is right of centre and above it, and
-100 is an edge. It returns whether the whole object is inside the frame."""
+100 is an edge. It returns whether the whole object is inside the frame.
+edit_camera changes an existing camera and keeps the change: where it stands, what it looks at, its
+lens or its focus. It gives only what changes and reports the new framing."""
 
 
 def _resolve_optics(
@@ -112,3 +115,49 @@ def register(server: FastMCP, client: BlenderClient, profiles_dir: Path) -> None
         info = client.execute(code).result
         _verify_camera(info, [focal, sensor, *resolution], frame_offset_pct)
         return info
+
+    @server.tool()
+    def edit_camera(
+        name: Name,
+        location_mm: Point | None = None,
+        target_name: Name | None = None,
+        look_at_mm: Point | None = None,
+        frame_offset_pct: tuple[Pct, Pct] | None = None,
+        rotation_deg: Point | None = None,
+        profile: Name | None = None,
+        lens: Name | None = None,
+        focal_length_mm: Mm | None = None,
+        sensor_width_mm: Mm | None = None,
+        resolution_px: tuple[Px, Px] | None = None,
+        f_number: Mm | None = None,
+        focus_mm: Mm | None = None,
+    ) -> dict[str, Any]:
+        """Change an existing camera and keep the change. Anything left out stays as it is.
+
+        location_mm moves it. target_name or look_at_mm with frame_offset_pct aim it as in
+        create_camera, and a camera that keeps its target is aimed at it again after a move.
+        rotation_deg instead sets its XYZ Euler angles in degrees, where x is 90 for a level view
+        and z is the heading, and drops its target. profile and lens, or focal_length_mm,
+        sensor_width_mm and resolution_px, change its optics. f_number and focus_mm set the depth
+        of field, focused on the target unless focus_mm is given. The result reports where the
+        target landed and whether all of it is in the frame.
+        """
+        shot = Shot(
+            camera_name=name,
+            location_mm=location_mm,
+            target_name=target_name,
+            look_at_mm=look_at_mm,
+            frame_offset_pct=frame_offset_pct,
+            rotation_deg=rotation_deg,
+            profile=profile,
+            lens=lens,
+            focal_length_mm=focal_length_mm,
+            sensor_width_mm=sensor_width_mm,
+            resolution_px=resolution_px,
+            f_number=f_number,
+            focus_mm=focus_mm,
+        )
+        pose = shot_pose(profiles_dir, shot)
+        if len(pose) == 1:
+            raise ValueError("give something to change")
+        return apply_pose(client, pose, {})

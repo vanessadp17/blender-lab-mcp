@@ -112,7 +112,7 @@ def render_shot_list(
     dataset: OpenDataset | None = None,
     split: str | None = None,
 ) -> list[dict[str, Any]]:
-    poses = [_pose(settings.profiles_dir, shot) for shot in shots]
+    poses = [shot_pose(settings.profiles_dir, shot) for shot in shots]
     splits = _splits(shots, split, dataset)
     _check_splits(dataset, splits)
     _check_names(client, shots)
@@ -127,7 +127,7 @@ def render_shot_list(
         ):
             try:
                 _same_project(client, start)
-                posed = _pose_camera(client, pose, saved)
+                posed = apply_pose(client, pose, saved)
                 shot_options = replace(options, camera_name=shot.camera_name)
                 render = _render(client, settings, shot_options, dataset, shot_split)
             except Exception as exc:
@@ -175,7 +175,7 @@ def _restore(
     return None
 
 
-def _pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
+def shot_pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
     fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split"})
     if shot.profile is not None:
         lens = shot.lens or "main"
@@ -220,7 +220,7 @@ def _check_names(client: BlenderClient, shots: Sequence[Shot]) -> None:
         raise ValueError("\n".join(problems))
 
 
-def _pose_camera(client: BlenderClient, pose: dict[str, Any], saved: dict[str, Any]) -> Any:
+def apply_pose(client: BlenderClient, pose: dict[str, Any], saved: dict[str, Any]) -> Any:
     posed = client.execute(build_change(CAMERA, "pose_camera", **pose)).result
     saved.setdefault(pose["name"], posed.pop("previous"))
     for key, tolerance in CHECKED.items():
