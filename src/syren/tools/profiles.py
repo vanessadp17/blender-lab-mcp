@@ -30,18 +30,32 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
         path: str,
         profile: str,
         lens: str = "main",
+        mode: str | None = None,
         name: str | None = None,
         source: str | None = None,
     ) -> dict[str, Any]:
-        """Save a custom profile lens from the EXIF of a jpeg taken with the real device.
+        """Save a custom profile lens, or a mode of one, from a jpeg taken with the real device.
 
         The photo needs FocalLength, FocalLengthIn35mmFilm and FNumber, which phone cameras write.
         The sensor width is derived from them. The profile is created, or the lens added to it
-        when it already exists as a custom profile. Use the ordinary photo, not an HDR export.
+        when it already exists as a custom profile. Use the ordinary photo, not an HDR export. A
+        photo taken with digital zoom is refused, and one in an unusual shape gets a warning.
+
+        With mode, such as 48mp or 2x, the photo is compared with the saved lens and only what
+        differs is saved. Save the lens from an ordinary photo first.
         """
+        if mode is not None:
+            if name is not None:
+                raise ValueError("a mode does not name the profile, so leave out name")
+            default = profiles.load_lens(profiles_dir, profile, lens)
+            found = profiles.mode_from_exif(Path(path), lens, default, source)
+            saved = profiles.save_mode(profiles_dir, profile, lens, mode, found)
+            return _saved(profiles_dir, saved, lens, mode)
         values = profiles.lens_from_exif(Path(path), source)
+        profiles.refuse_zoomed(profiles_dir, profile, values)
         saved = profiles.save_profile(profiles_dir, profile, lens, values, name=name)
-        return _saved(profiles_dir, saved, lens)
+        warning = profiles.shape_warning(values.resolution_px)
+        return _saved(profiles_dir, saved, lens) | ({"warning": warning} if warning else {})
 
     @server.tool()
     def save_profile(

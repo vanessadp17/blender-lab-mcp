@@ -1,5 +1,6 @@
 import math
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Self, cast
 
@@ -23,6 +24,8 @@ EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
+DIGITAL_ZOOM = 41988
+PHOTO_SHAPES = (4 / 3, 3 / 2)
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 ModeName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{0,39}$")]
@@ -180,7 +183,16 @@ def list_profiles(profiles_dir: Path) -> dict[str, list[dict[str, Any]]]:
     return {"profiles": listed, "broken": broken}
 
 
-def lens_from_exif(path: Path, source: str | None = None) -> Lens:
+@dataclass(frozen=True)
+class _Photo:
+    focal_mm: float
+    equivalent_mm: float
+    f_number: float
+    zoom: float
+    size_px: tuple[int, int]
+
+
+def _read_photo(path: Path) -> _Photo:
     try:
         with Image.open(path) as image:
             exif: Any = image.getexif()
@@ -202,13 +214,84 @@ def lens_from_exif(path: Path, source: str | None = None) -> Lens:
             raise ValueError(f"{path.name} has no {name} in its EXIF")
         values.append(float(tags[tag]))
     focal, equivalent, f_number = values
+    zoom = float(tags.get(DIGITAL_ZOOM, 1))
+    return _Photo(focal, equivalent, f_number, zoom, (width_px, height_px))
+
+
+def lens_from_exif(path: Path, source: str | None = None) -> Lens:
+    photo = _read_photo(path)
+    if photo.zoom > 1:
+        raise ValueError(
+            f"{path.name} has {photo.zoom:g}x digital zoom; take it without zoom, "
+            "or save it as a mode of its lens"
+        )
     return Lens(
-        focal_length_mm=focal,
-        equivalent_focal_mm=equivalent,
-        resolution_px=(width_px, height_px),
-        f_number=f_number,
+        focal_length_mm=photo.focal_mm,
+        equivalent_focal_mm=photo.equivalent_mm,
+        resolution_px=photo.size_px,
+        f_number=photo.f_number,
         source=source or f"EXIF of {path.name}",
     )
+
+
+def mode_from_exif(path: Path, lens_name: str, lens: Lens, source: str | None = None) -> Mode:
+    photo = _read_photo(path)
+    if not _same_focal(photo.focal_mm, lens):
+        raise ValueError(
+            f"{path.name} was taken with a {photo.focal_mm:g} mm lens, "
+            f"and the lens {lens_name!r} is {lens.focal_length_mm:g} mm"
+        )
+    equivalent = photo.equivalent_mm
+    # some phones put the zoom in the equivalent and some do not, so it must not count twice
+    if photo.zoom > 1 and equivalent / _equivalent(lens) < math.sqrt(photo.zoom):
+        equivalent *= photo.zoom
+    part = not _same_equivalent(equivalent, lens)
+    if not part and photo.size_px == lens.resolution_px:
+        raise ValueError(
+            f"{path.name} has the same size and view as the default photo of {lens_name!r}, "
+            "so it is not another mode"
+        )
+    return Mode(
+        resolution_px=photo.size_px,
+        equivalent_focal_mm=equivalent if part else None,
+        source=source or f"EXIF of {path.name}",
+    )
+
+
+def refuse_zoomed(profiles_dir: Path, slug: str, lens: Lens) -> None:
+    path = _custom_path(profiles_dir, slug)
+    for name, saved in _read(path).lenses.items() if path.exists() else ():
+        equivalent = _equivalent(lens)
+        if _same_focal(lens.focal_length_mm, saved) and not _same_equivalent(equivalent, saved):
+            raise ValueError(
+                f"the photo has the same {lens.focal_length_mm:g} mm as the saved lens {name!r}, "
+                f"but a 35mm equivalent of {equivalent:g} and not {_equivalent(saved):g}, so it is "
+                "probably zoomed; save it as a mode of that lens, or if the saved lens is wrong, "
+                "correct it with save_profile"
+            )
+
+
+def shape_warning(size_px: tuple[int, int]) -> str | None:
+    width, height = size_px
+    if any(math.isclose(width / height, shape, rel_tol=0.01) for shape in PHOTO_SHAPES):
+        return None
+    return (
+        f"{width} x {height} is not 4:3 or 3:2, so it is probably cropped; "
+        "check that this is the full photo of the lens"
+    )
+
+
+def _same_focal(focal_mm: float, lens: Lens) -> bool:
+    return math.isclose(focal_mm, lens.focal_length_mm, rel_tol=0.01)
+
+
+def _equivalent(lens: Lens) -> float:
+    return lens.sensor_sizes()["equivalent_focal_mm"]
+
+
+def _same_equivalent(equivalent_mm: float, lens: Lens) -> bool:
+    # exif rounds it to whole millimetres
+    return abs(equivalent_mm - _equivalent(lens)) < 1
 
 
 def save_profile(

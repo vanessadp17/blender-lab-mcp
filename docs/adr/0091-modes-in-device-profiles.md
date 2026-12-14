@@ -17,7 +17,7 @@ A mode stores the exact size, because 48 MP is a name for several sizes. A name 
 
 Each tool that saves writes one part of the file, with the same fields and the same checks as the file: `save_profile` a lens and `save_mode` a mode. `profile_from_photo` can save a mode too. `copy_profile` copies a profile to a new name among the custom ones, with its sources, so a built-in phone can be extended. Saving a lens keeps the rest of the profile.
 
-`profile_from_photo` refuses a photo with digital zoom as a normal lens: one whose `DigitalZoomRatio` is above 1, or whose focal length matches a saved lens while its 35mm equivalent does not. A photo that is not 4:3 or 3:2 is probably cropped, but some sensors have other shapes, so it gets a warning. For a mode, the photo is compared with the saved lens, so a zoom that is already in the 35mm equivalent is not counted twice.
+`profile_from_photo` refuses a photo with digital zoom as a normal lens: one whose `DigitalZoomRatio` is above 1, or whose focal length matches a saved lens while its 35mm equivalent does not. A photo that is not 4:3 or 3:2 is probably cropped, but some sensors have other shapes, so it gets a warning. For a mode, the photo is compared with the saved lens, so a zoom that is already in the 35mm equivalent is not counted twice. Only what differs from the lens is saved. Equivalents less than 1 mm apart count as the same, because EXIF rounds them to whole millimetres. A photo that differs in nothing is refused, because it is the default mode.
 
 `list_profiles` shows each lens with its modes. It lists the good profiles beside a broken one and says what is wrong with that one.
 

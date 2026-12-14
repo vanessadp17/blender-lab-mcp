@@ -1,14 +1,24 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
 
-from syren.profiles import lens_from_exif
+from syren.profiles import Lens, lens_from_exif, mode_from_exif
 
 EXIF_IFD = 0x8769
 FOCAL_LENGTH = 37386
 FOCAL_LENGTH_35 = 41989
 F_NUMBER = 33437
+DIGITAL_ZOOM = 41988
+PLAIN: dict[int, float] = {FOCAL_LENGTH: 5.1, FOCAL_LENGTH_35: 26, F_NUMBER: 1.6}
+LENS = Lens(
+    focal_length_mm=5.1,
+    equivalent_focal_mm=26,
+    resolution_px=(4032, 3024),
+    f_number=1.6,
+    source="x",
+)
 
 
 def photo(
@@ -17,9 +27,7 @@ def photo(
     tags: dict[int, float] | None = None,
 ) -> Path:
     exif = Image.Exif()
-    exif[EXIF_IFD] = (
-        {FOCAL_LENGTH: 5.1, FOCAL_LENGTH_35: 26, F_NUMBER: 1.6} if tags is None else tags
-    )
+    exif[EXIF_IFD] = PLAIN if tags is None else tags
     Image.new("RGB", size, (90, 120, 160)).save(path, exif=exif)
     return path
 
@@ -78,3 +86,50 @@ def test_a_file_that_is_not_an_image_is_an_error(tmp_path: Path) -> None:
 def test_a_missing_file_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"gone.jpg"):
         lens_from_exif(tmp_path / "gone.jpg")
+
+
+def zoomed(path: Path, zoom: float, equivalent: float = 26, **size: Any) -> Path:
+    return photo(path, tags={**PLAIN, FOCAL_LENGTH_35: equivalent, DIGITAL_ZOOM: zoom}, **size)
+
+
+def test_a_photo_with_digital_zoom_is_not_a_lens(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="2x digital zoom; take it without zoom, or save it as a"):
+        lens_from_exif(zoomed(tmp_path / "p.jpg", 2, 52))
+
+
+@pytest.mark.parametrize("zoom", [0, 1])
+def test_a_photo_that_says_it_has_no_zoom_is_a_lens(tmp_path: Path, zoom: float) -> None:
+    assert lens_from_exif(zoomed(tmp_path / "p.jpg", zoom)).equivalent_focal_mm == 26
+
+
+def test_a_mode_with_more_pixels_takes_the_sensor_of_the_lens(tmp_path: Path) -> None:
+    mode = mode_from_exif(photo(tmp_path / "p.jpg", size=(6048, 8064)), "main", LENS)
+    assert mode.model_dump(exclude_none=True) == {
+        "resolution_px": (8064, 6048),
+        "source": "EXIF of p.jpg",
+    }
+
+
+@pytest.mark.parametrize(
+    ("zoom", "equivalent"),
+    [(2, 26), (2, 52), (0, 52), (1, 52)],
+    ids=["zoom only", "zoom and equivalent", "equivalent only", "equivalent, zoom of 1"],
+)
+def test_a_zoom_is_counted_once_however_the_phone_writes_it(
+    tmp_path: Path, zoom: float, equivalent: float
+) -> None:
+    mode = mode_from_exif(zoomed(tmp_path / "p.jpg", zoom, equivalent), "main", LENS, "mine")
+    assert mode.equivalent_focal_mm == pytest.approx(52)
+    assert mode.sensor_width_mm is None
+    assert mode.source == "mine"
+
+
+def test_a_photo_through_another_lens_is_not_a_mode_of_this_one(tmp_path: Path) -> None:
+    path = photo(tmp_path / "p.jpg", tags={**PLAIN, FOCAL_LENGTH: 2.2})
+    with pytest.raises(ValueError, match=r"a 2\.2 mm lens, and the lens 'main' is 5\.1 mm"):
+        mode_from_exif(path, "main", LENS)
+
+
+def test_an_ordinary_photo_is_not_a_mode(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="same size and view as the default photo of 'main'"):
+        mode_from_exif(photo(tmp_path / "p.jpg"), "main", LENS)
