@@ -13,6 +13,7 @@ from syren.blender_side.camera import (
     pose_camera,
     restore_camera,
 )
+from syren.blender_side.inspect import list_cameras
 from syren.optics import Camera, Crop, Frame, reframe
 
 FULL = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": None}
@@ -126,3 +127,8 @@ def test_a_target_lands_at_its_offset_in_the_cropped_image(
     )
     assert ((x - 0.5) * 200, (y - 0.5) * 200) == pytest.approx((70, 50), abs=1e-3)
     assert info["frame_offset_pct"] == pytest.approx((70, 50), abs=1e-3)
+
+
+def test_listed_cameras_show_the_full_frame_and_the_crop() -> None:
+    square_phone()
+    assert list_cameras()["cameras"][0]["frame"] == near(SQUARE)

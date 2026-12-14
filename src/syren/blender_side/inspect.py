@@ -1,3 +1,4 @@
+import json
 import math
 from typing import Any
 
@@ -32,7 +33,8 @@ def list_cameras(**_options: object) -> dict[str, Any]:
 
 def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
     data = obj.data
-    resolution = obj.get("resolution_px")
+    size = obj.get("resolution_px") or (scene.render.resolution_x, scene.render.resolution_y)
+    resolution = (int(size[0]), int(size[1]))
     return {
         "name": obj.name,
         "parent_name": obj.parent.name if obj.parent else None,
@@ -40,11 +42,8 @@ def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
         "focal_length_mm": data.lens,
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
-        "resolution_px": (
-            list(resolution)
-            if resolution is not None
-            else [scene.render.resolution_x, scene.render.resolution_y]
-        ),
+        "resolution_px": list(resolution),
+        "frame": _frame(obj, resolution),
         "fov_deg": [math.degrees(data.angle_x), math.degrees(data.angle_y)],
         "profile": obj.get("profile"),
         "lens": obj.get("lens"),
@@ -53,6 +52,15 @@ def _camera(scene: Any, obj: Any, unit: float) -> dict[str, Any]:
         "target": _target(obj),
         "is_scene_camera": scene.camera == obj,
     }
+
+
+def _frame(obj: Any, size: tuple[int, int]) -> dict[str, Any]:
+    width = obj.data.sensor_width
+    stored = json.loads(obj.get("frame", "{}"))
+    # a sensor changed by hand no longer is a crop of the stored frame
+    if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
+        return stored
+    return {"sensor_width_mm": width, "resolution_px": list(size), "crop": None}
 
 
 def _target(obj: Any) -> dict[str, Any] | None:

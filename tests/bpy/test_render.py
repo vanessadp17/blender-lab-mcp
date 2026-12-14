@@ -8,10 +8,10 @@ import bpy
 import pytest
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 from syren.blender_side import render as render_module
-from syren.blender_side.camera import create_camera
+from syren.blender_side.camera import create_camera, pose_camera
 from syren.blender_side.objects import create_box, create_cylinder
 from syren.blender_side.render import render_image
 from syren.dataset import add_label_mask, add_visible_boxes, try_layout
@@ -515,6 +515,7 @@ def test_the_samples_for_layout_scripts_look_like_real_renders(tmp_path: Path) -
     sample = try_layout(lambda _render, _out: None).sample
     assert sample.camera.keys() == meta["camera"].keys()
     assert sample.camera["intrinsics_px"].keys() == meta["camera"]["intrinsics_px"].keys()
+    assert sample.camera["frame"].keys() == meta["camera"]["frame"].keys()
     assert sample.target is not None
     assert sample.target.keys() == meta["target"].keys()
 
@@ -648,3 +649,41 @@ def test_a_failed_ground_truth_render_leaves_the_scene_as_it_was(
     assert camera.dof.use_dof
     assert bpy.data.objects["table"].pass_index == 0
     assert (len(bpy.data.scenes), len(bpy.data.node_groups)) == (1, 0)
+
+
+SQUARE: dict[str, Any] = {
+    "sensor_width_mm": 7.2,
+    "resolution_px": (48, 48),
+    "frame": {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": {"aspect_ratio": 1}},
+}
+
+
+def test_the_json_holds_the_full_frame_and_the_crop(tmp_path: Path) -> None:
+    whole = metadata(render(tmp_path))["camera"]
+    assert whole["frame"] == {
+        "sensor_width_mm": pytest.approx(9.6),
+        "resolution_px": [64, 48],
+        "crop": None,
+    }
+    pose_camera("cam", **SQUARE)
+    cut = metadata(render(tmp_path))["camera"]
+    assert cut["frame"] == SQUARE["frame"]
+    assert cut["resolution_px"] == [48, 48]
+    assert cut["intrinsics_px"]["fx"] == pytest.approx(whole["intrinsics_px"]["fx"])
+
+
+def test_a_cropped_render_is_the_centre_of_the_full_one(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    pose_camera("cam", frame_offset_pct=(0, 0))
+    full = render(tmp_path, samples=64)
+    pose_camera("cam", **SQUARE)
+    cut = render(tmp_path, samples=64)
+    centre = (8, 0, 56, 48)
+    with Image.open(full["object_mask_path"]) as whole, Image.open(cut["object_mask_path"]) as part:
+        assert part.size == (48, 48)
+        assert part.tobytes() == whole.crop(centre).tobytes()
+        assert len(set(part.tobytes())) > 1
+    with Image.open(full["image_path"]) as whole, Image.open(cut["image_path"]) as part:
+        differences = ImageChops.difference(part.convert("RGB"), whole.crop(centre).convert("RGB"))
+        # cycles noise differs between the two, the picture does not
+        assert max(ImageStat.Stat(differences).mean) < 3
