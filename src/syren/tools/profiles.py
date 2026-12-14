@@ -17,8 +17,11 @@ a jpeg from your phone, and save_profile stores one from typed values."""
 def register(server: FastMCP, profiles_dir: Path) -> None:
     @server.tool()
     def list_profiles() -> dict[str, Any]:
-        """List the device profiles, built in and custom, with the lenses each one has."""
-        return {"profiles": profiles.list_profiles(profiles_dir)}
+        """List the device profiles, built in and custom, with the lenses each one has.
+
+        A file that cannot be read is under broken, with what is wrong in it.
+        """
+        return profiles.list_profiles(profiles_dir)
 
     @server.tool()
     def profile_from_photo(
