@@ -1,0 +1,172 @@
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Annotated, Any, Self, cast
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from syren import profiles
+from syren.bridge.client import BlenderClient
+from syren.bridge.snippets import build_call, build_change
+from syren.config import Settings
+from syren.dataset import check_split
+from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
+from syren.tools import Mm, Pct, Px, check_close
+
+CAMERA = "syren.blender_side.camera"
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+Name = Annotated[str, Field(min_length=1)]
+Point = tuple[Finite, Finite, Finite]
+CHECKED = {
+    "location_mm": 1e-3,
+    "focal_length_mm": 1e-3,
+    "sensor_width_mm": 1e-3,
+    "resolution_px": 0,
+    "frame_offset_pct": 0.01,
+}
+
+
+class Shot(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    camera_name: Name
+    location_mm: Point | None = None
+    target_name: Name | None = None
+    look_at_mm: Point | None = None
+    frame_offset_pct: tuple[Pct, Pct] | None = None
+    rotation_deg: Point | None = None
+    profile: Name | None = None
+    lens: Name | None = None
+    focal_length_mm: Mm | None = None
+    sensor_width_mm: Mm | None = None
+    resolution_px: tuple[Px, Px] | None = None
+    f_number: Mm | None = None
+    focus_mm: Mm | None = None
+    split: Name | None = None
+
+    @model_validator(mode="after")
+    def _one_aim_and_a_profile_for_a_lens(self) -> Self:
+        if self.target_name is not None and self.look_at_mm is not None:
+            raise ValueError("aim at one of target_name and look_at_mm, not both")
+        aimed = (self.target_name, self.look_at_mm, self.frame_offset_pct) != (None, None, None)
+        if self.rotation_deg is not None and aimed:
+            raise ValueError(
+                "aim with rotation_deg or with a target and frame_offset_pct, not both"
+            )
+        if self.lens is not None and self.profile is None:
+            raise ValueError("a lens needs its profile")
+        return self
+
+
+def render_shot_list(
+    client: BlenderClient,
+    settings: Settings,
+    shots: Sequence[Shot],
+    options: RenderOptions,
+    dataset: OpenDataset | None = None,
+    split: str | None = None,
+) -> list[dict[str, Any]]:
+    poses = [_pose(settings.profiles_dir, shot) for shot in shots]
+    splits = [shot.split or split for shot in shots]
+    _check_splits(dataset, splits)
+    _check_names(client, shots)
+    saved: dict[str, Any] = {}
+    done: list[dict[str, Any]] = []
+    try:
+        for number, (shot, pose, shot_split) in enumerate(
+            zip(shots, poses, splits, strict=True), 1
+        ):
+            try:
+                posed = _pose_camera(client, pose, saved)
+                render = _render(
+                    client,
+                    settings,
+                    replace(options, camera_name=shot.camera_name),
+                    dataset,
+                    shot_split,
+                )
+            except Exception as exc:
+                raise ValueError(_failure(number, shots, exc, done)) from exc
+            done.append({"camera": posed, "render": render})
+    finally:
+        for name, state in saved.items():
+            client.execute(
+                build_change(CAMERA, "restore_camera", name=name, state=state),
+                timeout=settings.render_timeout,
+            )
+    return done
+
+
+def _pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
+    fields = shot.model_dump(exclude_none=True, exclude={"camera_name", "split"})
+    if shot.profile is not None:
+        lens = shot.lens or "main"
+        device = profiles.load_profile(profiles_dir, shot.profile)
+        if lens not in device.lenses:
+            raise ValueError(
+                f"profile {shot.profile!r} has no lens {lens!r}; it has {', '.join(device.lenses)}"
+            )
+        chosen = device.lenses[lens]
+        optics = chosen.model_dump(
+            include={"focal_length_mm", "sensor_width_mm", "resolution_px", "f_number"}
+        )
+        fields = optics | fields | {"lens": lens}
+    return {"name": shot.camera_name, **fields}
+
+
+def _check_splits(dataset: OpenDataset | None, splits: list[str | None]) -> None:
+    if dataset is None:
+        if any(splits):
+            raise ValueError("a split needs a dataset")
+        return
+    for split in splits:
+        check_split(dataset.rules, split)
+
+
+def _check_names(client: BlenderClient, shots: Sequence[Shot]) -> None:
+    cameras = list(dict.fromkeys(shot.camera_name for shot in shots))
+    targets = list(dict.fromkeys(shot.target_name for shot in shots if shot.target_name))
+    code = build_call(CAMERA, "check_cameras", cameras=cameras, targets=targets)
+    problems = client.execute(code).result["problems"]
+    if problems:
+        raise ValueError("\n".join(problems))
+
+
+def _pose_camera(client: BlenderClient, pose: dict[str, Any], saved: dict[str, Any]) -> Any:
+    posed = client.execute(build_change(CAMERA, "pose_camera", **pose)).result
+    saved.setdefault(pose["name"], posed.pop("previous"))
+    for key, tolerance in CHECKED.items():
+        if key in pose:
+            wanted, got = _numbers(pose[key]), _numbers(posed[key])
+            message = f"camera {pose['name']!r} reports {key} {got} but {wanted} was asked for"
+            check_close(got, wanted, message, abs_tol=tolerance)
+    return posed
+
+
+def _numbers(value: Any) -> list[float]:
+    items = cast("Sequence[float]", value) if isinstance(value, list | tuple) else [value]
+    return [float(item) for item in items]
+
+
+def _render(
+    client: BlenderClient,
+    settings: Settings,
+    options: RenderOptions,
+    dataset: OpenDataset | None,
+    split: str | None,
+) -> dict[str, Any]:
+    if dataset is None:
+        return render_image(client, settings.out_dir, options, settings.render_timeout)
+    return render_into_dataset(client, dataset, options, settings.render_timeout, split)
+
+
+def _failure(number: int, shots: Sequence[Shot], exc: Exception, done: list[dict[str, Any]]) -> str:
+    camera = shots[number - 1].camera_name
+    head = f"shot {number} of {len(shots)} (camera {camera!r}) failed: {exc}"
+    if not done:
+        return f"{head}\nno shot was rendered"
+    kept = (
+        f"shot {index}: {shot['render'].get('image_path') or shot['render'].get('name')}"
+        for index, shot in enumerate(done, 1)
+    )
+    return f"{head}\nthe shots before it were kept: {', '.join(kept)}"

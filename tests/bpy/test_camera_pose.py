@@ -7,7 +7,7 @@ import pytest
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-from syren.blender_side.camera import create_camera, pose_camera, restore_camera
+from syren.blender_side.camera import check_cameras, create_camera, pose_camera, restore_camera
 from syren.blender_side.objects import create_box
 
 PHONE = {"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": (4000, 3000)}
@@ -270,3 +270,19 @@ def test_a_rotation_with_another_aim_is_an_error(aim: dict[str, Any]) -> None:
     create_box("box", (100, 100, 100), (0, 0, 0))
     with pytest.raises(ValueError, match="rotation_deg"):
         pose_camera("phone", rotation_deg=(90, 0, 0), **aim)
+
+
+def test_check_cameras_lists_every_problem() -> None:
+    aimed_phone()
+    create_box("box", (100, 100, 100), (0, 0, 0))
+    info = check_cameras(cameras=["phone", "nope", "box"], targets=["box", "ghost"])
+    assert info["problems"] == [
+        "camera 'nope' does not exist",
+        "'box' is not a camera",
+        "target object 'ghost' does not exist",
+    ]
+
+
+def test_check_cameras_finds_nothing_wrong_in_a_good_list() -> None:
+    aimed_phone()
+    assert check_cameras(cameras=["phone"], targets=[]) == {"problems": []}

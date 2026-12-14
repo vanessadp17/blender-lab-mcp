@@ -1,0 +1,357 @@
+import ast
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from syren import __version__
+from tests.mcp_helpers import PHONE_LENS, call, call_text, server_for, write_phone
+from tests.unit.fake_blender import FakeBlender, error, ok, renders_a_chair
+
+MARKED = f"\nmark_scene({__version__!r})\n"
+Answer = Callable[[str, dict[str, Any]], dict[str, Any] | None]
+
+
+def called(request: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    line = next(line for line in request["code"].splitlines() if line.startswith("result = "))
+    function, _, rest = line.removeprefix("result = ").partition("(**")
+    return function, ast.literal_eval(rest.removesuffix(")"))
+
+
+def posed(asked: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": asked["name"],
+        "location_mm": list(asked.get("location_mm", (0, 0, 0))),
+        "focal_length_mm": asked.get("focal_length_mm", 6.9),
+        "sensor_width_mm": asked.get("sensor_width_mm", 9.6),
+        "resolution_px": list(asked.get("resolution_px", (2, 1))),
+        "target_mm": None,
+        "frame_offset_pct": list(asked.get("frame_offset_pct", (0, 0))),
+        "target_fully_in_frame": None,
+        "previous": {"was": asked["name"]},
+    }
+
+
+def plain_render(request: dict[str, Any]) -> list[bytes]:
+    asked = called(request)[1]
+    folder = Path(asked["out_dir"]) / "shop"
+    folder.mkdir(parents=True, exist_ok=True)
+    number = len(list(folder.glob("*.png"))) + 1
+    image = folder / f"{number:04d}.png"
+    image.write_bytes(b"image")
+    image.with_suffix(".json").write_text(json.dumps({"image": image.name}))
+    info = {
+        "image_path": str(image),
+        "metadata_path": str(image.with_suffix(".json")),
+        "object_mask_path": None,
+        "number": number,
+        "project": "shop",
+        "format": "PNG",
+        "engine": "CYCLES",
+        "resolution_px": [2, 1],
+    }
+    return ok(info)(request)
+
+
+class Shop:
+    def __init__(self, answer: Answer | None = None, dataset: bool = False) -> None:
+        self.answer = answer or (lambda _function, _asked: None)
+        self.dataset = dataset
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def __call__(self, request: dict[str, Any]) -> list[bytes]:
+        function, asked = called(request)
+        self.calls.append((function, asked))
+        special = self.answer(function, asked)
+        if special is not None:
+            return ok(special)(request)
+        if function == "check_cameras":
+            return ok({"problems": []})(request)
+        if function == "pose_camera":
+            return ok(posed(asked))(request)
+        if function == "restore_camera":
+            return ok({"name": asked["name"]})(request)
+        return renders_a_chair(request) if self.dataset else plain_render(request)
+
+    def functions(self) -> list[str]:
+        return [function for function, _ in self.calls]
+
+
+def shots(*cameras: str, **fields: Any) -> list[dict[str, Any]]:
+    return [{"camera_name": camera, **fields} for camera in cameras]
+
+
+def test_each_shot_poses_its_camera_then_renders_through_it(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "location_mm": [0, -2000, 1500]},
+                {"camera_name": "phone", "rotation_deg": [90, 0, 45]},
+            ],
+        )
+    assert not failed, data
+    assert shop.functions() == [
+        "check_cameras",
+        "pose_camera",
+        "render_image",
+        "pose_camera",
+        "render_image",
+        "restore_camera",
+    ]
+    assert [shot["render"]["number"] for shot in data["shots"]] == [1, 2]
+    assert data["shots"][0]["camera"]["location_mm"] == [0, -2000, 1500]
+    assert "previous" not in data["shots"][0]["camera"]
+    renders = [asked for function, asked in shop.calls if function == "render_image"]
+    assert {asked["camera_name"] for asked in renders} == {"phone"}
+
+
+def test_a_shot_sends_only_what_it_changes(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone", focal_length_mm=12, f_number=2.8, focus_mm=900),
+        )
+    pose = next(asked for function, asked in shop.calls if function == "pose_camera")
+    assert pose == {"name": "phone", "focal_length_mm": 12, "f_number": 2.8, "focus_mm": 900}
+
+
+def test_posing_and_restoring_mark_the_scene_and_rendering_does_not(tmp_path: Path) -> None:
+    with FakeBlender(Shop()) as fake:
+        call(server_for(fake.port, tmp_path), "render_shots", shots=shots("phone"))
+    codes = {called(request)[0]: request["code"] for request in fake.requests}
+    assert codes["pose_camera"].endswith(MARKED)
+    assert codes["restore_camera"].endswith(MARKED)
+    assert "mark_scene" not in codes["render_image"]
+    assert "mark_scene" not in codes["check_cameras"]
+
+
+def test_each_camera_is_restored_once_to_its_state_before_the_list(tmp_path: Path) -> None:
+    count = {"phone": 0}
+
+    def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function == "pose_camera" and asked["name"] == "phone":
+            count["phone"] += 1
+            return {**posed(asked), "previous": {"pose": count["phone"]}}
+        return None
+
+    shop = Shop(answer)
+    with FakeBlender(shop) as fake:
+        call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone", "tablet", "phone"),
+        )
+    restored = {asked["name"]: asked["state"] for f, asked in shop.calls if f == "restore_camera"}
+    assert restored == {"phone": {"pose": 1}, "tablet": {"was": "tablet"}}
+
+
+def test_a_profile_fills_in_the_optics_of_its_lens(tmp_path: Path) -> None:
+    write_phone(tmp_path)
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone", profile="phone_one", focal_length_mm=7),
+        )
+    pose = next(asked for function, asked in shop.calls if function == "pose_camera")
+    assert pose == {
+        "name": "phone",
+        "profile": "phone_one",
+        "lens": "main",
+        "focal_length_mm": 7,
+        "sensor_width_mm": PHONE_LENS["sensor_width_mm"],
+        "resolution_px": (4032, 3024),
+        "f_number": PHONE_LENS["f_number"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("shot", "message"),
+    [
+        ({"profile": "nope"}, "unknown profile 'nope'"),
+        ({"profile": "phone_one", "lens": "tele"}, "has no lens 'tele'"),
+        ({"lens": "main"}, "a lens needs its profile"),
+        ({"target_name": "box", "look_at_mm": [0, 0, 0]}, "not both"),
+        ({"rotation_deg": [90, 0, 0], "frame_offset_pct": [10, 0]}, "rotation_deg"),
+        ({"split": "train"}, "split needs a dataset"),
+    ],
+)
+def test_a_bad_shot_renders_nothing(tmp_path: Path, shot: dict[str, Any], message: str) -> None:
+    write_phone(tmp_path)
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[{"camera_name": "phone"}, {"camera_name": "phone", **shot}],
+        )
+    assert failed
+    assert message in text
+    assert "render_image" not in shop.functions()
+    assert "pose_camera" not in shop.functions()
+
+
+def test_unknown_cameras_and_targets_are_listed_before_anything_renders(tmp_path: Path) -> None:
+    def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function == "check_cameras":
+            assert asked == {"cameras": ["phone", "nope"], "targets": ["ghost"]}
+            return {"problems": ["camera 'nope' does not exist", "no target 'ghost'"]}
+        return None
+
+    shop = Shop(answer)
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone", "target_name": "ghost"},
+                {"camera_name": "nope"},
+                {"camera_name": "phone"},
+            ],
+        )
+    assert failed
+    assert "camera 'nope' does not exist" in text
+    assert "no target 'ghost'" in text
+    assert shop.functions() == ["check_cameras"]
+
+
+def test_an_empty_list_is_refused(tmp_path: Path) -> None:
+    with FakeBlender(Shop()) as fake:
+        failed, _ = call_text(server_for(fake.port, tmp_path), "render_shots", shots=[])
+    assert failed
+    assert fake.requests == []
+
+
+def test_a_failed_shot_stops_the_list_and_still_restores(tmp_path: Path) -> None:
+    shop = Shop()
+
+    def respond(request: dict[str, Any]) -> list[bytes]:
+        function, asked = called(request)
+        if function == "pose_camera" and asked.get("rotation_deg"):
+            shop.calls.append((function, asked))
+            return error("blender says no")(request)
+        return shop(request)
+
+    with FakeBlender(respond) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone"},
+                {"camera_name": "phone", "rotation_deg": [90, 0, 0]},
+                {"camera_name": "phone"},
+            ],
+        )
+    assert failed
+    assert "shot 2 of 3 (camera 'phone') failed" in text
+    assert "blender says no" in text
+    assert "0001.png" in text
+    assert shop.functions()[-1] == "restore_camera"
+    assert shop.functions().count("render_image") == 1
+
+
+def test_a_target_that_lands_elsewhere_fails_the_shot(tmp_path: Path) -> None:
+    def answer(function: str, asked: dict[str, Any]) -> dict[str, Any] | None:
+        if function == "pose_camera":
+            return {**posed(asked), "frame_offset_pct": [5, 5]}
+        return None
+
+    shop = Shop(answer)
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone", look_at_mm=[0, 0, 0], frame_offset_pct=[20, 10]),
+        )
+    assert failed
+    assert "frame_offset_pct" in text
+    assert "no shot was rendered" in text
+    assert shop.functions()[-1] == "restore_camera"
+
+
+def test_shots_go_into_one_dataset_with_their_own_splits(tmp_path: Path) -> None:
+    shop = Shop(dataset=True)
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[{"camera_name": "phone", "split": "val"}, {"camera_name": "phone"}],
+            dataset="chairs",
+            layout="yolo_detect",
+            split="train",
+        )
+    assert not failed, data
+    assert [shot["render"]["split"] for shot in data["shots"]] == ["val", "train"]
+    assert [shot["render"]["number"] for shot in data["shots"]] == [1, 2]
+    assert shop.functions().count("current_project") == 1
+
+
+def test_an_unknown_split_of_one_shot_renders_nothing(tmp_path: Path) -> None:
+    shop = Shop(dataset=True)
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[{"camera_name": "phone"}, {"camera_name": "phone", "split": "nope"}],
+            dataset="chairs",
+            layout="yolo_detect",
+        )
+    assert failed
+    assert "unknown split 'nope'" in text
+    assert "pose_camera" not in shop.functions()
+
+
+def test_a_layout_refuses_the_render_switches(tmp_path: Path) -> None:
+    shop = Shop(dataset=True)
+    with FakeBlender(shop) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone"),
+            dataset="chairs",
+            layout="yolo_detect",
+            depth=True,
+        )
+    assert failed
+    assert "leave out depth" in text
+    assert "pose_camera" not in shop.functions()
+
+
+def test_a_layout_needs_a_dataset(tmp_path: Path) -> None:
+    with FakeBlender(Shop()) as fake:
+        failed, text = call_text(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone"),
+            layout="yolo_detect",
+        )
+    assert failed
+    assert "layout needs a dataset" in text
+    assert fake.requests == []
+
+
+def test_the_render_settings_apply_to_every_shot(tmp_path: Path) -> None:
+    shop = Shop()
+    with FakeBlender(shop) as fake:
+        call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=shots("phone", "tablet"),
+            engine="eevee",
+            samples=8,
+            masks=False,
+            depth=True,
+        )
+    renders = [asked for function, asked in shop.calls if function == "render_image"]
+    assert [asked["camera_name"] for asked in renders] == ["phone", "tablet"]
+    for asked in renders:
+        assert (asked["engine"], asked["samples"]) == ("BLENDER_EEVEE", 8)
+        assert (asked["object_mask"], asked["depth"]) == (False, True)
