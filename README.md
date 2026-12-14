@@ -207,7 +207,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `image`, `mask`, `object_mask` | paths of the files to copy |
 | `labels` | labels visible in this image with their ids, `{"chair": 1}` |
 | `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id`, and `box_px` and `full_box_px` if asked for |
-| `camera`, `target` | pose, lens, resolution and intrinsics, and what the camera was aimed at |
+| `camera`, `target` | pose, lens, resolution and intrinsics, the full frame and its crop, and what the camera was aimed at |
 | `all_labels` | every label in the dataset so far with its id |
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |

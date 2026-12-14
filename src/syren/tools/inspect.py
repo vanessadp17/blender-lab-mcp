@@ -34,6 +34,7 @@ def register(server: FastMCP, client: BlenderClient) -> None:
         """List every camera with its optics, world pose, profile, aperture and aim target.
 
         Lengths are millimetres and angles degrees. Profile, lens, f_number, focus and target are
-        null for a camera not made by create_camera. is_scene_camera marks the one that renders.
+        null for a camera not made by create_camera. frame is the full sensor and resolution
+        before the crop. is_scene_camera marks the one that renders.
         """
         return client.execute(build_call(MODULE, "list_cameras")).result

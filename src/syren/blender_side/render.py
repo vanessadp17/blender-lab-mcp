@@ -1,4 +1,5 @@
 import json
+import math
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -421,8 +422,18 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
         "resolution_px": [width_px, height_px],
+        "frame": _frame(camera, (width_px, height_px)),
         "intrinsics_px": {"fx": focal_px, "fy": focal_px, "cx": width_px / 2, "cy": height_px / 2},
     }
+
+
+def _frame(obj: Any, size: tuple[int, int]) -> dict[str, Any]:
+    width = obj.data.sensor_width
+    stored = json.loads(obj.get("frame", "{}"))
+    # a sensor changed by hand no longer is a crop of the stored frame
+    if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
+        return stored
+    return {"sensor_width_mm": width, "resolution_px": list(size), "crop": None}
 
 
 def _target(camera: Any) -> dict[str, Any] | None:
