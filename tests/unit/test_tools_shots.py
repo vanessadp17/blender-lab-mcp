@@ -65,7 +65,8 @@ class Shop:
             return ok(special)(request)
         if function == "check_cameras":
             frame = {"sensor_width_mm": 9.6, "resolution_px": [400, 300], "crop": None}
-            known = {"frame": frame, "profile": "pixel", "lens": "main"}
+            names = {"profile": "pixel", "lens": "main"}
+            known = {"focal_length_mm": 6.9, "frame": frame, **names}
             cameras = dict.fromkeys(asked["cameras"], known)
             return ok({"problems": [], "cameras": cameras})(request)
         if function == "current_project":
@@ -121,10 +122,10 @@ def test_a_shot_sends_only_what_it_changes(tmp_path: Path) -> None:
         call(
             server_for(fake.port, tmp_path),
             "render_shots",
-            shots=shots("phone", focal_length_mm=12, f_number=2.8, focus_mm=900),
+            shots=shots("phone", f_number=2.8, focus_mm=900),
         )
     pose = next(asked for function, asked in shop.calls if function == "pose_camera")
-    assert pose == {"name": "phone", "focal_length_mm": 12, "f_number": 2.8, "focus_mm": 900}
+    assert pose == {"name": "phone", "f_number": 2.8, "focus_mm": 900}
 
 
 def test_posing_and_restoring_mark_the_scene_and_rendering_does_not(tmp_path: Path) -> None:
@@ -164,16 +165,16 @@ def test_a_profile_fills_in_the_optics_of_its_lens(tmp_path: Path) -> None:
         call(
             server_for(fake.port, tmp_path),
             "render_shots",
-            shots=shots("phone", profile="phone_one", focal_length_mm=7),
+            shots=shots("phone", profile="phone_one", resolution_px=[400, 300]),
         )
     pose = next(asked for function, asked in shop.calls if function == "pose_camera")
     assert pose == {
         "name": "phone",
         "profile": "phone_one",
         "lens": "main",
-        "focal_length_mm": 7,
+        "focal_length_mm": PHONE_LENS["focal_length_mm"],
         "sensor_width_mm": PHONE_LENS["sensor_width_mm"],
-        "resolution_px": (4032, 3024),
+        "resolution_px": (400, 300),
         "f_number": PHONE_LENS["f_number"],
     }
 
@@ -596,8 +597,7 @@ def test_each_shot_crops_from_the_full_frame_left_by_the_one_before(tmp_path: Pa
         (600, 600),
         (800, 600),
     ]
-    assert poses[0]["profile"] == "pixel"
-    assert all("profile" not in poses[index] for index in (1, 3, 4))
+    assert {pose["profile"] for pose in poses} == {"pixel"}
 
 
 def test_a_crop_that_does_not_fit_in_a_later_shot_renders_nothing(tmp_path: Path) -> None:

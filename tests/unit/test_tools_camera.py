@@ -151,6 +151,8 @@ def test_explicit_optics_override_the_profile(tmp_path: Path) -> None:
     assert "'focal_length_mm': 7.0" in code
     assert "'sensor_width_mm': 6.79" in code
     assert "'f_number': 2.0" in code
+    assert "'profile'" not in code
+    assert "'lens'" not in code
 
 
 def test_a_named_lens_of_a_profile_is_used(tmp_path: Path) -> None:
@@ -196,7 +198,8 @@ FRAME: dict[str, object] = {
 
 
 def edits(info: dict[str, object], frame: dict[str, object] | None = None) -> Responder:
-    known = {"frame": frame or FRAME, "profile": "phone_one", "lens": "main"}
+    names = {"profile": "phone_one", "lens": "main"}
+    known = {"focal_length_mm": 6.9, "frame": frame or FRAME, **names}
     cameras = ok({"problems": [], "cameras": {"phone": known}})
     return lambda request: (cameras if called(request)[0] == "check_cameras" else ok(info))(request)
 
