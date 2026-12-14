@@ -1,4 +1,5 @@
 import ast
+import asyncio
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -355,3 +356,31 @@ def test_the_render_settings_apply_to_every_shot(tmp_path: Path) -> None:
     for asked in renders:
         assert (asked["engine"], asked["samples"]) == ("BLENDER_EEVEE", 8)
         assert (asked["object_mask"], asked["depth"]) == (False, True)
+
+
+def test_shots_without_a_split_share_one_split(tmp_path: Path) -> None:
+    shop = Shop(dataset=True)
+    with FakeBlender(shop) as fake:
+        failed, data = call(
+            server_for(fake.port, tmp_path),
+            "render_shots",
+            shots=[
+                {"camera_name": "phone"},
+                {"camera_name": "phone"},
+                {"camera_name": "phone"},
+                {"camera_name": "phone", "split": "val"},
+            ],
+            dataset="chairs",
+            layout="yolo_detect",
+        )
+    assert not failed, data
+    splits = [shot["render"]["split"] for shot in data["shots"]]
+    assert splits == ["train", "train", "train", "val"]
+
+
+def test_the_tool_text_warns_about_an_empty_val(tmp_path: Path) -> None:
+    async def run() -> str:
+        tools = await server_for(1, tmp_path).list_tools()
+        return next(t.description or "" for t in tools if t.name == "render_shots")
+
+    assert "empty val" in asyncio.run(run())

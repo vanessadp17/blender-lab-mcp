@@ -42,7 +42,11 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         and z is the heading, and drops its target. profile and lens, or focal_length_mm,
         sensor_width_mm and resolution_px, change its optics. f_number and focus_mm set the depth
         of field, focused on the target unless focus_mm is given. split puts that image in a split
-        of the dataset, overriding split.
+        of the dataset, overriding split. Shots that give no split share split, or without it
+        one split chosen once for the whole list, because views that look alike must not be
+        both trained and checked on. A dataset made from one list therefore has an empty val,
+        which YOLO needs images in: render another arrangement or scene into it with
+        split="val".
 
         Everything is checked before the first render, and a list with any fault renders nothing.
         The cameras are put back as they were after the last shot, also when one fails. A failed

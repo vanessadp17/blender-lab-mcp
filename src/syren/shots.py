@@ -9,7 +9,7 @@ from syren import profiles
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
-from syren.dataset import check_split
+from syren.dataset import check_split, choose_split
 from syren.rendering import OpenDataset, RenderOptions, render_image, render_into_dataset
 from syren.tools import Mm, Pct, Px, check_close
 
@@ -67,7 +67,7 @@ def render_shot_list(
     split: str | None = None,
 ) -> list[dict[str, Any]]:
     poses = [_pose(settings.profiles_dir, shot) for shot in shots]
-    splits = [shot.split or split for shot in shots]
+    splits = _splits(shots, split, dataset)
     _check_splits(dataset, splits)
     _check_names(client, shots)
     saved: dict[str, Any] = {}
@@ -112,6 +112,16 @@ def _pose(profiles_dir: Path, shot: Shot) -> dict[str, Any]:
         )
         fields = optics | fields | {"lens": lens}
     return {"name": shot.camera_name, **fields}
+
+
+def _splits(
+    shots: Sequence[Shot], split: str | None, dataset: OpenDataset | None
+) -> list[str | None]:
+    missing = sum(1 for shot in shots if shot.split is None)
+    if split is None and dataset is not None and missing:
+        # views of one list look alike, so they share a split
+        split = choose_split(dataset.target, dataset.rules, missing)
+    return [shot.split or split for shot in shots]
 
 
 def _check_splits(dataset: OpenDataset | None, splits: list[str | None]) -> None:
