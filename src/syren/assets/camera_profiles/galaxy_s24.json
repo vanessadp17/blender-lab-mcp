@@ -10,7 +10,16 @@
         3000
       ],
       "f_number": 1.8,
-      "source": "EXIF of https://commons.wikimedia.org/wiki/File:360_Porto_Alegre_Restaurant.jpg"
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:360_Porto_Alegre_Restaurant.jpg",
+      "modes": {
+        "50mp": {
+          "resolution_px": [
+            8160,
+            6120
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Pulsatilla_pratensis_(subsp._nigricans)_sl80.jpg"
+        }
+      }
     },
     "ultrawide": {
       "focal_length_mm": 2.2,

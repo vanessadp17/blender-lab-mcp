@@ -10,7 +10,16 @@
         3000
       ],
       "f_number": 1.8,
-      "source": "EXIF of https://commons.wikimedia.org/wiki/File:20241207_123129_Little_Free_Library_96_Atlas_Ave.jpg"
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:20241207_123129_Little_Free_Library_96_Atlas_Ave.jpg",
+      "modes": {
+        "50mp": {
+          "resolution_px": [
+            8160,
+            6120
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Pplk._Sochora_(Prague)_20241117_185219.jpg"
+        }
+      }
     },
     "ultrawide": {
       "focal_length_mm": 2.2,
