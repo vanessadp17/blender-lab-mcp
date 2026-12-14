@@ -21,6 +21,7 @@ Name = Annotated[str, Field(min_length=1)]
 Point = tuple[Finite, Finite, Finite]
 MAX_ORBIT = 1000
 FULL_TURN = 360
+AIMS = {"target_name", "look_at_mm", "frame_offset_pct", "rotation_deg"}
 CHECKED = {
     "location_mm": 1e-3,
     "focal_length_mm": 1e-3,
@@ -58,7 +59,7 @@ class RotationAim(BaseModel):
 
 def _aim_form(value: object) -> str | None:
     keys = given_keys(value)
-    forms = keys & {"target_name", "look_at_mm", "rotation_deg"}
+    forms = keys & (AIMS - {"frame_offset_pct"})
     if "frame_offset_pct" in keys and (not forms or "rotation_deg" in forms):
         forms.add("frame_offset_pct")
     return forms.pop() if len(forms) == 1 else None

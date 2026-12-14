@@ -134,6 +134,29 @@ def test_the_refusal_names_the_arguments_that_replace_the_old_ones(tmp_path: Pat
     assert "it takes name, location_mm, aim, optics, crop" in text
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "hint"),
+    [
+        ("edit_camera", {"name": "cam", "focal_length_mm": 50}, 'optics={"focal_length_mm": 50}'),
+        (
+            "orbit_shots",
+            {**ORBIT, "frame_offset_pct": [10, 0], "profile": "pixel", "lens": "tele"},
+            'optics={"lens": "tele", "profile": "pixel"} and aim={"frame_offset_pct": [10, 0]}',
+        ),
+    ],
+)
+def test_the_refusal_shows_where_an_old_camera_argument_goes(
+    tmp_path: Path, tool: str, arguments: dict[str, object], hint: str
+) -> None:
+    _, text = call_text(server_for(1, tmp_path), tool, **arguments)
+    assert text.endswith(f"; give {hint} instead")
+
+
+def test_the_refusal_gives_no_camera_hint_for_another_tool(tmp_path: Path) -> None:
+    _, text = call_text(server_for(1, tmp_path), "ping", lens="tele")
+    assert text == "ping does not take lens; it takes no arguments"
+
+
 def test_an_unknown_tool_is_still_named_in_the_error(tmp_path: Path) -> None:
     failed, text = call_text(server_for(1, tmp_path), "nope", name="cam")
     assert failed
