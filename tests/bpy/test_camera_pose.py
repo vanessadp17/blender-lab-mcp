@@ -145,6 +145,19 @@ def test_another_lens_drops_the_mode_until_the_camera_is_restored() -> None:
     assert properties("phone")["mode"] == "48mp"
 
 
+def test_a_zoom_stays_until_the_optics_change_and_is_restored() -> None:
+    zoomed = {"profile": "pixel", "lens": "tele", "zoom": 7, "digital_zoom": 1.4}
+    aimed_phone(**zoomed)
+    pose_camera("phone", location_mm=(0, -2000, 1500))
+    assert properties("phone").items() >= zoomed.items()
+    before = pose_camera("phone", focal_length_mm=12)["previous"]
+    assert properties("phone").keys().isdisjoint({"zoom", "digital_zoom"})
+    pose_camera("phone", **zoomed, **TELE)
+    assert properties("phone")["zoom"] == 7
+    restore_camera("phone", before)
+    assert properties("phone").items() >= zoomed.items()
+
+
 def test_an_f_number_focuses_on_the_target() -> None:
     aimed_phone()
     info = pose_camera("phone", f_number=2.0)

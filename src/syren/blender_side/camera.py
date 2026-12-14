@@ -7,7 +7,7 @@ import bpy
 
 Point = tuple[float, float, float]
 PERCENT = 100
-NAMES = ("profile", "lens", "mode")
+NAMES = ("profile", "lens", "mode", "zoom", "digital_zoom")
 POSE_KEYS = (
     "resolution_px",
     "f_number",
@@ -34,6 +34,8 @@ def create_camera(
     profile: str | None = None,
     lens: str | None = None,
     mode: str | None = None,
+    zoom: float | None = None,
+    digital_zoom: float | None = None,
     parent_name: str | None = None,
     frame: dict[str, Any] | None = None,
     **_options: object,
@@ -63,7 +65,7 @@ def create_camera(
     properties = _custom_properties(
         (width_px, height_px),
         (f_number, focus, unit),
-        (profile, lens, mode, _stored_frame(frame, sensor_width_mm)),
+        (profile, lens, mode, zoom, digital_zoom, _stored_frame(frame, sensor_width_mm)),
         (target, frame_offset_pct, target_name),
     )
     for key, value in properties.items():
@@ -91,6 +93,8 @@ def pose_camera(
     profile: str | None = None,
     lens: str | None = None,
     mode: str | None = None,
+    zoom: float | None = None,
+    digital_zoom: float | None = None,
     parent_name: str | None = None,
     frame: dict[str, Any] | None = None,
     **_options: object,
@@ -122,7 +126,8 @@ def pose_camera(
     # another focal length leaves the sensor and its crop as they are
     new_frame = (sensor_width_mm, resolution_px) != (None, None)
     new_optics = new_frame or focal_length_mm is not None
-    names = (profile, lens, mode) if new_optics else tuple(obj.get(key) for key in NAMES)
+    given = (profile, lens, mode, zoom, digital_zoom)
+    names = given if new_optics else tuple(obj.get(key) for key in NAMES)
     stored = _stored_frame(frame, optics[1]) if new_frame else obj.get("frame")
 
     _set_optics(obj.data, optics, (f_number, focus))
@@ -421,7 +426,7 @@ def _scaled(point: Point | None, unit: float) -> list[float] | None:
 def _custom_properties(
     resolution: tuple[int, int],
     focus_info: tuple[float | None, float | None, float],
-    labels: tuple[str | None, ...],
+    labels: tuple[str | float | None, ...],
     aim: tuple[Point | None, tuple[float, float], str | None],
 ) -> dict[str, Any]:
     f_number, focus, unit = focus_info

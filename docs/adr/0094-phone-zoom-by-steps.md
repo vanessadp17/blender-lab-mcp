@@ -11,14 +11,16 @@ A phone zooms by changing to another lens, or to a crop of a large sensor, at se
 
 ## Decision
 
-A profile may have a `zoom` section with a source, the highest zoom and a list of steps. A step has `from`, the zoom where it starts, a lens and optionally a mode (0091) for a crop of the sensor. Loading checks that the steps are in order and that their lenses and modes exist.
+In a profile, a lens or a mode (0091) may have `zoom_from`, the zoom at which the phone changes to it, and the profile then has `max_zoom`. This is the format of 0097, which replaced the list of steps that this ADR first had. Two that start at the same zoom, a `zoom_from` without a `max_zoom`, and a `max_zoom` below the highest `zoom_from` are errors when the file is loaded or saved.
 
-`optics` gets a third form (0089): `profile` with `zoom`, and optionally a smaller `resolution_px` for a preview. The zoom takes the last step that it reaches, and the rest is digital, `zoom` divided by `from`. With a step from 5, 7x is that lens and 1.4x digital, enlarged as in 0093.
+`optics` gets a third form (0089): `profile` with `zoom`, and optionally a smaller `resolution_px` for a preview. The zoom takes the lens or mode with the highest `zoom_from` that it reaches, and the rest is digital, `zoom` divided by `zoom_from`. With a lens from 5, 7x is that lens and 1.4x digital. The digital part narrows the sensor and keeps the number of pixels, enlarged as in 0093.
 
-Zoom picks the lens and the mode, so giving them too, or a focal length or sensor width, is an error that says so. A phone without steps refuses `zoom` and names its lenses. A zoom below the first step or above the highest is an error that gives the range. The json records the zoom, the lens and mode it picked and the digital part. `save_zoom` writes the section, with the same fields and checks as the file, and `list_profiles` shows it.
+Zoom picks the lens and the mode, so giving them too, or a focal length or sensor width, is an error that says so. A phone without zoom values refuses `zoom` and names its lenses. A zoom below the first step or above the highest is an error that gives the range. The json of a render records `zoom` and `digital_zoom` beside the lens and mode that were picked, and they go when the camera gets other optics.
 
-Working out the steps from the focal lengths was rejected because it is wrong for phones such as the S21. A zoom for cameras was rejected because 3x has no fixed meaning there. They use a focal length (0092).
+`save_profile` takes `zoom_from` and `max_zoom`, and `save_mode` takes `zoom_from`. A lens or mode that is saved again keeps its `zoom_from` unless another is given, because it says how the phone uses the lens and not what the lens is. `list_profiles` shows the steps of each phone in order.
+
+Working out the steps from the focal lengths was rejected because it is wrong for phones such as the S21. A zoom for cameras was rejected because 3x has no fixed meaning there. They use a focal length (0092), so a lens with a `range` takes no `zoom_from`.
 
 ## Consequences
 
-A phone has no zoom until its steps are sourced, as 0027 asks, but its lenses can still be chosen by name. Users can add the steps to a copy of the phone.
+A phone has no zoom until its values are sourced, as 0027 asks, but its lenses can still be chosen by name. Users can add them to a copy of the phone.

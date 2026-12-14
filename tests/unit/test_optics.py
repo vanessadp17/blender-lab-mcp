@@ -9,13 +9,14 @@ from syren.optics import (
     Crop,
     Frame,
     ProfileOptics,
+    ZoomOptics,
     cropped,
     keep_zoom_lens,
     needs_frame,
     reframe,
     with_profile,
 )
-from tests.mcp_helpers import WITH_MODES, ZOOM_LENS, write_phone
+from tests.mcp_helpers import WITH_MODES, ZOOM_LENS, ZOOMING, write_phone
 
 WIDE = {"aspect_ratio": (16, 9)}
 
@@ -303,6 +304,54 @@ def test_a_mode_is_named_beside_its_lens(tmp_path: Path, own: dict[str, Any], na
     assert fields.get("lens") == ("main" if named else None)
 
 
+@pytest.mark.parametrize(
+    ("zoom", "names", "sensor_width_mm", "detail"),
+    [
+        (1, {"lens": "main", "digital_zoom": 1}, 6.79, None),
+        (1.5, {"lens": "main", "digital_zoom": 1.5}, 6.79 / 1.5, 2688),
+        (2, {"lens": "main", "mode": "2x", "digital_zoom": 1}, 3.395, 2016),
+        (3, {"lens": "main", "mode": "2x", "digital_zoom": 1.5}, 3.395 / 1.5, 1344),
+        (5, {"lens": "tele", "digital_zoom": 1}, 4.8, None),
+        (7, {"lens": "tele", "digital_zoom": 1.4}, 4.8 / 1.4, 2880),
+    ],
+)
+def test_a_zoom_picks_the_lens_and_narrows_the_rest(
+    tmp_path: Path,
+    zoom: float,
+    names: dict[str, Any],
+    sensor_width_mm: float,
+    detail: int | None,
+) -> None:
+    write_phone(tmp_path, ZOOMING, max_zoom=25)
+    fields = with_profile(tmp_path, ZoomOptics(profile="phone_one", zoom=zoom))
+    assert fields["sensor_width_mm"] == pytest.approx(sensor_width_mm)
+    assert fields["resolution_px"] == (4032, 3024)
+    assert fields["detail_width_px"] == detail
+    assert fields["f_number"] == (2.8 if zoom >= 5 else 1.6)
+    named = {key: fields.get(key) for key in ("profile", "lens", "mode", "zoom", "digital_zoom")}
+    expected = {"profile": "phone_one", "mode": None, "zoom": zoom, **names}
+    assert named == pytest.approx(expected)
+
+
+def test_a_zoom_takes_a_preview_size_in_the_shape_of_its_lens(tmp_path: Path) -> None:
+    write_phone(tmp_path, ZOOMING, max_zoom=25)
+    small = ZoomOptics(profile="phone_one", zoom=7, resolution_px=(64, 48))
+    fields = with_profile(tmp_path, small)
+    assert (fields["resolution_px"], fields["zoom"]) == ((64, 48), 7)
+    with pytest.raises(ValueError, match="not the shape of the 'tele' image"):
+        with_profile(tmp_path, small.model_copy(update={"resolution_px": (1920, 1080)}))
+
+
+def test_a_zoom_stays_with_a_crop_and_goes_with_another_focal_length() -> None:
+    zoomed = camera().model_copy(update={"zoom": 7, "digital_zoom": 1.4})
+    fields, after = reframe({"crop": crop_of(WIDE)}, zoomed)
+    assert (fields["zoom"], fields["digital_zoom"]) == (7, 1.4)
+    assert (after.zoom, after.digital_zoom) == (7, 1.4)
+    fields, after = reframe({"focal_length_mm": 12}, zoomed)
+    assert fields.keys().isdisjoint({"zoom", "digital_zoom"})
+    assert (after.zoom, after.digital_zoom) == (None, None)
+
+
 def test_a_lens_without_a_mode_names_none(tmp_path: Path) -> None:
     write_phone(tmp_path, WITH_MODES)
     assert "mode" not in with_profile(tmp_path, ProfileOptics(profile="phone_one"))
@@ -311,8 +360,7 @@ def test_a_lens_without_a_mode_names_none(tmp_path: Path) -> None:
 def zoom_camera(tmp_path: Path, **changes: Any) -> Camera:
     write_phone(tmp_path, {"main": ZOOM_LENS})
     frame = Frame(sensor_width_mm=36, resolution_px=(6000, 4000))
-    names = {"profile": "phone_one", "lens": "main"}
-    camera = Camera(focal_length_mm=24, f_number=2.8, frame=frame, **names)
+    camera = Camera(focal_length_mm=24, f_number=2.8, frame=frame, profile="phone_one", lens="main")
     return camera.model_copy(update=changes)
 
 

@@ -17,7 +17,7 @@ from syren.profiles import Positive
 from syren.tools import Mm, Px
 
 OPTICS = {"focal_length_mm", "sensor_width_mm", "resolution_px"}
-NAMES = {"profile", "lens", "mode"}
+NAMES = {"profile", "lens", "mode", "zoom", "digital_zoom"}
 
 
 class OwnOptics(BaseModel):
@@ -40,6 +40,22 @@ class ProfileOptics(OwnOptics):
         return self
 
 
+class ZoomOptics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    profile: str
+    zoom: Positive
+    resolution_px: tuple[Px, Px] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _picks_the_lens(cls, data: object) -> object:
+        spare = given_keys(data) & {"lens", "mode", "focal_length_mm", "sensor_width_mm"}
+        if spare:
+            raise ValueError(f"zoom picks the lens itself, so leave out {', '.join(sorted(spare))}")
+        return data
+
+
 class FullFrameOptics(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -57,17 +73,17 @@ def given_keys(value: object) -> set[str]:
 def _optics_form(value: object) -> str | None:
     keys = given_keys(value)
     if "profile" in keys:
-        return "profile"
+        return "zoom" if "zoom" in keys else "profile"
     return "own" if keys and keys.isdisjoint(NAMES) else None
 
 
 _BY_FORM = Discriminator(
     _optics_form,
     custom_error_type="optics_form",
-    custom_error_message="optics takes a profile with an optional lens and mode, or own values "
-    "such as focal_length_mm; a lens or mode needs its profile",
+    custom_error_message="optics takes a profile with an optional lens and mode or with a zoom, "
+    "or own values such as focal_length_mm; a lens, mode or zoom needs its profile",
 )
-_Profile = Annotated[ProfileOptics, Tag("profile")]
+_Profile = Annotated[ProfileOptics, Tag("profile")] | Annotated[ZoomOptics, Tag("zoom")]
 Optics = Annotated[_Profile | Annotated[OwnOptics, Tag("own")], _BY_FORM]
 NewOptics = Annotated[_Profile | Annotated[FullFrameOptics, Tag("own")], _BY_FORM]
 
@@ -112,31 +128,36 @@ class Camera(BaseModel):
     profile: str | None = None
     lens: str | None = None
     mode: str | None = None
+    zoom: float | None = None
+    digital_zoom: float | None = None
 
     @property
-    def names(self) -> dict[str, str]:
+    def names(self) -> dict[str, Any]:
         return self.model_dump(include=NAMES, exclude_none=True)
 
 
 def with_profile(
     profiles_dir: Path,
-    optics: OwnOptics | ProfileOptics | FullFrameOptics,
+    optics: OwnOptics | ProfileOptics | ZoomOptics | FullFrameOptics,
     f_number: float | None = None,
 ) -> dict[str, Any]:
     own = optics.model_dump(include=OPTICS, exclude_none=True)
-    if not isinstance(optics, ProfileOptics):
+    if not isinstance(optics, ProfileOptics | ZoomOptics):
         return own
-    lens = profiles.load_lens(profiles_dir, optics.profile, optics.lens, optics.mode)
-    focal = lens.focal_at(optics.focal_length_mm)
+    names = optics.model_dump(include=NAMES, exclude_none=True)
+    if isinstance(optics, ZoomOptics):
+        step = profiles.zoom_step(profiles_dir, optics.profile, optics.zoom)
+        names |= step.names() | {"digital_zoom": optics.zoom / step.zoom_from}
+    lens = profiles.load_lens(profiles_dir, optics.profile, names["lens"], names.get("mode"))
+    focal = lens.focal_at(own.get("focal_length_mm"))
     real: dict[str, Any] = {
         "focal_length_mm": focal,
-        "sensor_width_mm": lens.sensor_sizes()["sensor_width_mm"],
+        "sensor_width_mm": lens.sensor_sizes()["sensor_width_mm"] / names.get("digital_zoom", 1),
         "resolution_px": lens.resolution_px,
     }
     fields = real | {"f_number": f_number or lens.widest_at(focal)} | own
-    names = optics.model_dump(include=NAMES, exclude_none=True)
     if _is_still(real, names, own):
-        whole = profiles.load_lens(profiles_dir, optics.profile, optics.lens)
+        whole = profiles.load_lens(profiles_dir, optics.profile, names["lens"])
         fields |= names | {"detail_width_px": whole.detail_width_px(fields["sensor_width_mm"])}
     return fields
 
@@ -191,14 +212,14 @@ def reframe(given: Mapping[str, Any], camera: Camera) -> tuple[dict[str, Any], C
     return fields | names, camera
 
 
-def _image(names: Mapping[str, str]) -> str:
+def _image(names: Mapping[str, Any]) -> str:
     if "lens" not in names:
         return "the image"
     mode = f" {names['mode']}" if "mode" in names else ""
     return f"the {names['lens']!r}{mode} image"
 
 
-def _is_still(real: Mapping[str, Any], names: Mapping[str, str], given: Mapping[str, Any]) -> bool:
+def _is_still(real: Mapping[str, Any], names: Mapping[str, Any], given: Mapping[str, Any]) -> bool:
     for key in ("focal_length_mm", "sensor_width_mm"):
         if not math.isclose(given.get(key, real[key]), real[key], rel_tol=1e-4):
             return False
@@ -238,7 +259,7 @@ def _upright(frame: Frame) -> Frame:
     return frame.model_copy(update=turned)
 
 
-def cropped(frame: Frame, names: Mapping[str, str] | None = None) -> tuple[float, tuple[int, int]]:
+def cropped(frame: Frame, names: Mapping[str, Any] | None = None) -> tuple[float, tuple[int, int]]:
     width, height = frame.resolution_px
     if frame.crop is None:
         return frame.sensor_width_mm, (width, height)

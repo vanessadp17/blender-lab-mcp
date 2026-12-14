@@ -16,6 +16,7 @@ from syren.profiles import (
     load_profile,
     save_mode,
     save_profile,
+    zoom_step,
 )
 
 LENS: dict[str, Any] = {
@@ -126,6 +127,8 @@ def test_a_lens_with_bad_values_is_rejected(change: dict[str, Any]) -> None:
         ({"range": ZOOM["range"][::-1]}, "from the wide end to the long end"),
         ({"range": ZOOM["range"][:1] * 2}, "from the wide end to the long end"),
         ({"range": ZOOM["range"][:1]}, "at least 2 items"),
+        ({"zoom_from": 1}, "a range zooms by focal length, so leave out zoom_from"),
+        ({"modes": {"48mp": {**HIGH, "zoom_from": 1}}}, "so leave out zoom_from"),
         (
             {"modes": {"dx": {"equivalent_focal_mm": 36, "source": "x"}}},
             "the mode 'dx' needs sensor_width_mm",
@@ -357,6 +360,98 @@ def test_listing_marks_built_in_and_custom_profiles(tmp_path: Path, builtin_dir:
         {"name": "main", "modes": ["48mp"]},
         {"name": "tele", "modes": []},
     ]
+    assert listed["mine"]["zoom"] is None
+
+
+def zoom_phone(folder: Path, slug: str = "mine", **changed: Any) -> None:
+    half = {"equivalent_focal_mm": 52, "source": "x", "zoom_from": 2}
+    lenses = {
+        "tele": {**LENS, "zoom_from": 5},
+        "main": {**with_modes({"48mp": HIGH, "2x": half}), "zoom_from": 1},
+        "ultrawide": {**LENS, "zoom_from": 0.5},
+        "macro": LENS,
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    data = {"name": "Mine", "maker": "Acme", "max_zoom": 25, "lenses": lenses, **changed}
+    (folder / f"{slug}.json").write_text(json.dumps(data))
+
+
+@pytest.mark.parametrize(
+    ("zoom", "lens", "mode", "start"),
+    [
+        (0.5, "ultrawide", None, 0.5),
+        (0.99, "ultrawide", None, 0.5),
+        (1, "main", None, 1),
+        (1.99, "main", None, 1),
+        (2, "main", "2x", 2),
+        (4.99, "main", "2x", 2),
+        (5, "tele", None, 5),
+        (25, "tele", None, 5),
+    ],
+)
+def test_a_zoom_takes_the_last_lens_or_mode_it_reaches(
+    tmp_path: Path, zoom: float, lens: str, mode: str | None, start: float
+) -> None:
+    zoom_phone(tmp_path / "custom")
+    assert zoom_step(tmp_path, "mine", zoom) == (start, lens, mode)
+
+
+@pytest.mark.parametrize("zoom", [0.49, 25.1])
+def test_a_zoom_the_phone_does_not_have_gives_its_range(tmp_path: Path, zoom: float) -> None:
+    zoom_phone(tmp_path / "custom")
+    with pytest.raises(ValueError, match=rf"'mine' zooms from 0\.5x to 25x, not {zoom}x"):
+        zoom_step(tmp_path, "mine", zoom)
+
+
+def test_a_phone_without_zoom_values_names_its_lenses(tmp_path: Path) -> None:
+    write_profile(tmp_path / "custom", "mine", {"main": LENS, "tele": LENS})
+    with pytest.raises(ValueError, match="'mine' has no zoom values; pick a lens: main, tele"):
+        zoom_step(tmp_path, "mine", 2)
+
+
+@pytest.mark.parametrize(
+    ("changed", "fault"),
+    [
+        ({"max_zoom": None}, "zoom_from needs the highest zoom of the phone, give max_zoom"),
+        ({"max_zoom": 4}, "max_zoom is 4x, but 'tele' starts at 5x"),
+        (
+            {"lenses": {"a": {**LENS, "zoom_from": 1}, "b": {**LENS, "zoom_from": 1}}},
+            "'a' and 'b' both start at 1x",
+        ),
+        (
+            {
+                "lenses": {
+                    "main": {
+                        **with_modes({"2x": {**HIGH, "zoom_from": 1}}),
+                        "zoom_from": 1,
+                    }
+                }
+            },
+            "'main' and 'main' 2x both start at 1x",
+        ),
+        ({"max_zoom": 0}, "max_zoom: Input should be greater than 0"),
+    ],
+)
+def test_zoom_values_that_do_not_fit_together_are_refused(
+    tmp_path: Path, changed: dict[str, Any], fault: str
+) -> None:
+    zoom_phone(tmp_path / "custom", **changed)
+    with pytest.raises(ValueError, match=re.escape(fault)):
+        load_profile(tmp_path, "mine")
+
+
+def test_listing_shows_where_each_lens_and_mode_takes_over(tmp_path: Path) -> None:
+    zoom_phone(tmp_path / "custom")
+    [mine] = [entry for entry in list_profiles(tmp_path)["profiles"] if entry["slug"] == "mine"]
+    assert mine["zoom"] == {
+        "max_zoom": 25,
+        "steps": [
+            {"zoom_from": 0.5, "lens": "ultrawide"},
+            {"zoom_from": 1, "lens": "main"},
+            {"zoom_from": 2, "lens": "main", "mode": "2x"},
+            {"zoom_from": 5, "lens": "tele"},
+        ],
+    }
 
 
 def test_a_missing_profiles_folder_lists_nothing(tmp_path: Path) -> None:
@@ -431,6 +526,42 @@ def test_replacing_a_lens_keeps_its_modes(tmp_path: Path) -> None:
     lens = load_profile(tmp_path, "mine").lenses["main"]
     assert lens.f_number == 2.2
     assert lens.modes == {"48mp": Mode.model_validate(HIGH)}
+
+
+def test_a_lens_is_saved_with_its_zoom_and_the_highest_one(tmp_path: Path) -> None:
+    wide = Lens.model_validate({**LENS, "zoom_from": 0.5})
+    path = save_profile(tmp_path, "mine", "ultrawide", wide, max_zoom=10)
+    written = json.loads(path.read_text())
+    assert (written["max_zoom"], written["lenses"]["ultrawide"]["zoom_from"]) == (10, 0.5)
+    save_profile(tmp_path, "mine", "main", Lens.model_validate({**LENS, "zoom_from": 1}))
+    assert zoom_step(tmp_path, "mine", 10).lens == "main"
+    save_profile(tmp_path, "mine", "macro", Lens.model_validate(LENS), max_zoom=5)
+    assert load_profile(tmp_path, "mine").max_zoom == 5
+
+
+def test_replacing_a_lens_or_mode_keeps_where_it_takes_over(tmp_path: Path) -> None:
+    zoom_phone(tmp_path / "custom")
+    save_profile(tmp_path, "mine", "tele", Lens.model_validate({**LENS, "f_number": 2.2}))
+    save_mode(tmp_path, "mine", "main", "2x", Mode(equivalent_focal_mm=50, source="x"))
+    profile = load_profile(tmp_path, "mine")
+    assert (profile.lenses["tele"].f_number, profile.lenses["tele"].zoom_from) == (2.2, 5)
+    assert profile.lenses["main"].modes["2x"].zoom_from == 2
+    save_profile(tmp_path, "mine", "tele", Lens.model_validate({**LENS, "zoom_from": 4}))
+    assert zoom_step(tmp_path, "mine", 4).lens == "tele"
+
+
+def test_a_range_in_place_of_a_phone_lens_drops_where_it_took_over(tmp_path: Path) -> None:
+    zoom_phone(tmp_path / "custom")
+    save_profile(tmp_path, "mine", "tele", Lens.model_validate(ZOOM))
+    assert load_profile(tmp_path, "mine").lenses["tele"].zoom_from is None
+
+
+def test_a_mode_whose_zoom_clashes_is_not_saved(tmp_path: Path) -> None:
+    zoom_phone(tmp_path / "custom")
+    before = (tmp_path / "custom" / "mine.json").read_bytes()
+    with pytest.raises(ValueError, match="both start at 5x"):
+        save_mode(tmp_path, "mine", "main", "48mp", Mode.model_validate({**HIGH, "zoom_from": 5}))
+    assert (tmp_path / "custom" / "mine.json").read_bytes() == before
 
 
 def test_a_saved_mode_is_loaded_back_and_the_rest_is_kept(tmp_path: Path) -> None:

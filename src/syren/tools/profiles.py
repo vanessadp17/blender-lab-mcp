@@ -11,10 +11,12 @@ Device profiles give a camera the real lens of a phone or camera. list_profiles 
 create_camera(optics={"profile": "iphone_15_pro", "lens": "tele"}, ...) takes the focal length,
 sensor, resolution and aperture from it; f_number sets another aperture. A lens can have modes,
 such as 48mp, and "mode": "48mp" beside the lens uses one. A lens with a range zooms, as on a
-camera, with "focal_length_mm": 50 beside the lens. The aperture sets the depth of field, focused
-on the target. profile_from_photo builds your own profile from the EXIF of a jpeg from your
-phone, and save_profile stores one from typed values. save_mode adds a mode to a lens of your own
-profile. A built in profile cannot be changed, so copy_profile makes one of your own from it."""
+camera, with "focal_length_mm": 50 beside the lens. A phone that lists a zoom takes
+optics={"profile": "my_phone", "zoom": 7} and picks the lens as the phone does. The aperture sets
+the depth of field, focused on the target. profile_from_photo builds your own profile from the EXIF
+of a jpeg from your phone, and save_profile stores one from typed values. save_mode adds a mode to a
+lens of your own profile. A built in profile cannot be changed, so copy_profile makes one of your
+own from it."""
 
 
 def register(server: FastMCP, profiles_dir: Path) -> None:
@@ -22,8 +24,10 @@ def register(server: FastMCP, profiles_dir: Path) -> None:
     def list_profiles() -> dict[str, Any]:
         """List the device profiles, built in and custom, with the lenses and modes of each.
 
-        A lens that zooms has a range, with its focal lengths and the widest f-number at each. A
-        file that cannot be read is under broken, with what is wrong in it.
+        A lens that zooms has a range, with its focal lengths and the widest f-number at each. zoom
+        is null when a phone has no zoom values. Otherwise it has the highest zoom and the steps,
+        each the zoom from which the phone uses that lens or mode. A file that cannot be read is
+        under broken, with what is wrong in it.
         """
         return profiles.list_profiles(profiles_dir)
 
