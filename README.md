@@ -218,7 +218,7 @@ List the layouts, then try one by name or file on three made-up images. It shows
     uv run syren dataset layouts
     uv run syren dataset test my_layout.json
 
-`src/syren/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
+`src/syren/builtin/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
 
 ### Your own layout script
 
@@ -270,7 +270,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 
 ## Directories
 
-- `src/syren/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
+- `src/syren/builtin/` files shipped with the package, read only; `camera_profiles/` holds the built-in device profiles and `dataset_layouts/` the built-in dataset layouts
 - `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels and masks are not turned off, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/syren/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)
