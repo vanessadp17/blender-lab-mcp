@@ -7,6 +7,8 @@
 
 The hooks format and lint on commit, check commit messages, and run lint, types and unit tests on push. CI repeats every check.
 
+On Windows, `uv sync` and `uv run` fail with `failed to remove file ... syren.exe` (os error 32) when syren has to be reinstalled while a server started as `syren mcp serve` runs from the same checkout. Stop that server and sync again. The server in `.mcp.json` does not cause this, because it runs through `python`.
+
 ## Picking up work
 
 Planned work is in [GitHub issues](https://github.com/vanessadp17/syren/issues) and on the [project board](https://github.com/users/vanessadp17/projects/2), nested as feature, sub-feature and task. A leaf issue is one pull request.
@@ -97,4 +99,4 @@ Tests are written first. Write the failing test, run it and see it fail, then wr
 - `tests/integration`: a real headless Blender with the Blender Lab add-on.
 - `tests/live`: your running GUI Blender, local only.
 
-CI runs unit tests on every change, on Python 3.11 to 3.14, and all tiers on pull requests into `main`.
+CI runs unit tests on every change, on Python 3.11 to 3.14, and all tiers on pull requests into `main`. A pull request into `dev` also runs the bpy and integration tiers when it changes the files listed in `.github/workflows/_tiers.yml`, such as `blender_side`.

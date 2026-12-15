@@ -1,4 +1,5 @@
 import json
+import math
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -11,7 +12,10 @@ GPU_TYPES = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
 MAX_LABELS = 255
 MAX_OBJECTS = 32767
 DEPTH_UNIT_MM = 0.5
+# blender renders no fewer pixels a side
+MIN_SIDE = 4
 SHAPES = ("MESH", "CURVE", "SURFACE", "FONT", "META")
+NUMBERED = r"(\d{4,})(?:_[a-z]+)?"
 
 
 def render_image(
@@ -32,40 +36,35 @@ def render_image(
     scene = bpy.context.scene
     camera = _find_camera(scene, camera_name)
     labels, numbers = _label_ids(scene)
-    project, image_path, number = _next_image(out_dir, extension)
-    size = _image_size(scene, camera)
-    saved = _snapshot(scene, settings)
+    size, enlarge = _rendered_size(camera, _image_size(scene, camera))
+    if enlarge is not None:
+        enlarge["quality"] = settings.get("quality", scene.render.image_settings.quality)
+        file_format, extension, settings = _without_loss(file_format)
+    project, image_path, number = _reserve_next_image(out_dir, extension)
     try:
-        _configure(scene, camera, image_path, size, (file_format, settings), engine)
-        _set_samples(scene, engine, samples, device)
-        bpy.ops.render.render(write_still=True)
-        files = {
-            # the server makes the label mask from the object mask
-            "mask": None,
-            "object_mask": _write_object_mask(scene, image_path, numbers) if object_mask else None,
-            "depth": _write_depth(scene, image_path) if depth else None,
-            "normals": _write_normals(scene, image_path) if normals else None,
-        }
-    finally:
-        _restore(scene, saved)
+        saved = _snapshot(scene, settings)
+        try:
+            _configure(scene, camera, image_path, size, (file_format, settings), engine)
+            _set_samples(scene, engine, samples, device)
+            bpy.ops.render.render(write_still=True)
+            masked = numbers if object_mask else {}
+            files = _write_ground_truth(scene, image_path, masked, depth, normals)
+        finally:
+            _restore(scene, saved)
 
-    full_boxes = _full_boxes(scene, camera, numbers, size) if boxes else None
-    metadata_path = image_path.with_suffix(".json")
-    metadata = {
-        "image": image_path.name,
-        "format": file_format,
-        "engine": engine,
-        "samples": samples,
-        "device": device,
-        "blender_version": bpy.app.version_string,
-        "camera": _describe(camera, *size),
-        "target": _target(camera),
-        **{key: path and path.name for key, path in files.items()},
-        "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
-        "labels": labels,
-        "objects": _labelled_objects(numbers, full_boxes),
-    }
-    metadata_path.write_text(json.dumps(metadata, indent=2))
+        full_boxes = _full_boxes(scene, camera, numbers, size) if boxes else None
+        metadata_path = image_path.with_suffix(".json")
+        run = {"format": file_format, "engine": engine, "samples": samples, "device": device}
+        metadata = {
+            "image": image_path.name,
+            **run,
+            **_scene_metadata(camera, size, files, (labels, numbers, full_boxes)),
+            "depth_unit_mm": DEPTH_UNIT_MM if depth else None,
+        }
+        metadata_path.write_text(json.dumps(metadata, indent=2))
+    except Exception:
+        _delete_render_files(image_path)
+        raise
     return {
         "image_path": str(image_path),
         "metadata_path": str(metadata_path),
@@ -75,6 +74,36 @@ def render_image(
         "format": file_format,
         "engine": engine,
         "resolution_px": list(size),
+        "enlarge": enlarge,
+    }
+
+
+def _write_ground_truth(
+    scene: Any, image_path: Path, numbers: dict[Any, int], depth: bool, normals: bool
+) -> dict[str, Path | None]:
+    return {
+        # the server makes the label mask from the object mask
+        "mask": None,
+        "object_mask": _write_object_mask(scene, image_path, numbers),
+        "depth": _write_depth(scene, image_path) if depth else None,
+        "normals": _write_normals(scene, image_path) if normals else None,
+    }
+
+
+def _scene_metadata(
+    camera: Any,
+    size: tuple[int, int],
+    files: dict[str, Path | None],
+    labelled: tuple[dict[str, int], dict[Any, int], dict[Any, list[float] | None] | None],
+) -> dict[str, Any]:
+    labels, numbers, full_boxes = labelled
+    return {
+        "blender_version": bpy.app.version_string,
+        "camera": _describe(camera, *size),
+        "target": _target(camera),
+        **{key: path and path.name for key, path in files.items()},
+        "labels": labels,
+        "objects": _labelled_objects(numbers, full_boxes),
     }
 
 
@@ -262,13 +291,27 @@ def _render_png(scene: Any, path: Path, color_mode: str, color_depth: int) -> No
     bpy.ops.render.render(write_still=True, scene=scene.name)
 
 
-def _next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
+def _reserve_next_image(out_dir: str, extension: str) -> tuple[str, Path, int]:
     project = Path(bpy.data.filepath).stem or "untitled"
     folder = Path(out_dir) / project
     folder.mkdir(parents=True, exist_ok=True)
-    used = (re.fullmatch(r"(\d{4,})(?:_[a-z]+)?", p.stem) for p in folder.iterdir())
+    used = (re.fullmatch(NUMBERED, p.stem) for p in folder.iterdir())
     number = max((int(match[1]) for match in used if match), default=0) + 1
-    return project, folder / f"{number:04d}{extension}", number
+    while True:
+        try:
+            # only one process can create the file, so the number is ours
+            (folder / f"{number:04d}.json").open("x").close()
+        except FileExistsError:
+            number += 1
+        else:
+            return project, folder / f"{number:04d}{extension}", number
+
+
+def _delete_render_files(image_path: Path) -> None:
+    for path in image_path.parent.iterdir():
+        match = re.fullmatch(NUMBERED, path.stem)
+        if match and match[1] == image_path.stem:
+            path.unlink(missing_ok=True)
 
 
 def _snapshot(scene: Any, settings: dict[str, int]) -> dict[str, Any]:
@@ -355,6 +398,23 @@ def _image_size(scene: Any, camera: Any) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def _rendered_size(
+    camera: Any, size: tuple[int, int]
+) -> tuple[tuple[int, int], dict[str, Any] | None]:
+    frame = _frame(camera, size)
+    scale = (frame.get("detail_width_px") or math.inf) / frame["resolution_px"][0]
+    if scale >= 1:
+        return size, None
+    width, height = (max(MIN_SIDE, round(side * scale)) for side in size)
+    return (width, height), {"size_px": list(size)}
+
+
+def _without_loss(file_format: str) -> tuple[str, str, dict[str, Any]]:
+    # the server enlarges it and then compresses it once; a jpeg has no transparency
+    colours = {} if file_format == "PNG" else {"color_mode": "RGB"}
+    return "PNG", ".png", {**colours, "color_depth": "8"}
+
+
 def _use_gpu() -> None:
     prefs = bpy.context.preferences.addons["cycles"].preferences
     for kind in GPU_TYPES:
@@ -382,6 +442,9 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
         "name": camera.name,
         "profile": camera.get("profile"),
         "lens": camera.get("lens"),
+        "mode": camera.get("mode"),
+        "zoom": camera.get("zoom"),
+        "digital_zoom": camera.get("digital_zoom"),
         "f_number": camera.get("f_number"),
         "focus_distance_mm": camera.get("focus_distance_mm"),
         "matrix_world": matrix,
@@ -390,8 +453,20 @@ def _describe(camera: Any, width_px: int, height_px: int) -> dict[str, Any]:
         "sensor_width_mm": data.sensor_width,
         "sensor_height_mm": data.sensor_height,
         "resolution_px": [width_px, height_px],
+        "rendered_px": [width_px, height_px],
+        "frame": _frame(camera, (width_px, height_px)),
         "intrinsics_px": {"fx": focal_px, "fy": focal_px, "cx": width_px / 2, "cy": height_px / 2},
     }
+
+
+def _frame(obj: Any, size: tuple[int, int]) -> dict[str, Any]:
+    width = obj.data.sensor_width
+    stored = json.loads(obj.get("frame", "{}"))
+    # a sensor changed by hand no longer is a crop of the stored frame
+    if stored and math.isclose(stored.pop("view_width_mm"), width, rel_tol=1e-4):
+        return stored
+    full = {"sensor_width_mm": width, "resolution_px": list(size)}
+    return {**full, "portrait": False, "crop": None, "detail_width_px": None}
 
 
 def _target(camera: Any) -> dict[str, Any] | None:

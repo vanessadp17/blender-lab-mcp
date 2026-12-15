@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -8,7 +9,7 @@ from syren.bridge.client import BlenderClient, BlenderError
 from syren.bridge.snippets import build_call
 from syren.config import Settings
 from syren.mcp_server import create_server
-from tests.mcp_helpers import call, write_phone
+from tests.mcp_helpers import PHONE_LENS, WITH_MODES, call, write_phone
 from tests.model_files import BOX_MM, write_box_glb, write_box_gltf, write_box_obj
 
 
@@ -110,12 +111,9 @@ def test_create_camera_aims_at_a_table_off_centre(blender_client: BlenderClient)
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[4000, 3000],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [4000, 3000]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
-        frame_offset_pct=[50, 40],
+        aim={"target_name": table["name"], "frame_offset_pct": [50, 40]},
     )
     assert not failed
     assert cam["frame_offset_pct"] == pytest.approx([50, 40], abs=0.01)
@@ -143,12 +141,9 @@ def test_render_camera_writes_a_png_and_a_jpeg_with_metadata(
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -4000, 1000],
-        target_name=table["name"],
-        frame_offset_pct=[50, 40],
+        aim={"target_name": table["name"], "frame_offset_pct": [50, 40]},
     )
     failed, png = call(server, "render_camera", samples=4)
     assert not failed
@@ -172,10 +167,9 @@ def test_render_through_a_device_profile_records_it(
         server,
         "create_camera",
         name="phone",
-        profile="phone_one",
-        resolution_px=[64, 48],
+        optics={"profile": "phone_one", "resolution_px": [64, 48]},
         location_mm=[0, -2500, 800],
-        target_name=table["name"],
+        aim={"target_name": table["name"]},
     )
     assert not failed
     assert cam["focal_length_mm"] == pytest.approx(5.1)
@@ -186,6 +180,40 @@ def test_render_through_a_device_profile_records_it(
     meta = json.loads(Path(render["metadata_path"]).read_text())
     assert (meta["camera"]["profile"], meta["camera"]["lens"]) == ("phone_one", "main")
     assert meta["camera"]["f_number"] == pytest.approx(1.6)
+
+
+def test_a_mode_is_found_in_the_list_and_the_render_json_and_goes_with_the_lens(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    write_phone(tmp_path, {**WITH_MODES, "tele": PHONE_LENS})
+    server = create_server(Settings(), blender_client)
+
+    def listed() -> tuple[str, str | None]:
+        cameras = call(server, "list_cameras")[1]["cameras"]
+        [mine] = [camera for camera in cameras if camera["name"] == cam["name"]]
+        return mine["lens"], mine["mode"]
+
+    optics = {"profile": "phone_one", "mode": "2x", "resolution_px": [64, 48]}
+    failed, cam = call(
+        server,
+        "create_camera",
+        name="phone",
+        optics=optics,
+        location_mm=[0, -2500, 800],
+        aim={"look_at_mm": [0, 0, 400]},
+    )
+    assert not failed, cam
+    assert cam["sensor_width_mm"] == pytest.approx(3.395)
+    assert listed() == ("main", "2x")
+    failed, render = call(server, "render_camera", samples=4)
+    assert not failed, render
+    meta = json.loads(Path(render["metadata_path"]).read_text())
+    assert (meta["camera"]["lens"], meta["camera"]["mode"]) == ("main", "2x")
+    failed, edited = call(
+        server, "edit_camera", name=cam["name"], optics={"profile": "phone_one", "lens": "tele"}
+    )
+    assert not failed, edited
+    assert listed() == ("tele", None)
 
 
 def test_get_object_reads_back_what_create_object_built(blender_client: BlenderClient) -> None:
@@ -249,11 +277,9 @@ def test_masks_match_the_labels_of_a_box_and_a_cylinder(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[80, 60],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [80, 60]},
         location_mm=[500, -3000, 300],
-        look_at_mm=[500, 0, 300],
+        aim={"look_at_mm": [500, 0, 300]},
         f_number=1.8,
     )
     failed, data = call(server, "render_camera", samples=1)
@@ -289,11 +315,9 @@ def test_depth_normals_and_boxes_match_a_crate_of_known_size(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6,
-        sensor_width_mm=9,
-        resolution_px=[90, 60],
+        optics={"focal_length_mm": 6, "sensor_width_mm": 9, "resolution_px": [90, 60]},
         location_mm=[0, -2500, 500],
-        look_at_mm=[0, 0, 500],
+        aim={"look_at_mm": [0, 0, 500]},
     )
     failed, data = call(
         server, "render_camera", samples=1, dataset="crates", depth=True, normals=True, boxes=True
@@ -326,11 +350,9 @@ def test_a_yolo_dataset_is_made_from_real_renders(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6,
-        sensor_width_mm=9,
-        resolution_px=[90, 60],
+        optics={"focal_length_mm": 6, "sensor_width_mm": 9, "resolution_px": [90, 60]},
         location_mm=[0, -2500, 500],
-        look_at_mm=[0, 0, 500],
+        aim={"look_at_mm": [0, 0, 500]},
     )
     render = {"samples": 1, "dataset": "crates"}
     failed, data = call(server, "render_camera", **render, layout="yolo_detect")
@@ -401,11 +423,9 @@ def test_a_render_is_lit_and_coloured_with_tools_only(blender_client: BlenderCli
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=50,
-        sensor_width_mm=36,
-        resolution_px=[32, 24],
+        optics={"focal_length_mm": 50, "sensor_width_mm": 36, "resolution_px": [32, 24]},
         location_mm=[0, -4000, 1500],
-        target_name=crate["name"],
+        aim={"target_name": crate["name"]},
     )
     _, lit = call(server, "render_camera", samples=8)
     call(server, "delete_object", name=sun["name"])
@@ -492,11 +512,9 @@ def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_p
         server,
         "create_camera",
         name="phone",
-        focal_length_mm=50,
-        sensor_width_mm=36,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 50, "sensor_width_mm": 36, "resolution_px": [64, 48]},
         location_mm=[0, -2000, 2000],
-        look_at_mm=[0, 0, 0],
+        aim={"look_at_mm": [0, 0, 0]},
     )
     failed, shot = call(server, "render_camera", samples=8)
     assert not failed
@@ -509,3 +527,43 @@ def test_a_texture_renders_at_its_real_size(blender_client: BlenderClient, tmp_p
     assert isinstance(near, tuple)
     assert far[2] > 2 * far[0]
     assert near[0] > 2 * near[2]
+
+
+def test_a_zoom_narrows_and_enlarges_the_view_and_keeps_the_target_in_its_place(
+    blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    small: dict[str, Any] = {"resolution_px": [70, 50]}
+    write_phone(tmp_path, {"tele": {**PHONE_LENS, **small, "zoom_from": 5}}, max_zoom=25)
+    server = create_server(Settings(), blender_client)
+
+    def optics(zoom: float) -> dict[str, Any]:
+        return {"profile": "phone_one", "zoom": zoom}
+
+    failed, five = call(
+        server,
+        "create_camera",
+        name="phone",
+        optics=optics(5),
+        location_mm=[0, -2500, 800],
+        aim={"look_at_mm": [0, 0, 400], "frame_offset_pct": [70, 50]},
+    )
+    assert not failed, five
+    failed, seven = call(server, "edit_camera", name=five["name"], optics=optics(7))
+    assert not failed, seven
+    assert seven["sensor_width_mm"] == pytest.approx(five["sensor_width_mm"] / 1.4)
+    assert seven["focal_length_mm"] == pytest.approx(five["focal_length_mm"])
+    assert seven["frame_offset_pct"] == pytest.approx([70, 50], abs=0.01)
+    failed, render = call(server, "render_camera", samples=4)
+    assert not failed, render
+    camera = json.loads(Path(render["metadata_path"]).read_text())["camera"]
+    picked = {key: camera[key] for key in ("profile", "lens", "mode", "zoom", "digital_zoom")}
+    assert picked == {
+        "profile": "phone_one",
+        "lens": "tele",
+        "mode": None,
+        "zoom": 7,
+        "digital_zoom": pytest.approx(1.4),
+    }
+    assert (camera["resolution_px"], camera["rendered_px"]) == ([70, 50], [50, 36])
+    with Image.open(render["image_path"]) as image:
+        assert image.size == (70, 50)

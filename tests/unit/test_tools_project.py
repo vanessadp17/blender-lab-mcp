@@ -11,6 +11,8 @@ from mcp.shared.context import RequestContext
 from mcp.shared.memory import create_connected_server_and_client_session
 from mcp.types import ElicitRequestParams, ElicitResult, TextContent
 
+from syren import __version__
+from syren.projects import record_save
 from tests.mcp_helpers import call, server_for, write_phone
 from tests.unit.fake_blender import FakeBlender, error, ok
 
@@ -20,9 +22,12 @@ Answer = dict[str, Any] | str
 class Scene:
     """Answers like the blender-side project module and writes the files it would write."""
 
-    def __init__(self, path: Path | None = None, object_count: int = 0) -> None:
+    def __init__(
+        self, path: Path | None = None, object_count: int = 0, origin: str | None = None
+    ) -> None:
         self.path = path
         self.object_count = object_count
+        self.origin = origin
         self.calls: list[str] = []
 
     def __call__(self, request: dict[str, Any]) -> list[bytes]:
@@ -33,14 +38,18 @@ class Scene:
         if function == "current_project":
             name = self.path.stem if self.path else None
             path = str(self.path) if self.path else None
-            return ok({"name": name, "path": path, "object_count": self.object_count})(request)
+            info = {"name": name, "path": path, "origin": self.origin}
+            return ok({**info, "object_count": self.object_count})(request)
         if "path" in values:
             self.path = Path(values["path"])
+        if "version" in values:
+            assert values["version"] == __version__
+            self.origin = self.origin or "created"
         assert self.path is not None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_bytes(b"blend")
         info = {"name": self.path.stem, "path": str(self.path), "blender_version": "5.3.0"}
-        return ok(info)(request)
+        return ok({**info, "origin": self.origin})(request)
 
 
 def converse(
@@ -412,6 +421,33 @@ def test_save_project_needs_a_name_to_use_another_folder(tmp_path: Path, shop: P
     assert scene.calls == []
 
 
+def test_the_project_tools_return_the_origin(tmp_path: Path, shop: Path) -> None:
+    with FakeBlender(Scene()) as fake:
+        server = server_for(fake.port, tmp_path)
+        calls = [("new_project", {"name": "shop"}), ("save_project", {})]
+        for tool, arguments in [*calls, ("open_project", {"project": "shop"})]:
+            assert call(server, tool, **arguments)[1]["origin"] == "created"
+
+
+def test_saving_under_a_new_name_marks_the_project(tmp_path: Path) -> None:
+    with FakeBlender(Scene(tmp_path / "office.blend")) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project", name="shop")
+    assert data["origin"] is not None
+
+
+def test_saving_in_place_does_not_mark_the_file(tmp_path: Path) -> None:
+    with FakeBlender(Scene(tmp_path / "office.blend")) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert data["origin"] is None
+
+
+def test_setting_a_default_profile_marks_the_file(tmp_path: Path, shop: Path) -> None:
+    write_phone(tmp_path)
+    with FakeBlender(Scene(shop)) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project", default_profile="phone_one")
+    assert data["origin"] is not None
+
+
 def read_manifest(blend: Path) -> dict[str, Any]:
     return json.loads((blend.parent / "manifest.json").read_text(encoding="utf-8"))
 
@@ -502,3 +538,38 @@ def test_project_tools_are_described_and_in_the_instructions(tool: str, tmp_path
     tools = {t.name: t.description for t in asyncio.run(server.list_tools())}
     assert tools[tool]
     assert tool in (server.instructions or "")
+
+
+@pytest.mark.parametrize("origin", [None, "edited"])
+def test_only_a_file_that_syren_changed_gets_a_manifest_when_saved_in_place(
+    tmp_path: Path, shop: Path, origin: str | None
+) -> None:
+    with FakeBlender(Scene(write_blend(shop), origin=origin)) as fake:
+        failed, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert not failed
+    assert (data["manifest"] is not None) is (origin is not None)
+    assert (shop.parent / "manifest.json").exists() is (origin is not None)
+
+
+@pytest.mark.parametrize("origin", [None, "edited"])
+def test_leaving_a_file_with_save_follows_the_same_rule(
+    tmp_path: Path, shop: Path, origin: str | None
+) -> None:
+    scene = Scene(write_blend(shop), object_count=1, origin=origin)
+    with FakeBlender(scene) as fake:
+        failed, *_ = converse(
+            server_for(fake.port, tmp_path), {"choice": "save"}, "new_project", name="other"
+        )
+    assert not failed
+    assert scene.calls == ["current_project", "save_project", "new_project"]
+    assert (shop.parent / "manifest.json").exists() is (origin is not None)
+
+
+def test_an_older_project_keeps_its_manifest_when_saved_untouched(
+    tmp_path: Path, shop: Path
+) -> None:
+    record_save(write_blend(shop), "5.2.0")
+    before = read_manifest(shop)
+    with FakeBlender(Scene(shop)) as fake:
+        _, data = call(server_for(fake.port, tmp_path), "save_project")
+    assert data["manifest"] == before == read_manifest(shop)

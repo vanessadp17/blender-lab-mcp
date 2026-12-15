@@ -48,6 +48,8 @@ A layout can be a JSON file that lists the files of a dataset. It is data and ne
 
 An export stops and names the renders that lack something the layout uses, such as depth or masks (0056). Without masks an image would look as if nothing is in it, which teaches a model something false. Visible boxes in the json are enough for a layout that needs no mask file.
 
+Changed by 0082: the built-in layouts move to `builtin/dataset_layouts/` in the package.
+
 ## Consequences
 
 Most datasets need no Python, and a new format is usually one JSON file. The format of layout files is a contract: later versions may add to it but not change what a file means. Editing a layout does not change datasets that already use it. A single render into a dataset with a shared json file rewrites that file, which gets slower as it grows; exporting plain renders avoids that. Before rendering into a dataset the server asks Blender which project is open, one more short call.

@@ -1,0 +1,26 @@
+{
+  "name": "iPhone 13",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.1,
+      "equivalent_focal_mm": 26,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 1.6,
+      "source": "EXIF of https://www.flickr.com/photos/202873798@N08/55549691166/meta"
+    },
+    "ultrawide": {
+      "focal_length_mm": 1.54,
+      "equivalent_focal_mm": 14,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.4,
+      "source": "EXIF of https://www.flickr.com/photos/203782736@N06/54895585948/meta"
+    }
+  }
+}

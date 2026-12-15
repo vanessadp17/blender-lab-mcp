@@ -42,6 +42,8 @@ Setup finds Blender, installs the Blender Lab add-on into it, asks where to keep
 
 The command that starts the server was `syren serve` up to version 0.5.1 and is now `syren mcp serve`. Run `syren setup` after upgrading to correct Claude Code. In another client, change the arguments to `mcp serve`.
 
+On Windows, close your AI client before you upgrade syren, unless it starts syren through `python.exe`. A client that runs `syren.exe` locks that file. `uv tool upgrade syren` then reports an error although syren is upgraded, and `pip install --upgrade syren` leaves syren broken until you close the client and run it again. `syren setup` registers syren through `python.exe` in Claude Code, and prints that command for other clients, so run it once after upgrading.
+
 Two things stay yours: turn on online access in Blender (Edit > Preferences > System), which the add-on needs to listen on your own computer, and then start Blender.
 
 When something does not work, `syren doctor` checks Blender, the add-on and the connection, and prints a fix for each problem.
@@ -99,7 +101,60 @@ Projects are kept apart from renders, each in its own folder with a small manife
 
     uv run syren config set projects_dir D:/Scenes
 
-Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them.
+Device profiles you make yourself are saved in `assets/camera_profiles/custom/` beside the config file, so upgrades do not touch them. The AI makes one from a photo or from values you give it, and copies a built-in phone when you want to change it. A lens can have modes for its other kinds of photo, each with what differs from the default one and where that comes from. With made-up values:
+
+```json
+"modes": {
+  "48mp": {"resolution_px": [8064, 6048], "source": "my own photo"},
+  "2x": {"equivalent_focal_mm": 48, "source": "the spec sheet"}
+}
+```
+
+A zoom lens of a camera has a `range` in place of `focal_length_mm` and `f_number`, with the widest f-number at each focal length, and needs `sensor_width_mm`:
+
+```json
+"range": [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}],
+"sensor_width_mm": 36
+```
+
+To zoom like the phone, give each lens or mode the zoom at which the phone changes to it, as `zoom_from`, and give the profile its highest zoom, as `max_zoom`. Between two of them the image is zoomed digitally: with a `tele` from 5, a zoom of 7 is that lens and 1.4x digital. The built-in phones have no zoom values yet. With made-up values:
+
+```json
+"max_zoom": 25,
+"lenses": {
+  "ultrawide": {"zoom_from": 0.5, "...": "..."},
+  "main": {"zoom_from": 1, "...": "...", "modes": {"2x": {"zoom_from": 2, "...": "..."}}},
+  "tele": {"zoom_from": 5, "...": "..."}
+}
+```
+
+## Cameras
+
+Ask the AI for a camera in your own words. It calls `create_camera`, `edit_camera`, `render_shots` or `orbit_shots`, and each of them takes `optics` and `aim` in one of these forms:
+
+| `optics` | Meaning |
+|---|---|
+| `{"profile": "iphone_15_pro", "lens": "tele"}` | a lens of a device profile, `main` when `lens` is left out |
+| `{"profile": "my_phone", "lens": "main", "mode": "48mp"}` | a mode of that lens, the default photo when `mode` is left out |
+| `{"profile": "my_phone", "zoom": 7}` | the lens and mode the phone uses at that zoom, and the rest digital |
+| `{"profile": "iphone_15_pro", "resolution_px": [1008, 756]}` | the same view as a small preview |
+| `{"profile": "my_camera", "focal_length_mm": 50}` | a lens with a range, zoomed to 50 mm, and its wide end when `focal_length_mm` is left out |
+| `{"focal_length_mm": 50}` | own values: a full frame camera when it is new, and on an existing camera only the focal length changes, which zooms a lens with a range |
+
+| `aim` | Meaning |
+|---|---|
+| `{"target_name": "table", "frame_offset_pct": [70, 50]}` | an object, placed in the image as a percent of the half frame, or centred without the offset |
+| `{"look_at_mm": [0, 0, 500]}` | a point, with the same optional offset |
+| `{"frame_offset_pct": [20, 10]}` | the target it already has, at another place in the image |
+| `{"rotation_deg": [90, 0, 45]}` | no target, only angles |
+
+The last two need an existing camera, so `create_camera` and `orbit_shots` do not take them. A camera with another focal length or sensor width than its profile lens can have is no longer called by that name in the json.
+
+A zoom lens may let in less light at its long end. Between two points of its range with different f-numbers, give `f_number` too.
+
+`portrait=true` holds the phone upright, so 4032 x 3024 becomes 3024 x 4032. `crop` then cuts the image to a shape such as `{"aspect_ratio": [16, 9]}`, or to a size in pixels.
+
+A phone that uses part of its sensor, such as a `2x` mode, has fewer pixels there than its photo has, and enlarges them. Syren does the same: it renders the pixels that part has and enlarges the image, masks, depth and normals to the size of the photo. The part gets its pixels from the sharpest mode of the lens that uses the full width, so a lens with a `48mp` mode keeps more detail at 2x. The json holds both sizes, as `resolution_px` and `rendered_px`. A crop or a small preview is not enlarged.
 
 ## Datasets
 
@@ -163,7 +218,7 @@ List the layouts, then try one by name or file on three made-up images. It shows
     uv run syren dataset layouts
     uv run syren dataset test my_layout.json
 
-`src/syren/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
+`src/syren/builtin/dataset_layouts/` has the built-in ones to learn from, and [ADR 0057](docs/adr/0057-dataset-layouts-as-files.md) explains the format.
 
 ### Your own layout script
 
@@ -205,7 +260,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 | `image`, `mask`, `object_mask` | paths of the files to copy |
 | `labels` | labels visible in this image with their ids, `{"chair": 1}` |
 | `objects` | objects visible in this image: `id`, `name`, `label`, `parent_id`, and `box_px` and `full_box_px` if asked for |
-| `camera`, `target` | pose, lens, resolution and intrinsics, and what the camera was aimed at |
+| `camera`, `target` | pose, lens, resolution, the size it was rendered at and intrinsics, the full frame, whether it is upright, and its crop, and what the camera was aimed at |
 | `all_labels` | every label in the dataset so far with its id |
 | `depth`, `normals` | paths of the files to copy, `None` if not asked for |
 | `depth_unit_mm` | millimetres per step of depth, 0.5 |
@@ -215,7 +270,7 @@ Try it on three made-up images, then use it for every dataset or for one export:
 
 ## Directories
 
-- `src/syren/assets/` files shipped with the package; `camera_profiles/` holds the built-in device profiles
+- `src/syren/builtin/` files shipped with the package, read only; `camera_profiles/` holds the built-in device profiles and `dataset_layouts/` the built-in dataset layouts
 - `<out_dir>/<project>/` renders and metadata as `0001.png` and `0001.json`, with `0001_mask.png` (label ids) and `0001_objects.png` (object ids) when objects have labels and masks are not turned off, and `0001_depth.png` and `0001_normals.png` when asked for; outside the repository by default
 - `src/syren/` the package
 - `scripts/` repository tooling (conventions, text hygiene, ADRs, releases)

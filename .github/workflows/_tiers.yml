@@ -1,0 +1,42 @@
+name: tiers
+on:
+  workflow_call:
+    outputs:
+      blender:
+        description: Whether the bpy and integration tiers run, "true" or "false"
+        value: ${{ jobs.tiers.outputs.blender }}
+jobs:
+  tiers:
+    runs-on: ubuntu-latest
+    outputs:
+      blender: ${{ steps.pick.outputs.blender }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: pick
+        name: Pick the tiers
+        env:
+          BASE: ${{ github.base_ref }}
+          PATHS: >-
+            src/syren/blender_side
+            src/syren/bridge
+            src/syren/setup.py
+            src/syren/vendor
+            tests/bpy
+            tests/integration
+            .github/actions
+            .github/workflows
+            uv.lock
+        run: |
+          # A renamed path would turn the tiers off without a sign, so it fails here.
+          git ls-files --error-unmatch -- $PATHS > /dev/null
+          blender=false
+          if [ "$BASE" = main ]; then
+            blender=true
+          elif [ -n "$BASE" ]; then
+            changed=$(git diff --name-only "origin/$BASE...HEAD" -- $PATHS)
+            echo "$changed"
+            if [ -n "$changed" ]; then blender=true; fi
+          fi
+          echo "blender=$blender" | tee -a "$GITHUB_OUTPUT"

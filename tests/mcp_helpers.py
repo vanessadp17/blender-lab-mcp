@@ -37,17 +37,52 @@ def server_for(port: int, tmp_path: Path) -> FastMCP:
 
 PHONE_LENS: dict[str, object] = {
     "focal_length_mm": 5.1,
-    "equivalent_focal_mm": 26,
     "sensor_width_mm": 6.79,
     "resolution_px": [4032, 3024],
     "f_number": 1.6,
-    "sensor_width_from": "exif",
     "source": "https://example.test/exif",
 }
 
 
-def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None) -> None:
+HIGH: dict[str, object] = {"resolution_px": [8064, 6048], "source": "https://example.test/48mp"}
+WITH_MODES: dict[str, object] = {
+    "main": {
+        **PHONE_LENS,
+        "modes": {
+            "48mp": HIGH,
+            "2x": {"sensor_width_mm": 3.395, "source": "https://example.test/2x"},
+        },
+    }
+}
+
+ZOOM_LENS: dict[str, object] = {
+    "range": [{"focal_length_mm": 24, "f_number": 2.8}, {"focal_length_mm": 70, "f_number": 4}],
+    "sensor_width_mm": 36,
+    "resolution_px": [6000, 4000],
+    "source": "https://example.test/zoom",
+}
+
+
+ZOOMING: dict[str, object] = {
+    "tele": {
+        **PHONE_LENS,
+        "focal_length_mm": 15,
+        "sensor_width_mm": 4.8,
+        "f_number": 2.8,
+        "zoom_from": 5,
+    },
+    "main": {
+        **PHONE_LENS,
+        "zoom_from": 1,
+        "modes": {
+            "2x": {"sensor_width_mm": 3.395, "source": "https://example.test/2x", "zoom_from": 2}
+        },
+    },
+}
+
+
+def write_phone(tmp_path: Path, lenses: dict[str, object] | None = None, **more: object) -> None:
     folder = tmp_path / "builtin_profiles"
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}}
+    data = {"name": "Phone One", "maker": "Acme", "lenses": lenses or {"main": PHONE_LENS}, **more}
     (folder / "phone_one.json").write_text(json.dumps(data))

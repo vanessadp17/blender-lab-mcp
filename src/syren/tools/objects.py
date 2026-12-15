@@ -4,7 +4,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from syren.bridge.client import BlenderClient
-from syren.bridge.snippets import build_call
+from syren.bridge.snippets import build_change
 from syren.config import Settings
 from syren.tools import Mm, asset_file, check_close
 
@@ -59,7 +59,9 @@ def _shape_call(
     if set(given) != set(needed) or (count is not None and len(given["size_mm"]) != count):
         values = f" with {count} values" if count is not None else ""
         raise ValueError(f"a {shape} takes {' and '.join(needed)}{values} and nothing else")
-    code = build_call(MODULE, function, name=name, location_mm=tuple(location_mm), **given, **extra)
+    code = build_change(
+        MODULE, function, name=name, location_mm=tuple(location_mm), **given, **extra
+    )
     return code, _expected_size(shape, given)
 
 
@@ -117,7 +119,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
 
         Its rotation and size stay, and its children move with it. Returns the object read back.
         """
-        code = build_call(MODULE, "move_object", name=name, location_mm=tuple(location_mm))
+        code = build_change(MODULE, "move_object", name=name, location_mm=tuple(location_mm))
         info = client.execute(code).result
         check_close(
             info["location_mm"],
@@ -133,7 +135,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         The rotation is absolute, not added. Its position and size stay, and its children turn
         with it. Returns the object read back.
         """
-        code = build_call(MODULE, "rotate_object", name=name, rotation_deg=tuple(rotation_deg))
+        code = build_change(MODULE, "rotate_object", name=name, rotation_deg=tuple(rotation_deg))
         info = client.execute(code).result
         if not _same_angles(info["rotation_deg"], rotation_deg):
             raise ValueError(
@@ -149,7 +151,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         By default its direct children are unparented and stay where they are in the world. With
         with_children every descendant is deleted too. Returns the deleted and kept names.
         """
-        code = build_call(MODULE, "delete_object", name=name, with_children=with_children)
+        code = build_change(MODULE, "delete_object", name=name, with_children=with_children)
         return client.execute(code).result
 
     @server.tool()
@@ -159,7 +161,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         Scene settings such as unit scale, render resolution, engine and world stay. Check
         list_objects first. Returns the removed names and how many objects remain, which is 0.
         """
-        info = client.execute(build_call(MODULE, "clear_scene")).result
+        info = client.execute(build_change(MODULE, "clear_scene")).result
         if info["remaining"]:
             raise ValueError(f"{info['remaining']} objects are still in the scene after clearing")
         return info
@@ -185,7 +187,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         resolved = asset_file(settings.assets_dir / "models", path, MODEL_FORMATS)
         file_format = MODEL_FORMATS[resolved.suffix.lower()]
         extra = {"label": label} if label is not None else {}
-        code = build_call(
+        code = build_change(
             MODULE,
             "import_model",
             name=name,

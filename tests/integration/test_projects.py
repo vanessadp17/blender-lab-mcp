@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -73,11 +74,9 @@ def test_renders_and_datasets_go_to_the_folder_of_the_project(
         server,
         "create_camera",
         name="cam",
-        focal_length_mm=6.9,
-        sensor_width_mm=9.6,
-        resolution_px=[64, 48],
+        optics={"focal_length_mm": 6.9, "sensor_width_mm": 9.6, "resolution_px": [64, 48]},
         location_mm=[0, -3000, 1000],
-        target_name="crate",
+        aim={"target_name": "crate"},
     )
     failed, plain = call(server, "render_camera", samples=1)
     assert not failed
@@ -92,3 +91,86 @@ def test_renders_and_datasets_go_to_the_folder_of_the_project(
         "shop_crates_img_2.png",
     ]
     assert [p.name for p in (tmp_path / "out").iterdir()] == ["shop"]
+
+
+SAVE_FROM_THE_MENU = "import bpy\nbpy.ops.wm.save_mainfile()\nresult = {}"
+
+
+def office(client: BlenderClient, tmp_path: Path) -> Path:
+    """A normal file with Blender's default cube, saved without syren."""
+    path = tmp_path / "office.blend"
+    save = f"import bpy\nbpy.ops.wm.save_as_mainfile(filepath={str(path)!r})\nresult = {{}}"
+    client.execute(save)
+    return path
+
+
+def reopened_origin(server: FastMCP, path: Path) -> str | None:
+    failed, opened = call(server, "open_project", project=str(path), open_scene="discard")
+    assert not failed
+    return opened["origin"]
+
+
+def test_a_project_is_known_after_it_is_moved_renamed_and_saved_from_the_menu(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    _, made = call(server, "new_project", name="shop", open_scene="discard")
+    moved = tmp_path / "elsewhere" / "v2.blend"
+    moved.parent.mkdir()
+    shutil.copy(made["path"], moved)
+    assert reopened_origin(server, moved) == "created"
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, moved) == "created"
+
+
+def test_a_scene_built_with_tools_is_known_after_a_save_from_the_menu(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    assert not call(server, "move_object", name="Cube", location_mm=[1, 2, 3])[0]
+    assert reopened_origin(server, office(blender_client, tmp_path)) == "created"
+
+
+def test_a_normal_file_has_no_mark_after_tools_that_only_read(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    path = office(blender_client, tmp_path)
+    assert reopened_origin(server, path) is None
+    for tool, arguments in (
+        ("list_objects", {}),
+        ("get_object", {"name": "Cube"}),
+        ("list_cameras", {}),
+        ("render_camera", {"samples": 1, "engine": "workbench"}),
+        ("save_project", {}),
+    ):
+        assert not call(server, tool, **arguments)[0]
+    assert call(server, "move_object", name="ghost", location_mm=[1, 2, 3])[0]
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) is None
+
+
+def test_a_normal_file_changed_by_a_tool_is_edited(
+    server: FastMCP, blender_client: BlenderClient, tmp_path: Path
+) -> None:
+    path = office(blender_client, tmp_path)
+    assert reopened_origin(server, path) is None
+    assert not call(server, "move_object", name="Cube", location_mm=[1, 2, 3])[0]
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) == "edited"
+
+
+CODE = "import bpy\nresult = {'objects': len(bpy.data.objects)}  # no newline"
+
+
+@pytest.mark.parametrize(("changes_scene", "origin"), [(True, "edited"), (False, None)])
+def test_code_marks_a_file_when_it_says_it_changes_the_scene(
+    server: FastMCP,
+    blender_client: BlenderClient,
+    tmp_path: Path,
+    changes_scene: bool,
+    origin: str | None,
+) -> None:
+    path = office(blender_client, tmp_path)
+    failed, ran = call(server, "execute_blender_code", code=CODE, changes_scene=changes_scene)
+    assert not failed
+    assert ran["result"] == {"objects": 3}
+    blender_client.execute(SAVE_FROM_THE_MENU)
+    assert reopened_origin(server, path) == origin

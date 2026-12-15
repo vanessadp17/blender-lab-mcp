@@ -1,0 +1,26 @@
+{
+  "name": "Google Pixel 9",
+  "maker": "Google",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.9,
+      "equivalent_focal_mm": 24,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 1.68,
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:IwaigawaSyoukannon1.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.02,
+      "equivalent_focal_mm": 12,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 1.7,
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Cimitero_di_Casanova_Elvo.jpg"
+    }
+  }
+}

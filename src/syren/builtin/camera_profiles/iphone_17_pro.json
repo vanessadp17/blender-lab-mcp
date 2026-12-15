@@ -1,0 +1,63 @@
+{
+  "name": "iPhone 17 Pro",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.765,
+      "equivalent_focal_mm": 24,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.78,
+      "source": "EXIF of https://www.flickr.com/photos/204434405@N06/55685822954/meta; 24 MP default per Apple",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Old_air_traffic_control_tower_at_RAAF_Base_Richmond.jpg"
+        }
+      }
+    },
+    "ultrawide": {
+      "focal_length_mm": 2.22,
+      "equivalent_focal_mm": 14,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 2.2,
+      "source": "EXIF of https://www.flickr.com/photos/204913473@N05/55651726464/meta; resolution assumed from the 24 MP default, no full field original was found",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:RAAF_(A54-046)_Pilatus_PC-21_on_display_at_the_RAAF_Base_Richmond_Air_Show_2025.jpg"
+        }
+      }
+    },
+    "tele": {
+      "focal_length_mm": 16.891,
+      "equivalent_focal_mm": 100,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 2.8,
+      "source": "EXIF of https://www.flickr.com/photos/204903660@N04/55678792644/meta",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Stary_Cmentarz_%C5%BBydowski_Wroc%C5%82aw_Polska_(2025-12-18)_3.jpg"
+        }
+      }
+    }
+  }
+}

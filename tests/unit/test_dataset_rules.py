@@ -5,17 +5,14 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.dataset import (
+from syren.dataset.dataset import (
     Render,
-    Rules,
-    StoredLayout,
     add_render,
-    choose_split,
     default_layout,
     export,
-    load_state,
     try_layout,
 )
+from syren.dataset.state import Rules, StoredLayout, choose_split, load_state
 
 CHAIR = {"id": 1, "name": "chair", "label": "chair", "parent_id": None}
 

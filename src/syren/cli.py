@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -9,11 +10,12 @@ from typing import Annotated, Any
 
 import typer
 
-from syren import __version__, config, dataset, layout_library, setup
+from syren import __version__, config, setup
 from syren.bridge.client import BlenderClient, BlenderUnavailable, BridgeError
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
-from syren.layouts import read_layout
+from syren.dataset import dataset, index, layout_library
+from syren.dataset.layouts import read_layout
 from syren.mcp_server import create_server
 from syren.steps import Steps
 from syren.tools.basic import HINT
@@ -94,9 +96,9 @@ def setup_computer(
         steps.todo(
             "Connect your AI client",
             "Claude Code:",
-            f"  claude {' '.join(setup.register_arguments(serve))}",
+            f"  claude {subprocess.list2cmdline(setup.register_arguments(serve))}",
             "Other clients:",
-            f'  command "{serve[0]}", arguments {json.dumps(serve[1:])}',
+            f"  command {json.dumps(serve[0])}, arguments {json.dumps(serve[1:])}",
         )
         left.append("connect your AI client")
     steps.finish(_summary(left))
@@ -367,7 +369,7 @@ def _report_skipped(skipped: list[str]) -> None:
 def dataset_index(project: str) -> None:
     """List the plain renders of a project in index.json, with the labels visible in each."""
     with _explained():
-        path, skipped = dataset.build_index(Settings().out_dir / project)
+        path, skipped = index.build_index(Settings().out_dir / project)
     _report_skipped(skipped)
     typer.echo(path)
 
@@ -392,7 +394,7 @@ def dataset_export(
         if script is None:
             save, rules = layout_library.new_layout(settings, layout)
         elif layout is None:
-            save, rules = dataset.load_layout(script), None
+            save, rules = dataset.load_layout_script(script), None
         else:
             raise ValueError("give a layout or a script, not both")
         target, count, skipped = dataset.export(
@@ -424,7 +426,7 @@ def dataset_test(
     """Try a layout on three made-up images, without Blender and without keeping files."""
     with _explained():
         if layout.endswith(".py"):
-            _show_script_trial(dataset.try_layout(dataset.load_layout(Path(layout))))
+            _show_script_trial(dataset.try_layout(dataset.load_layout_script(Path(layout))))
         else:
             from_file = layout.endswith(".json")
             _show_preview(

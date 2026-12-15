@@ -1,19 +1,21 @@
 import json
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import bpy
 import pytest
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 from syren.blender_side import render as render_module
-from syren.blender_side.camera import create_camera
+from syren.blender_side.camera import create_camera, pose_camera
 from syren.blender_side.objects import create_box, create_cylinder
 from syren.blender_side.render import render_image
-from syren.dataset import add_label_mask, add_visible_boxes, try_layout
+from syren.dataset.dataset import add_label_mask, add_visible_boxes, enlarge, try_layout
+from syren.formats import FORMATS, ImageFormat
 
 SIZE = (64, 48)
 
@@ -91,6 +93,56 @@ def test_numbering_continues_after_the_highest_existing_file(tmp_path: Path) -> 
     folder.mkdir()
     (folder / "0007.png").write_bytes(b"x")
     assert render(tmp_path)["number"] == 8
+
+
+def test_two_renders_that_start_at_once_get_different_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    # both renders list the folder before either has written a file
+    monkeypatch.setattr(Path, "iterdir", lambda _self: iter([]))
+    first = render_module._reserve_next_image(str(tmp_path), ".png")
+    second = render_module._reserve_next_image(str(tmp_path), ".png")
+    assert (first[2], second[2]) == (1, 2)
+    assert sorted(p.name for p in folder.glob("*.json")) == ["0001.json", "0002.json"]
+
+
+def test_a_number_is_reserved_by_an_empty_json_before_rendering(tmp_path: Path) -> None:
+    _, image, number = render_module._reserve_next_image(str(tmp_path), ".png")
+    reservation = image.with_suffix(".json")
+    assert (number, image.name) == (1, "0001.png")
+    assert reservation.read_bytes() == b""
+
+
+def test_a_reserved_number_is_skipped(tmp_path: Path) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / "0003.json").write_bytes(b"")
+    assert render(tmp_path)["number"] == 4
+
+
+def test_a_failed_render_frees_its_number(tmp_path: Path) -> None:
+    with pytest.raises(TypeError):
+        render(tmp_path, engine="NO_SUCH_ENGINE")
+    assert list((tmp_path / "untitled").iterdir()) == []
+    assert render(tmp_path)["number"] == 1
+
+
+def test_a_failed_render_removes_every_file_of_its_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "untitled"
+    folder.mkdir()
+    (folder / "0001.png").write_bytes(b"kept")
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("the depth pass broke")
+
+    monkeypatch.setattr(render_module, "_write_depth", broken)
+    with pytest.raises(RuntimeError, match="the depth pass broke"):
+        render(tmp_path, depth=True)
+    assert sorted(p.name for p in folder.iterdir()) == ["0001.png"]
 
 
 def test_an_unsaved_project_renders_into_untitled(tmp_path: Path) -> None:
@@ -184,6 +236,65 @@ def test_cycles_renders_on_the_gpu_when_one_is_present(tmp_path: Path) -> None:
     assert image_size(info["image_path"]) == SIZE
 
 
+class FakeCyclesPreferences:
+    def __init__(self, supported: tuple[str, ...], devices: list[SimpleNamespace]) -> None:
+        self.supported = supported
+        self.devices = devices
+        self.chosen = "NONE"
+
+    @property
+    def compute_device_type(self) -> str:
+        return self.chosen
+
+    @compute_device_type.setter
+    def compute_device_type(self, kind: str) -> None:
+        if kind not in self.supported:
+            raise TypeError(kind)
+        self.chosen = kind
+
+    def refresh_devices(self) -> None:
+        pass
+
+
+def fake_gpus(monkeypatch: pytest.MonkeyPatch, *kinds: str) -> FakeCyclesPreferences:
+    devices = [SimpleNamespace(type=kind, use=False) for kind in ("CPU", *kinds)]
+    cycles = FakeCyclesPreferences(("CUDA", "HIP", "ONEAPI"), devices)
+    addons = {"cycles": SimpleNamespace(preferences=cycles)}
+    context = SimpleNamespace(preferences=SimpleNamespace(addons=addons))
+    monkeypatch.setattr(render_module, "bpy", SimpleNamespace(context=context))
+    return cycles
+
+
+def test_the_first_gpu_type_with_a_device_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    cycles = fake_gpus(monkeypatch, "HIP", "HIP", "ONEAPI")
+    render_module._use_gpu()
+    assert cycles.compute_device_type == "HIP"
+    assert [d.type for d in cycles.devices if d.use] == ["HIP", "HIP"]
+
+
+def test_asking_for_a_gpu_without_one_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    cycles = fake_gpus(monkeypatch)
+    with pytest.raises(ValueError, match="no gpu device"):
+        render_module._use_gpu()
+    assert not any(d.use for d in cycles.devices)
+
+
+def test_cycles_is_set_to_the_gpu_only_when_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(render_module, "_use_gpu", lambda: calls.append("gpu"))
+    scene: Any = bpy.context.scene
+    render_module._set_samples(scene, "CYCLES", 4, "GPU")
+    assert (scene.cycles.device, calls) == ("GPU", ["gpu"])
+    render_module._set_samples(scene, "CYCLES", 4, "CPU")
+    assert (scene.cycles.device, calls) == ("CPU", ["gpu"])
+
+
+def test_eevee_gets_the_sample_count() -> None:
+    scene: Any = bpy.context.scene
+    render_module._set_samples(scene, "BLENDER_EEVEE", 7, "CPU")
+    assert scene.eevee.taa_render_samples == 7
+
+
 def test_the_metadata_records_the_profile_lens_and_aperture(tmp_path: Path) -> None:
     create_camera(
         "phone",
@@ -195,10 +306,15 @@ def test_the_metadata_records_the_profile_lens_and_aperture(tmp_path: Path) -> N
         f_number=1.6,
         profile="iphone_13",
         lens="main",
+        mode="48mp",
+        zoom=7,
+        digital_zoom=1.4,
     )
     meta = json.loads(Path(render(tmp_path, camera_name="phone")["metadata_path"]).read_text())
     camera = meta["camera"]
     assert (camera["profile"], camera["lens"]) == ("iphone_13", "main")
+    assert camera["mode"] == "48mp"
+    assert (camera["zoom"], camera["digital_zoom"]) == (7, 1.4)
     assert camera["f_number"] == pytest.approx(1.6)
     assert camera["focus_distance_mm"] == pytest.approx(4000, rel=0.02)
 
@@ -207,6 +323,8 @@ def test_a_camera_without_a_profile_or_aperture_records_nulls(tmp_path: Path) ->
     camera = json.loads(Path(render(tmp_path)["metadata_path"]).read_text())["camera"]
     assert camera["profile"] is None
     assert camera["lens"] is None
+    assert camera["mode"] is None
+    assert (camera["zoom"], camera["digital_zoom"]) == (None, None)
     assert camera["f_number"] is None
     assert camera["focus_distance_mm"] is None
 
@@ -405,6 +523,7 @@ def test_the_samples_for_layout_scripts_look_like_real_renders(tmp_path: Path) -
     sample = try_layout(lambda _render, _out: None).sample
     assert sample.camera.keys() == meta["camera"].keys()
     assert sample.camera["intrinsics_px"].keys() == meta["camera"]["intrinsics_px"].keys()
+    assert sample.camera["frame"].keys() == meta["camera"]["frame"].keys()
     assert sample.target is not None
     assert sample.target.keys() == meta["target"].keys()
 
@@ -538,3 +657,120 @@ def test_a_failed_ground_truth_render_leaves_the_scene_as_it_was(
     assert camera.dof.use_dof
     assert bpy.data.objects["table"].pass_index == 0
     assert (len(bpy.data.scenes), len(bpy.data.node_groups)) == (1, 0)
+
+
+SQUARE: dict[str, Any] = {
+    "sensor_width_mm": 7.2,
+    "resolution_px": (48, 48),
+    "frame": {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "crop": {"aspect_ratio": 1}},
+}
+
+
+def test_the_json_holds_the_full_frame_and_the_crop(tmp_path: Path) -> None:
+    whole = metadata(render(tmp_path))["camera"]
+    assert whole["frame"] == {
+        "sensor_width_mm": pytest.approx(9.6),
+        "resolution_px": [64, 48],
+        "portrait": False,
+        "crop": None,
+        "detail_width_px": None,
+    }
+    assert whole["rendered_px"] == whole["resolution_px"]
+    pose_camera("cam", **SQUARE)
+    cut = metadata(render(tmp_path))["camera"]
+    assert cut["frame"] == SQUARE["frame"]
+    assert cut["resolution_px"] == [48, 48]
+    assert cut["intrinsics_px"]["fx"] == pytest.approx(whole["intrinsics_px"]["fx"])
+
+
+def test_a_cropped_render_is_the_centre_of_the_full_one(tmp_path: Path) -> None:
+    bpy.data.objects["table"]["label"] = "table"
+    pose_camera("cam", frame_offset_pct=(0, 0))
+    full = render(tmp_path, samples=64)
+    pose_camera("cam", **SQUARE)
+    cut = render(tmp_path, samples=64)
+    centre = (8, 0, 56, 48)
+    with Image.open(full["object_mask_path"]) as whole, Image.open(cut["object_mask_path"]) as part:
+        assert part.size == (48, 48)
+        assert part.tobytes() == whole.crop(centre).tobytes()
+        assert len(set(part.tobytes())) > 1
+    with Image.open(full["image_path"]) as whole, Image.open(cut["image_path"]) as part:
+        differences = ImageChops.difference(part.convert("RGB"), whole.crop(centre).convert("RGB"))
+        # cycles noise differs between the two, the picture does not
+        assert max(ImageStat.Stat(differences).mean) < 3
+
+
+def half(**changes: Any) -> dict[str, Any]:
+    frame = {"sensor_width_mm": 9.6, "resolution_px": [64, 48], "detail_width_px": 32}
+    pose = {"sensor_width_mm": 9.6, "resolution_px": SIZE, **changes}
+    return {**pose, "frame": {**frame, "portrait": False, "crop": None}}
+
+
+@pytest.mark.parametrize(
+    ("changes", "detail", "rendered"),
+    [
+        ({}, 32, [32, 24]),
+        ({"resolution_px": (48, 64), "sensor_width_mm": 7.2}, 32, [24, 32]),
+        ({"resolution_px": (64, 33)}, 32, [32, 16]),
+        ({"resolution_px": (6, 48), "sensor_width_mm": 1.2}, 32, [4, 24]),
+        ({}, 64, [64, 48]),
+        ({}, 100, [64, 48]),
+    ],
+    ids=["full", "upright", "cropped", "least blender renders", "enough detail", "small preview"],
+)
+def test_part_of_a_sensor_is_rendered_with_the_pixels_it_has(
+    tmp_path: Path, changes: dict[str, Any], detail: int, rendered: list[int]
+) -> None:
+    pose = half(**changes)
+    pose["frame"]["detail_width_px"] = detail
+    pose_camera("cam", **pose)
+    info = render(tmp_path)
+    assert image_size(info["image_path"]) == tuple(rendered)
+    camera = metadata(info)["camera"]
+    assert camera["resolution_px"] == camera["rendered_px"] == info["resolution_px"] == rendered
+    if detail == 32:
+        assert info["enlarge"]["size_px"] == list(pose["resolution_px"])
+    else:
+        assert info["enlarge"] is None
+
+
+def test_an_image_to_enlarge_is_written_without_loss(tmp_path: Path) -> None:
+    scene: Any = bpy.context.scene
+    scene.render.image_settings.quality = 71
+    scene.render.image_settings.color_depth = "16"
+    pose_camera("cam", **half())
+    info = render(tmp_path, file_format="JPEG", extension=".jpg")
+    assert Path(info["image_path"]).name == metadata(info)["image"] == "0001.png"
+    assert (info["format"], metadata(info)["format"]) == ("PNG", "PNG")
+    assert info["enlarge"] == {"size_px": list(SIZE), "quality": 71}
+    with Image.open(info["image_path"]) as image:
+        assert image.mode == "RGB"
+    assert scene.render.image_settings.color_depth == "16"
+
+
+@pytest.mark.parametrize("size", [(64, 48), (64, 33)])
+def test_an_enlarged_image_shows_every_point_where_the_json_says(
+    tmp_path: Path, size: tuple[int, int]
+) -> None:
+    pin = create_box("pin", (500, 100, 500), (300, 0, 900))
+    bpy.data.objects[pin["name"]]["label"] = "pin"
+    pose_camera("cam", frame_offset_pct=(0, 0), **half(resolution_px=size))
+    info = render(tmp_path, boxes=True, depth=True, normals=True)
+    path = Path(info["metadata_path"])
+    image = enlarge(path, size, FORMATS[ImageFormat.PNG], 90)
+    add_visible_boxes(path)
+    render_json = json.loads(path.read_text())
+    files = [image, *(tmp_path / "untitled" / render_json[k] for k in ("object_mask", "depth"))]
+    for file in files:
+        with Image.open(file) as opened:
+            assert opened.size == size
+    (entry,) = render_json["objects"]
+    camera = bpy.data.objects["cam"]
+    assert render_json["camera"]["rendered_px"] == [32, round(size[1] / 2)]
+    seen = render_json["camera"]["intrinsics_px"]
+    view = camera.matrix_world.normalized().inverted() @ Vector((0.3, -0.05, 1.15))
+    point = (seen["cx"] - seen["fx"] * view.x / view.z, seen["cy"] + seen["fy"] * view.y / view.z)
+    with Image.open(tmp_path / "untitled" / render_json["object_mask"]) as ids:
+        assert ids.getpixel((int(point[0]), int(point[1]))) == entry["id"]
+    # the mask has steps of two pixels, one of the sensor
+    assert entry["box_px"] == pytest.approx(entry["full_box_px"], abs=2)

@@ -25,7 +25,7 @@ jobs:
           uv run coverage combine
           uv run coverage report --fail-under=80 $OMIT
       - name: Coverage of changed lines
-        if: github.event_name == 'pull_request' && !inputs.all-tiers
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
         env:
           OMIT: ${{ !inputs.all-tiers && '--omit=src/syren/blender_side/*' || '' }}
         run: |

@@ -8,18 +8,18 @@ from typing import Any, Literal
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call
 from syren.config import Settings
-from syren.dataset import (
+from syren.dataset.dataset import (
     Layout,
-    Rules,
     add_label_mask,
     add_render,
     add_visible_boxes,
-    check_split,
+    enlarge,
     remove_object_mask,
     renders_for,
 )
+from syren.dataset.layout_library import layout_for
+from syren.dataset.state import Rules, check_split
 from syren.formats import FORMATS, ImageFormat, format_settings
-from syren.layout_library import layout_for
 from syren.projects import check_name
 
 ENGINES = {"cycles": "CYCLES", "eevee": "BLENDER_EEVEE", "workbench": "BLENDER_WORKBENCH"}
@@ -37,6 +37,42 @@ class RenderOptions:
     samples: int = 64
     device: Literal["cpu", "gpu"] = "cpu"
     needs: frozenset[str] = MASKS
+
+
+@dataclass(frozen=True)
+class Switches:
+    format: ImageFormat | None = None
+    quality: int | None = None
+    masks: bool = True
+    depth: bool = False
+    normals: bool = False
+    boxes: bool = False
+
+    @property
+    def needs(self) -> frozenset[str]:
+        return frozenset(
+            {
+                *(MASKS if self.masks else ()),
+                *(BOXES if self.boxes else ()),
+                *(("depth",) if self.depth else ()),
+                *(("normals",) if self.normals else ()),
+            }
+        )
+
+    def refuse_with(self, dataset: "OpenDataset") -> None:
+        given = {
+            "format": self.format is not None,
+            "quality": self.quality is not None,
+            "masks": not self.masks,
+            "depth": self.depth,
+            "normals": self.normals,
+            "boxes": self.boxes,
+        }
+        if dataset.rules.layout is not None and any(given.values()):
+            raise ValueError(
+                f"the layout {dataset.rules.layout.name} decides what is rendered and saved, "
+                f"so leave out {', '.join(key for key, used in given.items() if used)}"
+            )
 
 
 def render_image(
@@ -64,6 +100,16 @@ def render_image(
     for key in ("image_path", "object_mask_path", "depth_path", "normals_path"):
         if info.get(key) is not None:
             _check_written(Path(info[key]))
+    larger = info.pop("enlarge", None)
+    if larger is not None:
+        width, height = larger["size_px"]
+        quality = options.quality or larger["quality"]
+        image = enlarge(Path(info["metadata_path"]), (width, height), spec, quality)
+        info |= {
+            "image_path": str(image),
+            "format": spec.blender_format,
+            "resolution_px": [width, height],
+        }
     if info.get("object_mask_path") is not None:
         _use_object_mask(info, options.needs)
     return info

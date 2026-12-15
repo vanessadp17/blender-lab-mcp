@@ -1,0 +1,26 @@
+{
+  "name": "Google Pixel 8",
+  "maker": "Google",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 6.9,
+      "equivalent_focal_mm": 24,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 1.68,
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Dixie_Grill_%26_Grocery.jpg"
+    },
+    "ultrawide": {
+      "focal_length_mm": 1.95,
+      "equivalent_focal_mm": 13,
+      "resolution_px": [
+        4080,
+        3072
+      ],
+      "f_number": 2.2,
+      "source": "EXIF of https://commons.wikimedia.org/wiki/File:Born_Ruffians_performing_in_Windsor_in_2023.jpg"
+    }
+  }
+}

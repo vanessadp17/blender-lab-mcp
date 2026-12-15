@@ -6,9 +6,8 @@ from syren.bridge.client import BlenderClient
 from syren.config import Settings
 from syren.formats import ImageFormat
 from syren.rendering import (
-    BOXES,
-    MASKS,
     RenderOptions,
+    Switches,
     open_dataset,
     render_image,
     render_into_dataset,
@@ -60,7 +59,9 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         Renders the scene camera unless camera_name is given. The image is numbered 0001, 0002 and
         so on, with a json of the same number holding the camera pose in millimetres, its optics,
         pixel intrinsics and the aim. quality (1 to 100) applies to jpeg only. samples applies to
-        cycles and eevee, and device to cycles. Blender must run on this machine.
+        cycles and eevee, and device to cycles. Blender must run on this machine. Where a camera
+        uses a part of its sensor with fewer pixels than the photo, the image and all that belongs
+        to it are enlarged, and rendered_px in the json is the size before that.
 
         When the scene has labelled objects, two masks of the same size are saved beside the image:
         mask_path is 8-bit grey with the label id of each pixel, object_mask_path is 16-bit grey
@@ -90,12 +91,7 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
         split puts the image in that split of the layout, such as train or val; without it the one
         furthest below its share is taken.
         """
-        needs = {
-            *(MASKS if masks else ()),
-            *(BOXES if boxes else ()),
-            *(("depth",) if depth else ()),
-            *(("normals",) if normals else ()),
-        }
+        switches = Switches(format, quality, masks, depth, normals, boxes)
         options = RenderOptions(
             camera_name=camera_name,
             format=format or ImageFormat.PNG,
@@ -103,24 +99,12 @@ def register(server: FastMCP, client: BlenderClient, settings: Settings) -> None
             engine=engine,
             samples=samples,
             device=device,
-            needs=frozenset(needs),
+            needs=switches.needs,
         )
         if dataset is None:
             if layout is not None or split is not None:
                 raise ValueError("layout and split need a dataset")
             return render_image(client, settings.out_dir, options, settings.render_timeout)
         opened = open_dataset(client, settings, dataset, layout, split)
-        changed = {
-            "format": format is not None,
-            "quality": quality is not None,
-            "masks": not masks,
-            "depth": depth,
-            "normals": normals,
-            "boxes": boxes,
-        }
-        if opened.rules.layout is not None and any(changed.values()):
-            raise ValueError(
-                f"the layout {opened.rules.layout.name} decides what is rendered and saved, "
-                f"so leave out {', '.join(key for key, given in changed.items() if given)}"
-            )
+        switches.refuse_with(opened)
         return render_into_dataset(client, opened, options, settings.render_timeout, split)

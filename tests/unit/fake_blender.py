@@ -26,6 +26,12 @@ def arguments(request: dict[str, Any]) -> dict[str, Any]:
     return ast.literal_eval(code[code.rindex("(**{") + 3 : code.rindex(")")])
 
 
+def called(request: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    line = next(line for line in request["code"].splitlines() if line.startswith("result = "))
+    function, _, rest = line.removeprefix("result = ").partition("(**")
+    return function, ast.literal_eval(rest.removesuffix(")"))
+
+
 def asks_for_the_project(request: dict[str, Any]) -> bool:
     return "out_dir" not in arguments(request)
 

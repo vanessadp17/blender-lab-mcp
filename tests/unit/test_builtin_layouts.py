@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from syren.dataset import _write_samples as write_samples
-from syren.dataset import add_render, try_layout
-from syren.layout_writer import compile_layout
-from syren.layouts import BUILTIN_DIR, load, resolve
+from syren.dataset.dataset import add_render, try_layout
+from syren.dataset.layout_writer import compile_layout
+from syren.dataset.layouts import BUILTIN_DIR, load, resolve
+from syren.dataset.samples import write_samples
 
 
 def build(tmp_path: Path, name: str) -> Path:

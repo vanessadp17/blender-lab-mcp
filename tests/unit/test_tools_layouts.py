@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from syren.layout_writer import FIELDS
+from syren.dataset.layout_writer import FIELDS
 from tests.mcp_helpers import call, call_text, server_for
 
 

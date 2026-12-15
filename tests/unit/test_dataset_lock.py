@@ -8,13 +8,14 @@ from typing import IO
 import pytest
 from PIL import Image
 
-from syren import dataset
-from syren.dataset import Rules, add_render, default_layout, export, load_state
+from syren.dataset import state
+from syren.dataset.dataset import add_render, default_layout, export
+from syren.dataset.state import Rules, load_state
 
 HOLD = """
 import sys, time
 from pathlib import Path
-from syren.dataset import locked
+from syren.dataset.state import locked
 with locked(Path(sys.argv[1])):
     print("held", flush=True)
     time.sleep(60)
@@ -22,7 +23,7 @@ with locked(Path(sys.argv[1])):
 ADD = """
 import sys
 from pathlib import Path
-from syren.dataset import add_render, default_layout
+from syren.dataset.dataset import add_render, default_layout
 for _ in range(8):
     add_render(Path(sys.argv[1]), Path(sys.argv[2]), default_layout)
 """
@@ -72,7 +73,7 @@ def test_several_processes_can_add_to_one_dataset(plain: Path) -> None:
 def test_a_dataset_in_use_by_another_process_is_named_in_the_error(
     plain: Path, holder: subprocess.Popen[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dataset, "LOCK_WAIT_S", 0.1)
+    monkeypatch.setattr(state, "LOCK_WAIT_S", 0.1)
     target = plain.with_name("chairs")
     with pytest.raises(ValueError, match="chairs is in use"):
         add_render(plain, target, default_layout)
@@ -84,7 +85,7 @@ def test_a_process_that_was_killed_leaves_no_lock_behind(
 ) -> None:
     holder.kill()
     holder.wait()
-    monkeypatch.setattr(dataset, "LOCK_WAIT_S", 5)
+    monkeypatch.setattr(state, "LOCK_WAIT_S", 5)
     assert add_render(plain, plain.with_name("chairs"), default_layout).number == 1
     assert list(plain.parent.glob("*.lock")) == []
 
@@ -92,7 +93,7 @@ def test_a_process_that_was_killed_leaves_no_lock_behind(
 def test_the_dataset_is_locked_until_its_shared_files_are_written(
     plain: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dataset, "LOCK_WAIT_S", 0.1)
+    monkeypatch.setattr(state, "LOCK_WAIT_S", 0.1)
     target = plain.with_name("chairs")
     seen: list[str] = []
 
@@ -108,7 +109,7 @@ def test_the_dataset_is_locked_until_its_shared_files_are_written(
 
 
 def test_an_export_locks_its_dataset(plain: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(dataset, "LOCK_WAIT_S", 0.1)
+    monkeypatch.setattr(state, "LOCK_WAIT_S", 0.1)
 
     def try_to_read() -> None:
         with pytest.raises(ValueError, match="in use"):

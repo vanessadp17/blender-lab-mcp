@@ -6,19 +6,19 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.dataset import (
+from syren.dataset.dataset import (
     LayoutError,
     Render,
     add_label_mask,
     add_render,
     add_visible_boxes,
-    build_index,
     default_layout,
     export,
-    load_layout,
+    load_layout_script,
     remove_object_mask,
     try_layout,
 )
+from syren.dataset.index import build_index
 
 SIZE = (4, 2)
 CAMERA = {"name": "cam", "resolution_px": list(SIZE)}
@@ -92,6 +92,21 @@ def test_the_index_is_rebuilt_and_skips_a_render_without_its_image(shop: Path) -
     path, skipped = build_index(shop)
     assert skipped == ["0001.json"]
     assert [r["image"] for r in json.loads(path.read_text())["renders"]] == ["0002.png"]
+
+
+def test_the_index_skips_a_render_that_is_still_running(shop: Path) -> None:
+    add_plain(shop, 1)
+    (shop / "0002.json").write_bytes(b"")
+    path, skipped = build_index(shop)
+    assert skipped == ["0002.json"]
+    assert [r["image"] for r in json.loads(path.read_text())["renders"]] == ["0001.png"]
+
+
+def test_export_skips_a_render_that_is_still_running(shop: Path) -> None:
+    add_masked(shop, 1)
+    (shop / "0002.json").write_bytes(b"")
+    _, count, skipped = export(shop, "chairs", default_layout)
+    assert (count, skipped) == (1, ["0002.json"])
 
 
 def test_the_index_keeps_fields_it_does_not_know(shop: Path) -> None:
@@ -209,7 +224,7 @@ def test_a_dataset_holds_at_most_255_labels(shop: Path) -> None:
 def test_a_script_replaces_the_default_layout(
     shop: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    save = load_layout(
+    save = load_layout_script(
         script(
             tmp_path,
             "import shutil\nprint('loading')\n"
@@ -226,7 +241,7 @@ def test_a_script_replaces_the_default_layout(
 
 
 def test_a_failing_script_shows_its_line_and_uses_up_the_number(shop: Path, tmp_path: Path) -> None:
-    save = load_layout(script(tmp_path, "def save(render, out):\n    render.lables\n"))
+    save = load_layout_script(script(tmp_path, "def save(render, out):\n    render.lables\n"))
     with pytest.raises(LayoutError, match=r"(?s)my_layout\.py.*line 2.*lables"):
         add_render(add_masked(shop, 1), shop / "chairs", save)
     assert add_render(add_masked(shop, 2), shop / "chairs", default_layout).number == 2
@@ -243,16 +258,16 @@ def test_a_failing_script_shows_its_line_and_uses_up_the_number(shop: Path, tmp_
 )
 def test_a_script_that_cannot_be_used_is_an_error(tmp_path: Path, body: str, message: str) -> None:
     with pytest.raises(LayoutError, match=message):
-        load_layout(script(tmp_path, body))
+        load_layout_script(script(tmp_path, body))
 
 
 def test_a_missing_script_is_named_in_the_error(tmp_path: Path) -> None:
     with pytest.raises(LayoutError, match="gone"):
-        load_layout(tmp_path / "gone.py")
+        load_layout_script(tmp_path / "gone.py")
 
 
 def test_a_script_cannot_stop_the_server(shop: Path, tmp_path: Path) -> None:
-    save = load_layout(script(tmp_path, "def save(render, out):\n    raise SystemExit\n"))
+    save = load_layout_script(script(tmp_path, "def save(render, out):\n    raise SystemExit\n"))
     with pytest.raises(LayoutError, match="SystemExit"):
         add_render(add_masked(shop, 1), shop / "chairs", save)
 
@@ -288,7 +303,7 @@ def test_a_failed_export_leaves_nothing_behind(shop: Path, tmp_path: Path) -> No
     body = "def save(r, out):\n    (out / str(r.number)).touch()\n    assert r.number < 2\n"
     before = sorted(shop.iterdir())
     with pytest.raises(LayoutError, match="AssertionError"):
-        export(shop, "chairs", load_layout(script(tmp_path, body)))
+        export(shop, "chairs", load_layout_script(script(tmp_path, body)))
     assert sorted(shop.iterdir()) == before
 
 
@@ -323,7 +338,7 @@ def test_trying_a_layout_names_the_images_it_did_not_save(tmp_path: Path) -> Non
         "    for label in render.labels or {}:\n"
         "        shutil.copy(render.image, out / f'{label}_{render.number}.png')\n"
     )
-    report = try_layout(load_layout(script(tmp_path, body)))
+    report = try_layout(load_layout_script(script(tmp_path, body)))
     assert report.files == ["chair_1.png", "chair_2.png", "lamp_2.png", "table_1.png"]
     assert report.unsaved == ["sample_dataset_img_3"]
 
@@ -331,7 +346,7 @@ def test_trying_a_layout_names_the_images_it_did_not_save(tmp_path: Path) -> Non
 def test_the_script_in_the_readme_groups_renders_by_label(tmp_path: Path) -> None:
     readme = (Path(__file__).parents[2] / "README.md").read_text(encoding="utf-8")
     body = next(b for b in readme.split("```python\n")[1:] if "def save" in b).split("```")[0]
-    report = try_layout(load_layout(script(tmp_path, body)))
+    report = try_layout(load_layout_script(script(tmp_path, body)))
     for label in ("chair", "lamp", "table"):
         assert f"{label}/metadata.json" in report.files
     assert "chair/masks/objects/sample_dataset_img_2_objects.png" in report.files
@@ -443,4 +458,4 @@ def test_the_default_layout_saves_depth_and_normals(shop: Path) -> None:
 
 def test_a_script_may_write_text_in_another_encoding(tmp_path: Path) -> None:
     body = "def save(r, out):\n    (out / 'a.txt').write_bytes(bytes([0x43, 0xe9]))\n"
-    assert try_layout(load_layout(script(tmp_path, body))).files == ["a.txt"]
+    assert try_layout(load_layout_script(script(tmp_path, body))).files == ["a.txt"]

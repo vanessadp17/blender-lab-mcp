@@ -1,0 +1,35 @@
+{
+  "name": "iPhone 15",
+  "maker": "Apple",
+  "lenses": {
+    "main": {
+      "focal_length_mm": 5.96,
+      "equivalent_focal_mm": 26,
+      "resolution_px": [
+        5712,
+        4284
+      ],
+      "f_number": 1.6,
+      "source": "EXIF of https://www.flickr.com/photos/203133418@N04/55171730201/meta; 24 MP default per Apple",
+      "modes": {
+        "48mp": {
+          "resolution_px": [
+            8064,
+            6048
+          ],
+          "source": "EXIF of https://commons.wikimedia.org/wiki/File:Xumishan_Grottoes_80.jpg"
+        }
+      }
+    },
+    "ultrawide": {
+      "focal_length_mm": 1.54,
+      "equivalent_focal_mm": 14,
+      "resolution_px": [
+        4032,
+        3024
+      ],
+      "f_number": 2.4,
+      "source": "EXIF of https://www.flickr.com/photos/202447656@N06/55678349883/meta"
+    }
+  }
+}

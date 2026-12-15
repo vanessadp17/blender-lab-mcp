@@ -115,6 +115,9 @@ def test_a_created_camera_lists_its_optics_pose_and_aim() -> None:
         f_number=1.6,
         profile="iphone_17",
         lens="main",
+        mode="48mp",
+        zoom=7,
+        digital_zoom=1.4,
         **PHONE,
     )
     [camera] = list_cameras()["cameras"]
@@ -127,6 +130,8 @@ def test_a_created_camera_lists_its_optics_pose_and_aim() -> None:
     assert camera["fov_deg"] == pytest.approx(created["fov_deg"])
     assert camera["profile"] == "iphone_17"
     assert camera["lens"] == "main"
+    assert camera["mode"] == "48mp"
+    assert (camera["zoom"], camera["digital_zoom"]) == (7, 1.4)
     assert camera["f_number"] == pytest.approx(1.6)
     assert camera["focus_distance_mm"] == pytest.approx(created["focus_distance_mm"])
     assert camera["target"]["name"] == "table"
@@ -155,6 +160,8 @@ def test_a_bare_camera_lists_blender_optics_and_no_aim() -> None:
     assert camera["resolution_px"] == [1920, 1080]
     assert camera["profile"] is None
     assert camera["lens"] is None
+    assert camera["mode"] is None
+    assert (camera["zoom"], camera["digital_zoom"]) == (None, None)
     assert camera["f_number"] is None
     assert camera["focus_distance_mm"] is None
     assert camera["target"] is None

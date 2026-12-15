@@ -5,8 +5,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from syren.dataset import LayoutError, add_render, export, try_layout
-from syren.layout_writer import compile_layout
+from syren.dataset.dataset import LayoutError, add_render, export, try_layout
+from syren.dataset.layout_writer import compile_layout
 
 SIZE = (4, 2)
 CHAIR = {"id": 1, "name": "chair a", "label": "chair", "parent_id": None}
