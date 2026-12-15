@@ -8,15 +8,7 @@ from typing import Any, TypeGuard
 
 from PIL import Image
 
-from syren.dataset.dataset import (
-    SAMPLE_CAMERA,
-    SAMPLE_TARGET,
-    Layout,
-    LayoutError,
-    Render,
-    Rules,
-    StoredLayout,
-)
+from syren.dataset.dataset import Layout, LayoutError, Render
 from syren.dataset.layouts import (
     PIXEL_FORMATS,
     FileEntry,
@@ -27,6 +19,8 @@ from syren.dataset.layouts import (
     safe_name,
 )
 from syren.dataset.regions import visible_boxes
+from syren.dataset.samples import SAMPLE_CAMERA, SAMPLE_TARGET
+from syren.dataset.state import Rules, StoredLayout
 
 JPEG_QUALITY = 95
 LOOPS = {"images": {"image"}, "objects": {"image", "object"}, "labels": {"label"}}

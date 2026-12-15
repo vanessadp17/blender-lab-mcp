@@ -14,7 +14,7 @@ from syren import __version__, config, setup
 from syren.bridge.client import BlenderClient, BlenderUnavailable, BridgeError
 from syren.bridge.snippets import build_call
 from syren.config import ENV_PREFIX, Settings
-from syren.dataset import dataset, layout_library
+from syren.dataset import dataset, index, layout_library
 from syren.dataset.layouts import read_layout
 from syren.mcp_server import create_server
 from syren.steps import Steps
@@ -369,7 +369,7 @@ def _report_skipped(skipped: list[str]) -> None:
 def dataset_index(project: str) -> None:
     """List the plain renders of a project in index.json, with the labels visible in each."""
     with _explained():
-        path, skipped = dataset.build_index(Settings().out_dir / project)
+        path, skipped = index.build_index(Settings().out_dir / project)
     _report_skipped(skipped)
     typer.echo(path)
 

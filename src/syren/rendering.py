@@ -10,16 +10,15 @@ from syren.bridge.snippets import build_call
 from syren.config import Settings
 from syren.dataset.dataset import (
     Layout,
-    Rules,
     add_label_mask,
     add_render,
     add_visible_boxes,
-    check_split,
     enlarge,
     remove_object_mask,
     renders_for,
 )
 from syren.dataset.layout_library import layout_for
+from syren.dataset.state import Rules, check_split
 from syren.formats import FORMATS, ImageFormat, format_settings
 from syren.projects import check_name
 
