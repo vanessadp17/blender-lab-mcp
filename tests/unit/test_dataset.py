@@ -12,13 +12,13 @@ from syren.dataset.dataset import (
     add_label_mask,
     add_render,
     add_visible_boxes,
-    build_index,
     default_layout,
     export,
     load_layout_script,
     remove_object_mask,
     try_layout,
 )
+from syren.dataset.index import build_index
 
 SIZE = (4, 2)
 CAMERA = {"name": "cam", "resolution_px": list(SIZE)}

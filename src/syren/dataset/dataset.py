@@ -1,56 +1,29 @@
 import json
-import re
 import runpy
 import shutil
 import sys
 import traceback
-from collections.abc import Callable, Generator, Mapping
-from contextlib import contextmanager, redirect_stdout, suppress
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from contextlib import redirect_stdout
+from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from filelock import FileLock, Timeout
 from PIL import Image
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
+from syren.dataset.index import PlainRender, plain_renders, read_plain, visible
 from syren.dataset.layouts import DATA_SUFFIXES
 from syren.dataset.regions import visible_boxes
+from syren.dataset.samples import write_samples
+from syren.dataset.state import Rules, locked, register_next_image, state_path, write_json
 from syren.formats import FormatSpec
 from syren.projects import check_name
 
-MAX_LABELS = 255
-LOCK_WAIT_S = 60
 VISIBLE = ("objects", "box")
 EXACT_FILES = ("object_mask", "depth", "normals")
-SAMPLE_CAMERA: dict[str, Any] = {
-    "name": "phone",
-    "profile": None,
-    "lens": None,
-    "mode": None,
-    "zoom": None,
-    "digital_zoom": None,
-    "f_number": None,
-    "focus_distance_mm": None,
-    "matrix_world": [[1, 0, 0, 0], [0, 0, -1, -3000], [0, 1, 0, 1000], [0, 0, 0, 1]],
-    "location_mm": [0, -3000, 1000],
-    "focal_length_mm": 6.9,
-    "sensor_width_mm": 9.6,
-    "sensor_height_mm": 3.2,
-    "resolution_px": [3, 1],
-    "rendered_px": [3, 1],
-    "frame": {
-        "sensor_width_mm": 9.6,
-        "resolution_px": [3, 1],
-        "portrait": False,
-        "crop": None,
-        "detail_width_px": None,
-    },
-    "intrinsics_px": {"fx": 2.15625, "fy": 2.15625, "cx": 1.5, "cy": 0.5},
-}
-SAMPLE_TARGET = {"name": "table 1", "point_mm": [0, 0, 1000], "frame_offset_pct": [0, 0]}
 
 
 class LayoutError(ValueError):
@@ -79,47 +52,6 @@ class Render(BaseModel):
 Layout = Callable[[Render, Path], object]
 
 
-class StoredLayout(BaseModel):
-    name: str
-    layout: dict[str, Any]
-
-
-class State(BaseModel):
-    next_number: int = 1
-    labels: dict[str, int] = {}
-    layout: StoredLayout | None = None
-    splits: dict[str, int] = {}
-
-
-def _default_name(project: str, dataset: str, number: int, _split: str | None) -> str:
-    prefix = dataset if f"{dataset}_".startswith(f"{project}_") else f"{project}_{dataset}"
-    return f"{prefix}_img_{number}"
-
-
-@dataclass(frozen=True)
-class Rules:
-    name: Callable[[str, str, int, str | None], str] = _default_name
-    splits: Mapping[str, float] = field(default_factory=dict[str, float])
-    needs: frozenset[str] = frozenset()
-    layout: StoredLayout | None = None
-    finish: Callable[[], None] = lambda: None
-
-
-class PlainRender(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    image: str
-    mask: str | None = None
-    object_mask: str | None = None
-    labels: dict[str, int] = {}
-    objects: list[dict[str, Any]] = []
-    camera: dict[str, Any]
-    target: dict[str, Any] | None = None
-    depth: str | None = None
-    depth_unit_mm: float | None = None
-    normals: str | None = None
-
-
 def default_layout(render: Render, out: Path) -> None:
     row: dict[str, Any] = {}
     for key, folder, source in (
@@ -136,7 +68,7 @@ def default_layout(render: Render, out: Path) -> None:
             shutil.copyfile(source, out / row[key])
     row["labels"] = None if render.labels is None else list(render.labels)
     row |= render.model_dump(mode="json", include={"objects", "camera", "target", "depth_unit_mm"})
-    _write_json(out / "labels.json", render.all_labels)
+    write_json(out / "labels.json", render.all_labels)
     with (out / "metadata.jsonl").open("a", encoding="utf-8") as file:
         file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -165,10 +97,10 @@ def add_render(
 
 
 def _add(metadata: Path, target: Path, save: Layout, rules: Rules, split: str | None) -> Render:
-    plain = _read_plain(metadata)
-    labels, objects = _visible(metadata, plain)
+    plain = read_plain(metadata)
+    labels, objects = visible(metadata, plain)
     project, dataset = target.parent.name, target.name
-    state, split = _register_next_image(target, plain.labels, rules, split)
+    state, split = register_next_image(target, plain.labels, rules, split)
     number = state.next_number - 1
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         render = Render(
@@ -205,7 +137,7 @@ def export(
 ) -> tuple[Path, int, list[str]]:
     rules = rules or Rules()
     check_name("dataset", name)
-    renders, skipped = _plain_renders(folder)
+    renders, skipped = plain_renders(folder)
     _check_complete(renders, rules.needs)
     names = (name if number == 0 else f"{name}_{number}" for number in count())
     target = next(path for path in (folder / name for name in names) if not path.exists())
@@ -217,7 +149,7 @@ def export(
             rules.finish()
         except BaseException:
             shutil.rmtree(target)
-            _state_path(target).unlink(missing_ok=True)
+            state_path(target).unlink(missing_ok=True)
             raise
     return target, len(renders), skipped
 
@@ -264,7 +196,7 @@ def try_layout(save: Layout, rules: Rules | None = None) -> Trial:
     with TemporaryDirectory(ignore_cleanup_errors=True) as work:
         folder = Path(work) / "sample"
         target = folder / "sample_dataset"
-        samples = [add_render(path, target, save, rules) for path in _write_samples(folder)]
+        samples = [add_render(path, target, save, rules) for path in write_samples(folder)]
         files = sorted(path for path in target.rglob("*") if path.is_file())
         saved = {path.read_bytes() for path in files}
         return Trial(
@@ -277,126 +209,6 @@ def try_layout(save: Layout, rules: Rules | None = None) -> Trial:
             },
             unsaved=[s.name for s in samples if s.image.read_bytes() not in saved],
         )
-
-
-def _write_samples(folder: Path) -> list[Path]:
-    folder.mkdir()
-    size = (3, 1)
-    paths: list[Path] = []
-    # the second adds a label and the third has no masks, the two cases scripts tend to miss
-    for number, labels in enumerate((["chair", "table"], ["chair", "lamp"], []), 1):
-        stem = f"{number:04d}"
-        Image.new("RGB", size, (80 * number, 120, 160)).save(folder / f"{stem}.png")
-        render: dict[str, Any] = {
-            "image": f"{stem}.png",
-            "camera": SAMPLE_CAMERA,
-            "target": SAMPLE_TARGET,
-        }
-        if labels:
-            render |= {
-                "mask": f"{stem}_mask.png",
-                "object_mask": f"{stem}_objects.png",
-                "labels": {label: i for i, label in enumerate(labels, 1)},
-                "objects": [
-                    {
-                        "id": i,
-                        "name": f"{label} 1",
-                        "label": label,
-                        "parent_id": None,
-                        "full_box_px": [i, 0, i + 1, 1],
-                        "box_px": [i, 0, i + 1, 1],
-                    }
-                    for i, label in enumerate(labels, 1)
-                ],
-            }
-            Image.frombytes("L", size, bytes([0, 1, 2])).save(folder / f"{stem}_mask.png")
-            wide = bytes([0, 0, 1, 0, 2, 0])
-            Image.frombytes("I;16", size, wide).save(folder / f"{stem}_objects.png")
-        if number == 1:
-            render |= {
-                "depth": f"{stem}_depth.png",
-                "depth_unit_mm": 0.5,
-                "normals": f"{stem}_normals.png",
-            }
-            Image.new("I;16", size, 6000).save(folder / render["depth"])
-            Image.new("RGB", size, (128, 128, 255)).save(folder / render["normals"])
-        paths.append(folder / f"{stem}.json")
-        _write_json(paths[-1], render)
-    return paths
-
-
-@contextmanager
-def locked(target: Path) -> Generator[None]:
-    path = target.with_name(f".{target.name}.lock")
-    lock = FileLock(path)
-    try:
-        lock.acquire(timeout=LOCK_WAIT_S)
-    except Timeout as exc:
-        raise ValueError(
-            f"the dataset {target.name} is in use by another syren process; try again later"
-        ) from exc
-    try:
-        yield
-    finally:
-        # only safe while the lock is held; on windows filelock deletes it after the release
-        with suppress(PermissionError):
-            path.unlink(missing_ok=True)
-        lock.release()
-
-
-def _state_path(target: Path) -> Path:
-    return target.with_name(f"{target.name}.state.json")
-
-
-def load_state(target: Path) -> State | None:
-    if not target.is_dir():
-        return None
-    with locked(target):
-        return _read_state(target)
-
-
-def _read_state(target: Path) -> State | None:
-    path = _state_path(target)
-    if target.is_dir() and path.is_file():
-        return State.model_validate_json(path.read_bytes())
-    return None
-
-
-def check_split(rules: Rules, split: str | None) -> None:
-    if split is not None and split not in rules.splits:
-        raise ValueError(f"unknown split {split!r}; {', '.join(rules.splits) or 'no splits here'}")
-
-
-def choose_split(target: Path, rules: Rules, images: int = 1) -> str | None:
-    state = load_state(target) or State()
-    return _next_split(rules, state.splits, images)
-
-
-def _next_split(rules: Rules, counts: Mapping[str, int], images: int = 1) -> str | None:
-    if not rules.splits:
-        return None
-    total = sum(counts.values()) + images
-    return max(rules.splits, key=lambda name: rules.splits[name] * total - counts.get(name, 0))
-
-
-def _register_next_image(
-    target: Path, labels: dict[str, int], rules: Rules, chosen: str | None
-) -> tuple[State, str | None]:
-    state = _read_state(target) or State(layout=rules.layout)
-    if state.layout != rules.layout:
-        raise ValueError(f"the dataset {target.name} was started with another layout")
-    check_split(rules, chosen)
-    split = chosen or _next_split(rules, state.splits)
-    if split is not None:
-        state.splits[split] = state.splits.get(split, 0) + 1
-    for label in labels:
-        state.labels.setdefault(label, len(state.labels) + 1)
-    if len(state.labels) > MAX_LABELS:
-        raise ValueError(f"a dataset holds at most {MAX_LABELS} labels")
-    state.next_number += 1
-    target.mkdir(parents=True, exist_ok=True)
-    _write_json(_state_path(target), state.model_dump())
-    return state, split
 
 
 def _remapped_mask(
@@ -412,71 +224,6 @@ def _remapped_mask(
         pixels = image.tobytes().translate(table)
         Image.frombytes("L", image.size, pixels).save(path)
     return path
-
-
-def build_index(folder: Path) -> tuple[Path, list[str]]:
-    renders, skipped = _plain_renders(folder)
-    entries: list[dict[str, Any]] = []
-    for path, plain in renders:
-        labels, objects = _visible(path, plain)
-        entries.append(
-            {
-                **plain.model_dump(mode="json"),
-                "visible_labels": labels,
-                "visible_objects": None if objects is None else [o["name"] for o in objects],
-            }
-        )
-    index = {
-        "project": folder.name,
-        "labels": sorted({label for _, plain in renders for label in plain.labels}),
-        "renders": entries,
-    }
-    path = folder / "index.json"
-    _write_json(path, index)
-    return path, skipped
-
-
-def _plain_renders(folder: Path) -> tuple[list[tuple[Path, PlainRender]], list[str]]:
-    numbered = sorted(
-        (path for path in folder.glob("*.json") if re.fullmatch(r"\d{4,}", path.stem)),
-        key=lambda path: int(path.stem),
-    )
-    # an empty json holds the number of a render that has not finished
-    found = [(path, _read_plain(path)) for path in numbered if path.stat().st_size]
-    renders = [(path, plain) for path, plain in found if (folder / plain.image).is_file()]
-    if not renders:
-        raise ValueError(f"no renders in {folder}")
-    kept = {path for path, _ in renders}
-    return renders, [path.name for path in numbered if path not in kept]
-
-
-def _read_plain(path: Path) -> PlainRender:
-    try:
-        return PlainRender.model_validate_json(path.read_bytes())
-    except ValueError as exc:
-        raise ValueError(f"{path} is not the json of a render: {exc}") from exc
-
-
-def _visible(
-    path: Path, plain: PlainRender
-) -> tuple[list[str] | None, list[dict[str, Any]] | None]:
-    labels, objects = None, _visible_objects(path, plain)
-    if plain.mask is not None:
-        ids = _ids(path.with_name(plain.mask))
-        labels = [label for label, number in plain.labels.items() if number in ids]
-    elif objects is not None:
-        seen = {entry["label"] for entry in objects}
-        labels = [label for label in plain.labels if label in seen]
-    return labels, objects
-
-
-def _visible_objects(path: Path, plain: PlainRender) -> list[dict[str, Any]] | None:
-    if plain.object_mask is not None:
-        ids = _ids(path.with_name(plain.object_mask))
-        return [entry for entry in plain.objects if entry["id"] in ids]
-    if plain.objects and all("box_px" in entry for entry in plain.objects):
-        return [entry for entry in plain.objects if entry["box_px"] is not None]
-    return None
 
 
 def enlarge(metadata: Path, size: tuple[int, int], spec: FormatSpec, quality: int) -> Path:
@@ -498,7 +245,7 @@ def enlarge(metadata: Path, size: tuple[int, int], spec: FormatSpec, quality: in
         if entry.get("full_box_px"):
             scaled = zip(entry["full_box_px"], (across, down) * 2, strict=True)
             entry["full_box_px"] = [round(value * scale, 2) for value, scale in scaled]
-    _write_json(metadata, render | {"image": image.name, "format": spec.blender_format})
+    write_json(metadata, render | {"image": image.name, "format": spec.blender_format})
     return image
 
 
@@ -523,13 +270,13 @@ def add_label_mask(metadata: Path) -> Path | None:
         ids: Any = image.convert("I")
         ids.point(table, "L").save(path)
     render["mask"] = path.name
-    _write_json(metadata, render)
+    write_json(metadata, render)
     return path
 
 
 def remove_object_mask(metadata: Path) -> None:
     render = json.loads(metadata.read_bytes())
-    _write_json(metadata, render | {"object_mask": None})
+    write_json(metadata, render | {"object_mask": None})
     metadata.with_name(render["object_mask"]).unlink()
 
 
@@ -540,13 +287,4 @@ def add_visible_boxes(metadata: Path) -> None:
     boxes = visible_boxes(metadata.with_name(render["object_mask"]))
     for entry in render["objects"]:
         entry["box_px"] = boxes.get(entry["id"])
-    _write_json(metadata, render)
-
-
-def _ids(path: Path) -> set[int]:
-    with Image.open(path) as image:
-        return set(memoryview(image.tobytes()).cast("B" if image.mode == "L" else "H"))
-
-
-def _write_json(path: Path, value: object) -> None:
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_json(metadata, render)

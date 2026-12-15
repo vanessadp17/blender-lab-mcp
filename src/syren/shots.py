@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 from syren.bridge.client import BlenderClient
 from syren.bridge.snippets import build_call, build_change
 from syren.config import Settings
-from syren.dataset.dataset import check_split, choose_split
+from syren.dataset.state import check_split, choose_split
 from syren.optics import (
     Camera,
     Crop,
