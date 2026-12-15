@@ -17,7 +17,7 @@ from pydantic import (
 )
 
 FULL_FRAME_DIAGONAL_MM = 43.267
-BUILTIN_DIR = Path(__file__).parent / "assets" / "camera_profiles"
+BUILTIN_DIR = Path(__file__).parent / "builtin" / "camera_profiles"
 CUSTOM_DIR = "custom"
 PLAIN_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 _MEGAPIXELS_PATTERN = re.compile(r"(\d+)mp$")
