@@ -6,7 +6,7 @@ import syren
 from syren.profiles import BUILTIN_DIR, Profile
 
 FILES = sorted(BUILTIN_DIR.glob("*.json"))
-SOURCES = Path(__file__).parents[2] / "src" / "syren" / "assets" / "camera_profiles"
+SOURCES = Path(__file__).parents[2] / "src" / "syren" / "builtin" / "camera_profiles"
 
 
 def test_there_are_built_in_profiles() -> None:
